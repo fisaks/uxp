@@ -9,7 +9,7 @@ const ripSlice = createSlice({
         agentsReceived: (slice, action: PayloadAction<AgentsState>) => {
             slice.state = action.payload;
         },
-        /** The agent the user works with: its disc and its rip session are what the page shows. */
+        /** The agent the user works with: its disc and its series progress are what the page shows. */
         agentSelected: (slice, action: PayloadAction<string>) => {
             slice.selectedAgentId = action.payload;
         },

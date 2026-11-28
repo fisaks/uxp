@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, TextField, Typography } from "@mui/material";
 import { selectCurrentUser } from "@uxp/ui-lib";
-import { AgentDriveInfo, AgentInfo, AgentSession, ClassifiedDisc, ClassifiedTitle, DiscIdentity, DiscMatch, TitleRole } from "@vid/common";
+import { AgentDriveInfo, AgentInfo, ClassifiedDisc, ClassifiedTitle, DiscIdentity, DiscMatch, SeriesProgress, TitleRole } from "@vid/common";
 import React from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
 import { DiscPlanBlock } from "./DiscPlanBlock";
@@ -96,8 +96,8 @@ const DiscIdentityBlock: React.FC<{
     drive: string;
     identity: DiscIdentity;
     chosen?: DiscMatch;
-    session?: AgentSession;
-}> = ({ agentId, drive, identity, chosen, session }) => {
+    progress?: SeriesProgress;
+}> = ({ agentId, drive, identity, chosen, progress }) => {
     const [query, setQuery] = React.useState("");
     const search = () => query.trim() && sendIdentify(agentId, drive, query.trim());
     return (
@@ -135,10 +135,10 @@ const DiscIdentityBlock: React.FC<{
                         {identity.disc !== undefined && ` · disc ${identity.disc}`}
                     </Typography>
                     {identity.sure && <Chip size="small" color="success" label="Sure" sx={{ alignSelf: "flex-start" }} />}
-                    {session && (
+                    {progress && (
                         <Box>
-                            <Button size="small" onClick={() => sendChoose(agentId, drive, session.tmdbId, "tv", session.season)}>
-                                {`Continue ${session.title} · season ${session.season} from episode ${session.nextEpisode}`}
+                            <Button size="small" onClick={() => sendChoose(agentId, drive, progress.tmdbId, "tv", progress.season)}>
+                                {`Continue ${progress.title} · season ${progress.season} from episode ${progress.nextEpisode}`}
                             </Button>
                         </Box>
                     )}
@@ -166,7 +166,7 @@ const lastSeenText = (lastSeen: number) => new Date(lastSeen).toLocaleString();
 
 const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolean }> = ({ agent, selected, isAdmin }) => {
     const dispatch = useAppDispatch();
-    const { id, name, fingerprint, status, version, online, lastSeen, drives, session } = agent;
+    const { id, name, fingerprint, status, version, online, lastSeen, drives, seriesProgress } = agent;
     return (
         <Card variant="outlined" sx={selected ? { borderColor: "primary.main", borderWidth: 2 } : undefined}>
             <CardContent>
@@ -234,7 +234,7 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                                         drive={drive.id}
                                         identity={drive.identity}
                                         chosen={drive.plan?.match}
-                                        session={session}
+                                        progress={seriesProgress}
                                     />
                                 )}
                                 {drive.scan?.state === "done" && drive.plan && (

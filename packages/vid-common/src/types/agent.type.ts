@@ -174,7 +174,7 @@ export type DiscPlan = {
 };
 
 /** Where an agent is in a series: the next disc continues with `nextEpisode` of `season`. */
-export type AgentSession = {
+export type SeriesProgress = {
     tmdbId: number;
     title: string;
     season: number;
@@ -205,7 +205,7 @@ export type AgentInfo = {
     /** What the agent last reported. Empty while it is offline. */
     drives: AgentDriveInfo[];
     /** The series the agent is working through, if any. */
-    session?: AgentSession;
+    seriesProgress?: SeriesProgress;
 };
 
 export type AgentsState = {

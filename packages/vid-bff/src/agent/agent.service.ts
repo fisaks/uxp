@@ -42,7 +42,7 @@ const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "Th
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
 const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = []): AgentInfo => ({
-    session: agent.session,
+    seriesProgress: agent.seriesProgress,
     id: agent.id,
     name: agent.name,
     fingerprint: agent.fingerprint,
@@ -264,7 +264,7 @@ class AgentService {
 
     /**
      * The user says who the disc is. A film is planned at once (its feature), a series from the season: the episodes follow on from the
-     * session of the agent when it is in that season of that series, else start at 1.
+     * series progress of the agent when it is in that season of that series, else start at 1.
      */
     async choose(id: string, drive: string, tmdbId: number, kind: "movie" | "tv", season: number | undefined): Promise<void> {
         const agent = this.require(id);
@@ -275,15 +275,15 @@ class AgentService {
         const disc = entry.scan.disc;
         const identity = this.identities.get(id)?.get(drive);
         const labelSeason = identity?.state === "done" ? identity.season : undefined;
-        const session = agent.session?.tmdbId === tmdbId ? agent.session : undefined;
-        const chosenSeason = kind === "tv" ? (season ?? labelSeason ?? session?.season ?? 1) : undefined;
+        const progress = agent.seriesProgress?.tmdbId === tmdbId ? agent.seriesProgress : undefined;
+        const chosenSeason = kind === "tv" ? (season ?? labelSeason ?? progress?.season ?? 1) : undefined;
         let plan: DiscPlan;
         try {
             const known =
                 identity?.state === "done" ? identity.matches.find((match) => match.tmdbId === tmdbId && match.kind === kind) : undefined;
             const match = known ?? (await fetchMatch(disc, kind, tmdbId));
             const episodes = chosenSeason === undefined ? [] : await this.seasonEpisodes(tmdbId, chosenSeason);
-            const first = session && session.season === chosenSeason ? session.nextEpisode : 1;
+            const first = progress && progress.season === chosenSeason ? progress.nextEpisode : 1;
             plan = buildPlan(disc, match, chosenSeason, episodes, first, labelSeason);
         } catch (error) {
             AppLogger.warn(undefined, { message: "Could not plan the disc", error });
@@ -327,7 +327,7 @@ class AgentService {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no series plan with an episode for every title" });
         }
         this.store.update(agent, {
-            session: {
+            seriesProgress: {
                 tmdbId: plan.match.tmdbId,
                 title: plan.match.title,
                 season: plan.season,
