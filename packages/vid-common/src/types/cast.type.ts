@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketMessage, WebSocketResponse } from "@uxp/common";
-import { AgentEjectParams, AgentInfo, AgentParams, AgentScanParams, AgentsState } from "./agent.type";
+import { AgentEjectParams, AgentIdentifyParams, AgentInfo, AgentParams, AgentScanParams, AgentsState } from "./agent.type";
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
@@ -176,6 +176,8 @@ export type VideoAppActionPayloadRequestMap = {
     agent_eject: AgentEjectParams;
     /** Scans the disc in a drive of an online agent: lists its titles. The result arrives in `agents_state`. */
     agent_scan: AgentScanParams;
+    /** Looks the disc up on TMDB again with the text or address the user gives. The result arrives in `agents_state`. */
+    agent_identify: AgentIdentifyParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -197,4 +199,5 @@ export type VideoAppActionPayloadResponseMap = {
     agent_revoke: AgentInfo;
     agent_eject: Record<string, never>;
     agent_scan: Record<string, never>;
+    agent_identify: Record<string, never>;
 };

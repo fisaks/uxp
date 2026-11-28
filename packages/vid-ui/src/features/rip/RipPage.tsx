@@ -1,9 +1,10 @@
-import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, TextField, Typography } from "@mui/material";
 import { selectCurrentUser } from "@uxp/ui-lib";
-import { AgentDriveInfo, AgentInfo, ClassifiedDisc, ClassifiedTitle, TitleRole } from "@vid/common";
+import { AgentDriveInfo, AgentInfo, ClassifiedDisc, ClassifiedTitle, DiscIdentity, DiscMatch, TitleRole } from "@vid/common";
 import React from "react";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 import { useAppDispatch, useAppSelector } from "../../hooks";
+import { tmdbPosterUrl } from "../movie/movieUrls";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { agentSelected } from "./ripSlice";
 import { selectAgents, selectSelectedAgent } from "./ripSelectors";
@@ -15,6 +16,9 @@ const sendAgentAction = (action: "agent_accept" | "agent_revoke", id: string) =>
 const sendEject = (id: string, drive: string) => VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_eject", payload: { id, drive } });
 
 const sendScan = (id: string, drive: string) => VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_scan", payload: { id, drive } });
+
+const sendIdentify = (id: string, drive: string, query: string) =>
+    VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_identify", payload: { id, drive, query } });
 
 const ROLE_TEXT: Record<TitleRole, string> = { main: "Feature", episode: "Episode", extra: "Extra", playAll: "Play all", duplicate: "Repeat" };
 const KIND_TEXT: Record<ClassifiedDisc["kind"], string> = { movie: "Looks like a film", series: "Looks like episodes", unknown: "Could not tell what the disc is" };
@@ -52,6 +56,54 @@ const DiscTitles: React.FC<{ disc: ClassifiedDisc }> = ({ disc }) => (
         ))}
     </Stack>
 );
+
+const MatchRow: React.FC<{ match: DiscMatch }> = ({ match }) => (
+    <Stack direction="row" spacing={1.5} alignItems="flex-start">
+        <Box sx={{ width: 46, aspectRatio: "2 / 3", flexShrink: 0, bgcolor: "action.hover", borderRadius: 0.5, overflow: "hidden" }}>
+            {match.posterPath && <Box component="img" src={tmdbPosterUrl(match.posterPath)} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+        </Box>
+        <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2">
+                {match.year ? `${match.title} (${match.year})` : match.title}
+                {match.kind === "tv" && " · Series"}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+                {match.runtimeMinutes === null ? "No runtime" : `${match.runtimeMinutes} min`}
+            </Typography>
+            {match.runtimeFits && <Chip size="small" color="success" variant="outlined" label="Runtime fits" sx={{ ml: 1 }} />}
+        </Box>
+    </Stack>
+);
+
+/** Who the disc is on TMDB: the candidates, and a box for a title or a TMDB address when none is right. */
+const DiscIdentityBlock: React.FC<{ agentId: string; drive: string; identity: DiscIdentity }> = ({ agentId, drive, identity }) => {
+    const [query, setQuery] = React.useState("");
+    return (
+        <Stack spacing={1}>
+            {identity.state === "searching" && <LinearProgress />}
+            {identity.state === "failed" && <Alert severity="warning">{identity.error}</Alert>}
+            {identity.state === "done" && (
+                <>
+                    <Typography variant="body2" color="text.secondary">
+                        {identity.matches.length === 0 ? `Nothing found for "${identity.query}".` : `Found for "${identity.query}"`}
+                        {identity.season !== undefined && ` · season ${identity.season}`}
+                        {identity.disc !== undefined && ` · disc ${identity.disc}`}
+                    </Typography>
+                    {identity.sure && <Chip size="small" color="success" label="Sure" sx={{ alignSelf: "flex-start" }} />}
+                    {identity.matches.map((match) => (
+                        <MatchRow key={`${match.kind}-${match.tmdbId}`} match={match} />
+                    ))}
+                </>
+            )}
+            <Stack direction="row" spacing={1}>
+                <TextField size="small" fullWidth placeholder="Title or TMDB address" value={query} onChange={(event) => setQuery(event.target.value)} />
+                <Button disabled={!query.trim() || identity.state === "searching"} onClick={() => sendIdentify(agentId, drive, query.trim())}>
+                    Search
+                </Button>
+            </Stack>
+        </Stack>
+    );
+};
 
 /** The title of a Blu-ray if it has one, else the label of the disc. */
 const discText = ({ hasDisc, title, label }: AgentDriveInfo) => (hasDisc ? title || label || "Disc" : "No disc");
@@ -116,6 +168,7 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                                 )}
                                 {drive.scan?.state === "failed" && <Alert severity="error">{drive.scan.error}</Alert>}
                                 {drive.scan?.state === "done" && <DiscTitles disc={drive.scan.disc} />}
+                                {drive.scan?.state === "done" && drive.identity && <DiscIdentityBlock agentId={id} drive={drive.id} identity={drive.identity} />}
                             </Stack>
                         ))}
                     {status === "pending" && (

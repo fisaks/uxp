@@ -1,10 +1,12 @@
 import { AppErrorV2, AppLogger, createStreamSigner } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { AGENT_AUTH_CONTEXT, AgentDrive, AgentDriveInfo, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentScanMessage, AgentsState, DiscScan, DriveScan } from "@vid/common";
+import { AGENT_AUTH_CONTEXT, AgentDrive, AgentDriveInfo, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentScanMessage, AgentsState, ClassifiedDisc, DiscIdentity, DiscScan, DriveScan } from "@vid/common";
 import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
+import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
+import { identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
 
@@ -44,6 +46,8 @@ class AgentService {
     private readonly drives = new Map<string, AgentDrive[]>();
     /** The scan of the disc in each drive, by agent id and drive. Dropped when the disc leaves the drive. */
     private readonly scans = new Map<string, Map<string, { label?: string; scan: DriveScan }>>();
+    /** Who the disc in each drive is, by agent id and drive. Dropped together with the scan. */
+    private readonly identities = new Map<string, Map<string, DiscIdentity>>();
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
@@ -154,6 +158,7 @@ class AgentService {
             const current = drives.find((d) => d.id === drive);
             if (!current?.hasDisc || current.label !== label) {
                 scans?.delete(drive);
+                this.identities.get(agent.id)?.delete(drive);
             }
         }
         this.pushState();
@@ -169,6 +174,7 @@ class AgentService {
         if (this.scanOf(id, drive)?.state === "scanning") {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
         }
+        this.identities.get(id)?.delete(drive);
         this.setScan(id, drive, current.label, { state: "scanning" });
         const message: AgentScanMessage = { type: "scan", drive };
         socket.send(JSON.stringify(message));
@@ -190,6 +196,22 @@ class AgentService {
         }
         const scan: DriveScan = disc ? { state: "done", disc: classifyTitles(disc) } : { state: "failed", error: error || "The scan failed" };
         this.setScan(agent.id, drive, entry.label, scan);
+        if (scan.state === "done") {
+            void this.identify(agent.id, drive, entry.label, scan.disc);
+        }
+    }
+
+    /** Looks the disc up again with a text or a TMDB address from the user. */
+    async identifyAgain(id: string, drive: string, query: string): Promise<void> {
+        const entry = this.scans.get(id)?.get(drive);
+        if (entry?.scan.state !== "done") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
+        }
+        const disc = entry.scan.disc;
+        await this.identify(id, drive, entry.label, disc, async () => {
+            const address = parseTmdbAddress(query);
+            return address ? identifyByAddress(disc, address) : identifyByText(disc, query);
+        });
     }
 
     /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
@@ -209,6 +231,7 @@ class AgentService {
         this.sockets.delete(agent.id);
         this.drives.delete(agent.id);
         this.scans.delete(agent.id);
+        this.identities.delete(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();
@@ -245,8 +268,36 @@ class AgentService {
         this.pushState();
     }
 
+    /** Runs the lookup (by default from what the disc says about itself) and keeps the result unless the disc has changed meanwhile. */
+    private async identify(id: string, drive: string, label: string | undefined, disc: ClassifiedDisc, lookup?: () => Promise<DiscIdentity>) {
+        if (!tmdbClient.available()) {
+            return;
+        }
+        const title = this.drives.get(id)?.find((d) => d.id === drive)?.title;
+        this.setIdentity(id, drive, { state: "searching" });
+        let identity: DiscIdentity;
+        try {
+            identity = await (lookup ? lookup() : identifyDisc(disc, labelTexts(disc, label, title)));
+        } catch (error) {
+            AppLogger.warn(undefined, { message: "Could not identify the disc", error });
+            identity = { state: "failed", error: "TMDB could not be reached" };
+        }
+        // The disc may have been taken out, or scanned again, while TMDB was asked.
+        if (this.scans.get(id)?.get(drive)?.scan.state !== "done" || this.identities.get(id)?.get(drive)?.state !== "searching") {
+            return;
+        }
+        this.setIdentity(id, drive, identity);
+    }
+
+    private setIdentity(id: string, drive: string, identity: DiscIdentity) {
+        const identities = this.identities.get(id) ?? new Map();
+        identities.set(drive, identity);
+        this.identities.set(id, identities);
+        this.pushState();
+    }
+
     private driveInfos(id: string): AgentDriveInfo[] | undefined {
-        return this.drives.get(id)?.map((drive) => ({ ...drive, scan: this.scanOf(id, drive.id) }));
+        return this.drives.get(id)?.map((drive) => ({ ...drive, scan: this.scanOf(id, drive.id), identity: this.identities.get(id)?.get(drive.id) }));
     }
 
     private require(id: string): AgentRecord {

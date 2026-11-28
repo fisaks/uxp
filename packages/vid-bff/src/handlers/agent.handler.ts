@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
-import { AgentDriveSchema, AgentParamsSchema, VideoAppRequestMessage } from "@vid/common";
+import { AgentDriveSchema, AgentIdentifySchema, AgentParamsSchema, VideoAppRequestMessage } from "@vid/common";
 import { agentService } from "../agent/agent.service";
 
 export class AgentHandler {
@@ -27,6 +27,12 @@ export class AgentHandler {
     @WebSocketAction("agent_scan", { authenticate: true, schema: AgentDriveSchema })
     public scan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_scan">) {
         agentService.scan(message.payload.id, message.payload.drive);
+        return {};
+    }
+
+    @WebSocketAction("agent_identify", { authenticate: true, schema: AgentIdentifySchema })
+    public async identify(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_identify">) {
+        await agentService.identifyAgain(message.payload.id, message.payload.drive, message.payload.query);
         return {};
     }
 }

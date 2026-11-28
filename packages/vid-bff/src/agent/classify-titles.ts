@@ -42,9 +42,9 @@ const findDuplicates = (titles: DiscTitle[]): Map<number, number> => {
     return duplicates;
 };
 
-/** The title that is all of a run of the titles after one another in one: play-all of a DVD. */
-const findPlayAll = (titles: DiscTitle[]): Set<number> => {
-    const playAll = new Set<number>();
+/** The titles that are all of a run of the titles after one another in one (play-all of a DVD), with the titles of each run. */
+const findPlayAll = (titles: DiscTitle[]): Map<number, number[]> => {
+    const playAll = new Map<number, number[]>();
     for (const candidate of titles) {
         const others = titles.filter((t) => t.index !== candidate.index && t.durationSeconds >= MIN_EPISODE_SECONDS);
         for (let start = 0; start < others.length; start++) {
@@ -52,7 +52,10 @@ const findPlayAll = (titles: DiscTitle[]): Set<number> => {
             for (let end = start; end < others.length; end++) {
                 sum += others[end].durationSeconds;
                 if (end > start && sameDuration(candidate.durationSeconds, sum, end - start + 1)) {
-                    playAll.add(candidate.index);
+                    playAll.set(
+                        candidate.index,
+                        others.slice(start, end + 1).map((t) => t.index)
+                    );
                 }
             }
         }
@@ -65,9 +68,11 @@ const findPlayAll = (titles: DiscTitle[]): Set<number> => {
  * The order is: repeats first, then play-all titles, then films (one long title) or episodes (several of about the same length).
  */
 export const classifyTitles = (scan: DiscScan): ClassifiedDisc => {
-    const duplicates = findDuplicates(scan.titles);
+    const playAll = findPlayAll(scan.titles);
+    // Two episodes can have the same length and chapters: a title that a play-all needs to add up is an episode, not a repeat.
+    const parts = new Set([...playAll.values()].flat());
+    const duplicates = findDuplicates(scan.titles.filter((t) => !parts.has(t.index)));
     const unique = scan.titles.filter((t) => !duplicates.has(t.index));
-    const playAll = findPlayAll(unique);
     const candidates = unique.filter((t) => !playAll.has(t.index)).sort((a, b) => b.durationSeconds - a.durationSeconds);
 
     let kind: DiscKind = "unknown";

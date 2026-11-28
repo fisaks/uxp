@@ -32,3 +32,15 @@ export const AgentRegisterSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<AgentRegisterRequest, undefined, undefined>;
+
+/** The payload of the identify action. */
+export const AgentIdentifySchema = {
+    type: "object",
+    properties: {
+        id: { type: "string", pattern: ID_PATTERN },
+        drive: { type: "string", pattern: "^[A-Z]:$" },
+        query: { type: "string", minLength: 1, maxLength: 200 },
+    },
+    required: ["id", "drive", "query"],
+    additionalProperties: false,
+};

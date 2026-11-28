@@ -111,9 +111,31 @@ export type ClassifiedDisc = Omit<DiscScan, "titles"> & {
 /** The scan of the disc in a drive. It is dropped when the disc is taken out or changed. */
 export type DriveScan = { state: "scanning"; percent?: number; stage?: string } | { state: "failed"; error: string } | { state: "done"; disc: ClassifiedDisc };
 
+/** A film or series of TMDB that the disc may be. */
+export type DiscMatch = {
+    tmdbId: number;
+    kind: "movie" | "tv";
+    title: string;
+    year: number | null;
+    overview: string | null;
+    posterPath: string | null;
+    /** Of the film, or of an episode of the series. Null when TMDB has none. */
+    runtimeMinutes: number | null;
+    /** A film: the feature of the disc is as long as `runtimeMinutes`, or as long as it is after the PAL speed-up. Always false for a series. */
+    runtimeFits: boolean;
+};
+
+/** Who the disc is. `sure`: the text and the runtime leave no doubt, the user need not look. */
+export type DiscIdentity =
+    | { state: "searching" }
+    | { state: "failed"; error: string }
+    | { state: "done"; query: string; sure: boolean; matches: DiscMatch[]; season?: number; disc?: number };
+
 /** A drive as the UI sees it. */
 export type AgentDriveInfo = AgentDrive & {
     scan?: DriveScan;
+    /** Set once the scan is done. */
+    identity?: DiscIdentity;
 };
 
 /** An agent as the UI sees it. */
@@ -146,6 +168,11 @@ export type AgentEjectParams = AgentParams & {
 };
 
 export type AgentScanParams = AgentEjectParams;
+
+export type AgentIdentifyParams = AgentEjectParams & {
+    /** A title to search for, or the address of a TMDB page (`https://www.themoviedb.org/movie/603-the-matrix`). */
+    query: string;
+};
 
 /** The first message of the agent connection (`/agent-ws`): the agent must sign the nonce. */
 export type AgentChallengeMessage = {
