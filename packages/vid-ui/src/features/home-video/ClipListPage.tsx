@@ -1,5 +1,5 @@
 import UploadIcon from "@mui/icons-material/Upload";
-import { Alert, Box, Button, Chip, CircularProgress, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, CircularProgress, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { HomeVideoClip } from "@vid/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useMemo, useState } from "react";
@@ -15,17 +15,19 @@ import { NO_DATE_LABEL, NO_LABELS, isUnlabelled, yearOf } from "./clipFormat";
 import { useGetClipsQuery, useGetLabelsQuery } from "./home-video.api";
 import { YEAR_SCROLL_MARGIN, YearBar, yearAnchorId } from "./YearBar";
 
-const ANY = "";
 const HIGHLIGHT_MS = 2000;
+const YEAR_PARAM = "year";
+const PERSON_PARAM = "person";
+const TAG_PARAM = "tag";
 const UNLABELLED_PARAM = "unlabelled";
 
-type Filter = { year: string; person: string; tag: string; unlabelled: boolean; found: Set<string> | undefined };
+type Filter = { years: string[]; people: string[]; tags: string[]; unlabelled: boolean; found: Set<string> | undefined };
 
 const matches = (clip: HomeVideoClip, f: Filter) =>
     (!f.found || f.found.has(clip.id)) &&
-    (!f.year || (yearOf(clip) ?? NO_DATE_LABEL) === f.year) &&
-    (!f.person || clip.people.includes(f.person)) &&
-    (!f.tag || clip.tags.includes(f.tag)) &&
+    (f.years.length === 0 || f.years.includes(yearOf(clip) ?? NO_DATE_LABEL)) &&
+    f.people.every((person) => clip.people.includes(person)) &&
+    f.tags.every((tag) => clip.tags.includes(tag)) &&
     (!f.unlabelled || isUnlabelled(clip));
 
 /** The clips of the filtered timeline as one group for each year, and the clips without a date last. */
@@ -38,23 +40,32 @@ const groupByYear = (clips: HomeVideoClip[]) => {
     return [...groups.entries()];
 };
 
-type FilterSelectProps = { label: string; value: string; options: string[]; onChange: (value: string) => void };
+type MultiFilterSelectProps = { label: string; values: string[]; options: string[]; onChange: (values: string[]) => void };
 
-const FilterSelect: React.FC<FilterSelectProps> = ({ label, value, options, onChange }) => {
+/** Picks any number of the options. */
+const MultiFilterSelect: React.FC<MultiFilterSelectProps> = ({ label, values, options, onChange }) => {
     const portalContainer = usePortalContainerRef();
     return (
         <TextField
             select
             size="small"
             label={label}
-            value={options.includes(value) ? value : ANY}
-            onChange={(e) => onChange(e.target.value)}
+            value={values.filter((value) => options.includes(value))}
+            onChange={(e) => onChange(e.target.value as unknown as string[])}
             sx={{ minWidth: 130, "& .MuiSelect-icon": { color: "primary.main" } }}
-            slotProps={{ select: { MenuProps: { container: portalContainer.current } } }}
+            slotProps={{
+                select: {
+                    multiple: true,
+                    displayEmpty: true,
+                    renderValue: (selected) => ((selected as string[]).length ? (selected as string[]).join(", ") : "Any"),
+                    MenuProps: { container: portalContainer.current },
+                },
+                inputLabel: { shrink: true },
+            }}
         >
-            <MenuItem value={ANY}>Any</MenuItem>
             {options.map((option) => (
                 <MenuItem key={option} value={option}>
+                    <Checkbox size="small" checked={values.includes(option)} />
                     {option}
                 </MenuItem>
             ))}
@@ -73,9 +84,9 @@ export const ClipListPage: React.FC = () => {
     const found = useMemo(() => (foundIds ? new Set(foundIds) : undefined), [foundIds]);
     const filter: Filter = {
         found,
-        year: params.get("year") ?? ANY,
-        person: params.get("person") ?? ANY,
-        tag: params.get("tag") ?? ANY,
+        years: params.getAll(YEAR_PARAM),
+        people: params.getAll(PERSON_PARAM),
+        tags: params.getAll(TAG_PARAM),
         unlabelled: params.has(UNLABELLED_PARAM),
     };
     const setFilter = (name: string, value: string | boolean) =>
@@ -89,10 +100,33 @@ export const ClipListPage: React.FC = () => {
             { replace: true }
         );
 
+    const setMultiFilter = (name: string, values: string[]) =>
+        setParams(
+            (current) => {
+                const next = new URLSearchParams(current);
+                next.delete(name);
+                values.forEach((value) => next.append(name, value));
+                return next;
+            },
+            { replace: true }
+        );
+
+    const clearLabels = () =>
+        setParams(
+            (current) => {
+                const next = new URLSearchParams(current);
+                next.delete(YEAR_PARAM);
+                next.delete(PERSON_PARAM);
+                next.delete(TAG_PARAM);
+                return next;
+            },
+            { replace: true }
+        );
+
     const years = useMemo(() => [...new Set((clips ?? []).map((c) => yearOf(c) ?? NO_DATE_LABEL))], [clips]);
     const shown = useMemo(
         () => (clips ?? []).filter((c) => matches(c, filter)),
-        [clips, filter.found, filter.year, filter.person, filter.tag, filter.unlabelled]
+        [clips, filter.found, filter.years.join("\n"), filter.people.join("\n"), filter.tags.join("\n"), filter.unlabelled]
     );
     const groups = useMemo(() => groupByYear(shown), [shown]);
 
@@ -112,9 +146,14 @@ export const ClipListPage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <Stack direction="row" flexWrap="wrap" alignItems="center" sx={{ gap: 1.5, mb: 2 }}>
-                <FilterSelect label="Year" value={filter.year} options={years} onChange={(v) => setFilter("year", v)} />
-                <FilterSelect label="Person" value={filter.person} options={labels.people} onChange={(v) => setFilter("person", v)} />
-                <FilterSelect label="Tag" value={filter.tag} options={labels.tags} onChange={(v) => setFilter("tag", v)} />
+                <MultiFilterSelect label="Years" values={filter.years} options={years} onChange={(v) => setMultiFilter(YEAR_PARAM, v)} />
+                <MultiFilterSelect label="People" values={filter.people} options={labels.people} onChange={(v) => setMultiFilter(PERSON_PARAM, v)} />
+                <MultiFilterSelect label="Tags" values={filter.tags} options={labels.tags} onChange={(v) => setMultiFilter(TAG_PARAM, v)} />
+                {(filter.years.length > 0 || filter.people.length > 0 || filter.tags.length > 0) && (
+                    <Button size="small" onClick={clearLabels}>
+                        Clear
+                    </Button>
+                )}
                 <Chip
                     size="small"
                     label="Unlabelled"
