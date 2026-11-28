@@ -1,4 +1,4 @@
-import { onShutdown } from "@uxp/bff-common";
+import { onShutdown } from "./shutdown";
 import axios from "axios";
 import os from "os";
 import { Writable } from "stream";
@@ -90,10 +90,10 @@ export class LokiShipper {
 
 /**
  * The stream the server writes its log lines (JSON, one per line) to: the standard output, where systemd takes them
- * to the log file, and Loki when `lokiUrl` is set.
+ * to the log file, and Loki when `lokiUrl` is set. `container` is the label that tells the services apart in Loki.
  */
-export const createLogStream = (lokiUrl?: string): Writable => {
-    const shipper = lokiUrl ? new LokiShipper(lokiUrl, { container: "aud-bff", stream: "stdout", host: os.hostname() }) : undefined;
+export const createLogStream = (container: string, lokiUrl?: string): Writable => {
+    const shipper = lokiUrl ? new LokiShipper(lokiUrl, { container, stream: "stdout", host: os.hostname() }) : undefined;
     if (shipper) {
         // A stop of the service should not lose the last lines, which are the ones that tell why it stopped.
         onShutdown(() => shipper.flush());

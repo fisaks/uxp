@@ -3,6 +3,7 @@ import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
 import {
     AppLogger,
+    createLogStream,
     errorHandler,
     HandlerRegistry,
     jwtPlugin,
@@ -21,7 +22,9 @@ import { playlistService } from "./playlist/playlist.service";
 import { uploadService } from "./upload/upload.service";
 import { VideoServerWebSocketManager } from "./ws/VideoServerWebSocketManager";
 
-const fastify = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+const fastify = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("vid-bff", process.env.VID_LOKI_URL || undefined) },
+});
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);
 fastify.register(fastifyWebsocket);

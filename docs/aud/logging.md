@@ -6,6 +6,9 @@ under systemd.
 
 ## Sending the lines to Loki
 
+The shipper is `createLogStream` in `uxp-bff-common`, shared with `vid-bff` (`VID_LOKI_URL`) and meant for every remote
+app backend that runs outside the Docker stack. It takes the `container` label and the Loki URL from the service.
+
 With `AUD_LOKI_URL` set (the base URL of a Loki, for example `http://loki-host:3100`) the same lines are also sent to
 Loki, so they can be searched next to the logs of the other services.
 

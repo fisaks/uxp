@@ -22,6 +22,7 @@ export * from "./types/token.types";
 export * from "./utils/AppLogger";
 export * from "./utils/file.util";
 export * from "./utils/json-file";
+export * from "./utils/log-stream";
 export * from "./utils/shutdown";
 export * from "./utils/zip.util";
 export * from "./utils/multipartUpload";

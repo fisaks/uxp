@@ -1,12 +1,11 @@
 import "./env";
 import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
-import { AppLogger, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
+import { AppLogger, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify from "fastify";
 import path from "path";
 import { chromecastService } from "./chromecast/chromecast.service";
 import { audiobookService, libraryService } from "./library/library.service";
-import { createLogStream } from "./logging/log-stream";
 import { bookProgressStore } from "./player/book-progress";
 import { userBookProgressStore } from "./player/user-book-progress";
 import { trackGainStore } from "./player/track-gain";
@@ -21,7 +20,7 @@ import { AudioServerWebSocketManager } from "./ws/AudioServerWebSocketManager";
 const debugging = process.env.LOG_LEVEL === "debug";
 const fastify = Fastify({
     disableRequestLogging: !debugging,
-    logger: { enabled: true, level: process.env.LOG_LEVEL ?? "info", stream: createLogStream(process.env.AUD_LOKI_URL || undefined) },
+    logger: { enabled: true, level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("aud-bff", process.env.AUD_LOKI_URL || undefined) },
 });
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);
