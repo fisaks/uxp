@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketMessage, WebSocketResponse } from "@uxp/common";
-import { AgentInfo, AgentParams, AgentsState } from "./agent.type";
+import { AgentEjectParams, AgentInfo, AgentParams, AgentsState } from "./agent.type";
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
@@ -172,6 +172,8 @@ export type VideoAppActionPayloadRequestMap = {
     agent_accept: AgentParams;
     /** Revokes an agent: it is disconnected at once and cannot link again with that key. Admin only. */
     agent_revoke: AgentParams;
+    /** Opens the tray of a drive of an online agent. */
+    agent_eject: AgentEjectParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -191,4 +193,5 @@ export type VideoAppActionPayloadResponseMap = {
     agents_state: AgentsState;
     agent_accept: AgentInfo;
     agent_revoke: AgentInfo;
+    agent_eject: Record<string, never>;
 };

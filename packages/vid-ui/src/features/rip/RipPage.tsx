@@ -1,6 +1,6 @@
 import { Box, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
 import { selectCurrentUser } from "@uxp/ui-lib";
-import { AgentInfo } from "@vid/common";
+import { AgentDrive, AgentInfo } from "@vid/common";
 import React from "react";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 import { useAppDispatch, useAppSelector } from "../../hooks";
@@ -12,14 +12,24 @@ import { selectAgents, selectSelectedAgent } from "./ripSelectors";
 const sendAgentAction = (action: "agent_accept" | "agent_revoke", id: string) =>
     VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action, payload: { id } });
 
-/** The fingerprint in groups, so it can be compared with the one the agent shows. */
-const fingerprintText = (fingerprint: string) => fingerprint.match(/.{1,4}/g)?.join(" ") ?? fingerprint;
+const sendEject = (id: string, drive: string) => VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_eject", payload: { id, drive } });
+
+/** The title of a Blu-ray if it has one, else the label of the disc. */
+const discText = ({ hasDisc, title, label }: AgentDrive) => (hasDisc ? title || label || "Disc" : "No disc");
+
+/** The first 20 digits of the fingerprint in upper case, in groups of four: what the agent shows on its own computer (Short in the agent's identity.go, keep them the same). */
+const fingerprintText = (fingerprint: string) =>
+    fingerprint
+        .slice(0, 20)
+        .toUpperCase()
+        .match(/.{4}/g)
+        ?.join(" ") ?? fingerprint;
 
 const lastSeenText = (lastSeen: number) => new Date(lastSeen).toLocaleString();
 
 const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolean }> = ({ agent, selected, isAdmin }) => {
     const dispatch = useAppDispatch();
-    const { id, name, fingerprint, status, version, online, lastSeen } = agent;
+    const { id, name, fingerprint, status, version, online, lastSeen, drives } = agent;
     return (
         <Card variant="outlined" sx={selected ? { borderColor: "primary.main", borderWidth: 2 } : undefined}>
             <CardContent>
@@ -39,6 +49,17 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                         </Typography>
                         <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>{fingerprintText(fingerprint)}</Typography>
                     </Box>
+                    {online &&
+                        drives.map((drive) => (
+                            <Stack key={drive.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                                <Typography>
+                                    {drive.id} {discText(drive)}
+                                </Typography>
+                                <Button size="small" onClick={() => sendEject(id, drive.id)}>
+                                    Eject
+                                </Button>
+                            </Stack>
+                        ))}
                     {status === "pending" && (
                         <Typography variant="body2">Accept only if this is the fingerprint the agent shows on its own computer.</Typography>
                     )}

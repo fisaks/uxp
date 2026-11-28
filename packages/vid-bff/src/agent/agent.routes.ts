@@ -4,6 +4,8 @@ import {
     AGENT_WS_PATH,
     AgentAuthMessage,
     AgentChallengeMessage,
+    AgentDrive,
+    AgentDrivesMessage,
     AgentInfo,
     AgentRegisterRequest,
     AgentRegisterResponse,
@@ -16,6 +18,27 @@ import { WebSocket } from "ws";
 import { AGENT_AUTH_TIMEOUT_MS, AGENT_PING_INTERVAL_MS, AGENT_TOKEN_REFRESH_MS } from "./agent.config";
 import { agentService } from "./agent.service";
 import { AgentRecord } from "./agent-store";
+
+const MAX_DRIVES = 16;
+const MAX_TEXT_LENGTH = 256;
+
+const isText = (value: unknown, required: boolean) => (value === undefined && !required) || (typeof value === "string" && value.length <= MAX_TEXT_LENGTH);
+
+/** The drives of a `drives` message, or undefined for anything else. Only what the UI shows is kept. */
+const parseDrives = (data: string): AgentDrive[] | undefined => {
+    try {
+        const message = JSON.parse(data) as AgentDrivesMessage;
+        if (message.type !== "drives" || !Array.isArray(message.drives) || message.drives.length > MAX_DRIVES) {
+            return undefined;
+        }
+        const valid = message.drives.every(
+            (d) => typeof d?.id === "string" && /^[A-Z]:$/.test(d.id) && typeof d.hasDisc === "boolean" && isText(d.label, false) && isText(d.title, false)
+        );
+        return valid ? message.drives.map(({ id, hasDisc, label, title }) => ({ id, hasDisc, label, title })) : undefined;
+    } catch {
+        return undefined;
+    }
+};
 
 const send = (socket: WebSocket, message: AgentChallengeMessage | AgentTokenMessage) => socket.send(JSON.stringify(message));
 
@@ -30,7 +53,7 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
         /** Who the token belongs to. The agent calls it to check that it is still linked. */
         scope.get(`${AGENT_API_PATH}/me`, async (req): Promise<AgentInfo> => {
             const agent = agentService.authenticate(req.headers.authorization);
-            return { id: agent.id, name: agent.name, fingerprint: agent.fingerprint, status: agent.status, version: agent.version, online: true, lastSeen: agent.lastSeen };
+            return { id: agent.id, name: agent.name, fingerprint: agent.fingerprint, status: agent.status, version: agent.version, online: true, lastSeen: agent.lastSeen, drives: [] };
         });
 
         scope.get(AGENT_WS_PATH, { websocket: true }, (socket, request) => {
@@ -51,6 +74,10 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
 
             socket.on("message", (data) => {
                 if (agent) {
+                    const drives = parseDrives(data.toString());
+                    if (drives) {
+                        agentService.setDrives(agent, drives);
+                    }
                     return;
                 }
                 clearTimeout(authTimer);

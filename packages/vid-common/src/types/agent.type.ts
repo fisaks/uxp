@@ -15,6 +15,17 @@ export type AgentRegisterResponse = {
     status: AgentStatus;
 };
 
+/** An optical drive of an agent. */
+export type AgentDrive = {
+    /** What eject takes, e.g. `E:`. */
+    id: string;
+    hasDisc: boolean;
+    /** The volume label of the disc. */
+    label?: string;
+    /** The name a Blu-ray gives itself, when it has one. */
+    title?: string;
+};
+
 /** An agent as the UI sees it. */
 export type AgentInfo = {
     id: string;
@@ -27,6 +38,8 @@ export type AgentInfo = {
     online: boolean;
     /** Epoch milliseconds of the last registration or connection. */
     lastSeen: number;
+    /** What the agent last reported. Empty while it is offline. */
+    drives: AgentDrive[];
 };
 
 export type AgentsState = {
@@ -35,6 +48,11 @@ export type AgentsState = {
 
 export type AgentParams = {
     id: string;
+};
+
+export type AgentEjectParams = AgentParams & {
+    /** The `id` of one of the drives of the agent. */
+    drive: string;
 };
 
 /** The first message of the agent connection (`/agent-ws`): the agent must sign the nonce. */
@@ -58,6 +76,18 @@ export type AgentTokenMessage = {
     token: string;
     /** Epoch milliseconds. */
     expiresAt: number;
+};
+
+/** Sent by the agent when the connection is up and whenever a drive or a disc changes. */
+export type AgentDrivesMessage = {
+    type: "drives";
+    drives: AgentDrive[];
+};
+
+/** Sent to the agent to open the tray of a drive. */
+export type AgentEjectMessage = {
+    type: "eject";
+    drive: string;
 };
 
 /** Prefix of what the agent signs, so a signature made for another purpose never passes. */

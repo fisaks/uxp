@@ -1,6 +1,6 @@
 import { AppErrorV2, AppLogger, createStreamSigner } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { AGENT_AUTH_CONTEXT, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentsState } from "@vid/common";
+import { AGENT_AUTH_CONTEXT, AgentDrive, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentsState } from "@vid/common";
 import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
@@ -19,7 +19,7 @@ const signer = createStreamSigner("vid-agent");
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such agent", params: { resource: "agent" } });
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
-const toInfo = (agent: AgentRecord, online: boolean): AgentInfo => ({
+const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDrive[] = []): AgentInfo => ({
     id: agent.id,
     name: agent.name,
     fingerprint: agent.fingerprint,
@@ -27,6 +27,7 @@ const toInfo = (agent: AgentRecord, online: boolean): AgentInfo => ({
     version: agent.version,
     online,
     lastSeen: agent.lastSeen,
+    drives,
 });
 
 /**
@@ -38,6 +39,8 @@ class AgentService {
     private readonly store = new AgentStore(agentConfig.file);
     /** The open, authenticated connections. */
     private readonly sockets = new Map<string, WebSocket>();
+    /** What each online agent last reported. Not saved: an agent reports again on every connection. */
+    private readonly drives = new Map<string, AgentDrive[]>();
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
@@ -85,7 +88,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id))) };
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.drives.get(agent.id))) };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
@@ -140,11 +143,27 @@ class AgentService {
         this.pushState();
     }
 
+    setDrives(agent: AgentRecord, drives: AgentDrive[]) {
+        this.drives.set(agent.id, drives);
+        this.pushState();
+    }
+
+    /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
+    eject(id: string, drive: string) {
+        const socket = this.sockets.get(id);
+        if (!socket) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online" });
+        }
+        const message: AgentEjectMessage = { type: "eject", drive };
+        socket.send(JSON.stringify(message));
+    }
+
     disconnected(agent: AgentRecord, socket: WebSocket) {
         if (this.sockets.get(agent.id) !== socket) {
             return;
         }
         this.sockets.delete(agent.id);
+        this.drives.delete(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();

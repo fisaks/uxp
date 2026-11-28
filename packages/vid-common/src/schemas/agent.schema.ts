@@ -11,6 +11,14 @@ export const AgentParamsSchema = {
     additionalProperties: false,
 };
 
+/** The payload of the eject action. A drive id is a Windows drive letter and a colon. */
+export const AgentEjectSchema = {
+    type: "object",
+    properties: { id: { type: "string", pattern: ID_PATTERN }, drive: { type: "string", pattern: "^[A-Z]:$" } },
+    required: ["id", "drive"],
+    additionalProperties: false,
+};
+
 /** An Ed25519 public key in SPKI DER is 44 bytes: 60 characters of base64. */
 export const AgentRegisterSchema = {
     body: {
