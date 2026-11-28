@@ -14,7 +14,7 @@ export const sendScan = (id: string, drive: string) => socket().sendMessage({ ac
 export const sendIdentify = (id: string, drive: string, query?: string) =>
     socket().sendMessage({ action: "disc_identify", payload: { id, drive, query } });
 
-/** Says who the disc is. The season is for a series: without it the label, the series progress or the first season counts. */
+/** Says who the disc is. The season is for a series: without it the label, the last season of the agent or the first season counts. */
 export const sendChoose = (id: string, drive: string, tmdbId: number, kind: "movie" | "tv", season: number | undefined) =>
     socket().sendMessage({
         action: "disc_choose",

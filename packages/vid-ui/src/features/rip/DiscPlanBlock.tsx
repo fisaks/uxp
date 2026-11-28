@@ -14,6 +14,10 @@ const warningText = (warning: PlanWarning): string => {
             return `Episode ${warning.episode} is given to more than one title.`;
         case "runtime":
             return `Title #${warning.title} is ${warning.titleMinutes} min, episode ${warning.episode} is ${warning.episodeMinutes} min on TMDB.`;
+        case "episodeTaken":
+            return warning.by === "library"
+                ? `Title #${warning.title}: episode ${warning.episode} is in the library already.`
+                : `Title #${warning.title}: episode ${warning.episode} is claimed by another disc.`;
         case "labelSeason":
             return `The disc label says season ${warning.label}, the plan is for season ${warning.chosen}.`;
     }

@@ -8,19 +8,29 @@ const filmTitles = (disc: ClassifiedDisc): TitlePlan[] => {
     return disc.titles.map((title) => ({ index: title.index, selected: title.index === feature?.index }));
 };
 
-/** The plan for a series: the titles that look like episodes, in disc order, get the episodes of the season from `firstEpisode` on. */
-const seriesTitles = (disc: ClassifiedDisc, firstEpisode: number): TitlePlan[] => {
-    let next = firstEpisode;
-    return disc.titles.map((title) =>
-        title.role === "episode" ? { index: title.index, selected: true, episode: next++ } : { index: title.index, selected: false }
-    );
+/** Why an episode is not free: another plan has claimed it, or the library has it. Undefined when it is free. */
+export type EpisodeTaken = (episode: number) => "claim" | "library" | undefined;
+
+/** The plan for a series: the titles that look like episodes, in disc order, get the lowest episodes of the season that are free. */
+const seriesTitles = (disc: ClassifiedDisc, taken: EpisodeTaken): TitlePlan[] => {
+    let next = 1;
+    return disc.titles.map((title) => {
+        if (title.role !== "episode") {
+            return { index: title.index, selected: false };
+        }
+        while (taken(next)) {
+            next++;
+        }
+        return { index: title.index, selected: true, episode: next++ };
+    });
 };
 
 /** What the user should look at in the titles of a plan. Only a series has any: a film is checked by its runtime when the candidates are listed. */
 export const checkPlan = (
     disc: ClassifiedDisc,
     plan: Pick<DiscPlan, "match" | "season" | "episodes" | "titles">,
-    labelSeason: number | undefined
+    labelSeason: number | undefined,
+    taken: EpisodeTaken
 ): PlanWarning[] => {
     if (plan.match.kind !== "tv") {
         return [];
@@ -36,6 +46,10 @@ export const checkPlan = (
             warnings.push({ type: "duplicateEpisode", episode });
         }
         seen.add(episode);
+        const by = taken(episode);
+        if (by) {
+            warnings.push({ type: "episodeTaken", title: index, episode, by });
+        }
         const known = plan.episodes.find((candidate) => candidate.number === episode);
         const title = disc.titles.find((candidate) => candidate.index === index);
         if (plan.episodes.length > 0 && !known) {
@@ -62,10 +76,10 @@ export const buildPlan = (
     match: DiscMatch,
     season: number | undefined,
     episodes: SeasonEpisode[],
-    firstEpisode: number,
+    taken: EpisodeTaken,
     labelSeason: number | undefined
 ): DiscPlan => {
-    const titles = match.kind === "movie" ? filmTitles(disc) : seriesTitles(disc, firstEpisode);
+    const titles = match.kind === "movie" ? filmTitles(disc) : seriesTitles(disc, taken);
     const plan = { match, season: match.kind === "tv" ? season : undefined, episodes, titles };
-    return { ...plan, warnings: checkPlan(disc, plan, labelSeason), confirmed: match.kind === "movie" };
+    return { ...plan, warnings: checkPlan(disc, plan, labelSeason, taken), confirmed: match.kind === "movie" };
 };

@@ -22,9 +22,11 @@ import axios from "axios";
 import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
+import { movieService } from "../movie/movie.service";
 import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
-import { buildPlan, checkPlan } from "./plan-disc";
+import { EpisodeClaims } from "./episode-claims";
+import { buildPlan, checkPlan, EpisodeTaken } from "./plan-disc";
 import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
@@ -42,7 +44,7 @@ const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "Th
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
 const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = []): AgentInfo => ({
-    seriesProgress: agent.seriesProgress,
+    lastSeries: agent.lastSeries,
     id: agent.id,
     name: agent.name,
     fingerprint: agent.fingerprint,
@@ -60,6 +62,8 @@ const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = 
  */
 class AgentService {
     private readonly store = new AgentStore(agentConfig.file);
+    /** The episodes the confirmed plans will rip, whichever agent they are on. */
+    private readonly claims = new EpisodeClaims(agentConfig.claimsFile);
     /** The open, authenticated connections. */
     private readonly sockets = new Map<string, WebSocket>();
     /** What each online agent last reported. Not saved: an agent reports again on every connection. */
@@ -73,11 +77,11 @@ class AgentService {
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
-        return this.store.load();
+        return Promise.all([this.store.load(), this.claims.load()]).then(() => undefined);
     }
 
     flush(): Promise<void> {
-        return this.store.flush();
+        return Promise.all([this.store.flush(), this.claims.flush()]).then(() => undefined);
     }
 
     /**
@@ -184,6 +188,10 @@ class AgentService {
         const previous = this.sockets.get(agent.id);
         this.sockets.set(agent.id, socket);
         previous?.close(REPLACED_CLOSE_CODE, "replaced");
+        // Plans are not kept over a restart of VID, so a claim that is left from one has no plan behind it.
+        if (!previous) {
+            this.claims.releaseAgent(agent.id);
+        }
         this.store.update(agent, { version, lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is online` });
         this.pushState();
@@ -198,7 +206,7 @@ class AgentService {
             if (!current?.hasDisc || current.label !== label) {
                 scans?.delete(drive);
                 this.identities.get(agent.id)?.delete(drive);
-                this.plans.get(agent.id)?.delete(drive);
+                this.dropPlan(agent.id, drive);
             }
         }
         this.pushState();
@@ -215,7 +223,7 @@ class AgentService {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
         }
         this.identities.get(id)?.delete(drive);
-        this.plans.get(id)?.delete(drive);
+        this.dropPlan(id, drive);
         this.setScan(id, drive, current.label, { state: "scanning" });
         const message: AgentScanMessage = { type: "scan", drive };
         socket.send(JSON.stringify(message));
@@ -252,7 +260,7 @@ class AgentService {
         }
         const disc = entry.scan.disc;
         if (!query) {
-            this.plans.get(id)?.delete(drive);
+            this.dropPlan(id, drive);
             await this.identify(id, drive, entry.label, disc);
             return;
         }
@@ -263,8 +271,9 @@ class AgentService {
     }
 
     /**
-     * The user says who the disc is. A film is planned at once (its feature), a series from the season: the episodes follow on from the
-     * series progress of the agent when it is in that season of that series, else start at 1.
+     * The user says who the disc is. A film is planned at once (its feature), a series from the season: the episodes are the lowest ones
+     * that are not in the library and not claimed by the plan of another disc. The season is the one asked for, else the label's, else
+     * the one the agent worked on last for this series, else 1.
      */
     async choose(id: string, drive: string, tmdbId: number, kind: "movie" | "tv", season: number | undefined): Promise<void> {
         const agent = this.require(id);
@@ -275,16 +284,15 @@ class AgentService {
         const disc = entry.scan.disc;
         const identity = this.identities.get(id)?.get(drive);
         const labelSeason = identity?.state === "done" ? identity.season : undefined;
-        const progress = agent.seriesProgress?.tmdbId === tmdbId ? agent.seriesProgress : undefined;
-        const chosenSeason = kind === "tv" ? (season ?? labelSeason ?? progress?.season ?? 1) : undefined;
+        const last = agent.lastSeries?.tmdbId === tmdbId ? agent.lastSeries : undefined;
+        const chosenSeason = kind === "tv" ? (season ?? labelSeason ?? last?.season ?? 1) : undefined;
         let plan: DiscPlan;
         try {
             const known =
                 identity?.state === "done" ? identity.matches.find((match) => match.tmdbId === tmdbId && match.kind === kind) : undefined;
             const match = known ?? (await fetchMatch(disc, kind, tmdbId));
             const episodes = chosenSeason === undefined ? [] : await this.seasonEpisodes(tmdbId, chosenSeason);
-            const first = progress && progress.season === chosenSeason ? progress.nextEpisode : 1;
-            plan = buildPlan(disc, match, chosenSeason, episodes, first, labelSeason);
+            plan = buildPlan(disc, match, chosenSeason, episodes, this.taken(id, drive, tmdbId, chosenSeason), labelSeason);
         } catch (error) {
             AppLogger.warn(undefined, { message: "Could not plan the disc", error });
             throw new AppErrorV2({ code: ErrorCodes.UNREACHABLE, message: "TMDB could not be reached" });
@@ -293,6 +301,8 @@ class AgentService {
         if (this.scans.get(id)?.get(drive) !== entry) {
             return;
         }
+        // The plan this one replaces had claimed episodes, and this one has not confirmed any yet.
+        this.claims.release(id, drive);
         this.setPlan(id, drive, plan);
     }
 
@@ -305,14 +315,17 @@ class AgentService {
         }
         const identity = this.identities.get(id)?.get(drive);
         const changed = { ...plan, titles };
+        const taken = this.taken(id, drive, plan.match.tmdbId, plan.season);
+        // A series has to be confirmed again, so what it had claimed is let go until then.
+        this.claims.release(id, drive);
         this.setPlan(id, drive, {
             ...changed,
-            warnings: checkPlan(disc, changed, identity?.state === "done" ? identity.season : undefined),
+            warnings: checkPlan(disc, changed, identity?.state === "done" ? identity.season : undefined, taken),
             confirmed: plan.match.kind === "movie",
         });
     }
 
-    /** Confirms the plan of a series: the next disc of the agent continues after its last episode. */
+    /** Confirms the plan of a series: its episodes are claimed, so the plan of the next disc, on any agent, goes on with the ones that are left. */
     confirm(id: string, drive: string) {
         const agent = this.require(id);
         const plan = this.plans.get(id)?.get(drive);
@@ -326,14 +339,8 @@ class AgentService {
         ) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no series plan with an episode for every title" });
         }
-        this.store.update(agent, {
-            seriesProgress: {
-                tmdbId: plan.match.tmdbId,
-                title: plan.match.title,
-                season: plan.season,
-                nextEpisode: Math.max(...(episodes as number[])) + 1,
-            },
-        });
+        this.claims.claim({ agentId: id, drive, tmdbId: plan.match.tmdbId, season: plan.season, episodes: episodes as number[] });
+        this.store.update(agent, { lastSeries: { tmdbId: plan.match.tmdbId, title: plan.match.title, season: plan.season } });
         this.setPlan(id, drive, { ...plan, confirmed: true });
     }
 
@@ -356,6 +363,7 @@ class AgentService {
         this.scans.delete(agent.id);
         this.identities.delete(agent.id);
         this.plans.delete(agent.id);
+        this.claims.releaseAgent(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();
@@ -441,6 +449,24 @@ class AgentService {
             }
             throw error;
         }
+    }
+
+    /** Forgets the plan of the disc in the drive, and with it the episodes it had claimed. */
+    private dropPlan(id: string, drive: string) {
+        this.plans.get(id)?.delete(drive);
+        this.claims.release(id, drive);
+    }
+
+    /** Which episodes of the season the plan of this drive may not take: those of the library and those claimed by other drives. */
+    private taken(id: string, drive: string, tmdbId: number, season: number | undefined): EpisodeTaken {
+        const claimed = season === undefined ? new Set<number>() : this.claims.claimedByOthers(id, drive, tmdbId, season);
+        const inLibrary = new Set(
+            movieService
+                .list()
+                .filter((item) => item.kind === "episode" && item.tmdbId === tmdbId && item.season === season)
+                .map((item) => item.episode)
+        );
+        return (episode) => (inLibrary.has(episode) ? "library" : claimed.has(episode) ? "claim" : undefined);
     }
 
     private setPlan(id: string, drive: string, plan: DiscPlan) {

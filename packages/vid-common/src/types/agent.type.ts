@@ -158,7 +158,9 @@ export type PlanWarning =
     /** The title is not as long as the episode, even after the PAL speed-up. */
     | { type: "runtime"; title: number; episode: number; titleMinutes: number; episodeMinutes: number }
     /** The label of the disc says another season than the one chosen. */
-    | { type: "labelSeason"; label: number; chosen: number };
+    | { type: "labelSeason"; label: number; chosen: number }
+    /** The episode is claimed by the plan of another disc, or is in the library already. */
+    | { type: "episodeTaken"; title: number; episode: number; by: "claim" | "library" };
 
 /** What is to be ripped of the disc, once the user has chosen who the disc is. */
 export type DiscPlan = {
@@ -173,12 +175,11 @@ export type DiscPlan = {
     confirmed: boolean;
 };
 
-/** Where an agent is in a series: the next disc continues with `nextEpisode` of `season`. */
-export type SeriesProgress = {
+/** The season of a series an agent worked on last: what its "Continue" button offers. Which episodes are free is not the agent's business, see the claims. */
+export type LastSeries = {
     tmdbId: number;
     title: string;
     season: number;
-    nextEpisode: number;
 };
 
 /** A drive as the UI sees it. */
@@ -204,8 +205,8 @@ export type AgentInfo = {
     lastSeen: number;
     /** What the agent last reported. Empty while it is offline. */
     drives: AgentDriveInfo[];
-    /** The series the agent is working through, if any. */
-    seriesProgress?: SeriesProgress;
+    /** The season of a series the agent confirmed a plan for last. */
+    lastSeries?: LastSeries;
 };
 
 export type AgentsState = {

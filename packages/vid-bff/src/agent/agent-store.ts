@@ -1,5 +1,5 @@
 import { AppLogger, SerializedJsonWriter } from "@uxp/bff-common";
-import { AgentStatus, SeriesProgress } from "@vid/common";
+import { AgentStatus, LastSeries } from "@vid/common";
 import { readFile } from "fs/promises";
 
 export type AgentRecord = {
@@ -12,7 +12,7 @@ export type AgentRecord = {
     version: string;
     createdAt: number;
     lastSeen: number;
-    seriesProgress?: SeriesProgress;
+    lastSeries?: LastSeries;
 };
 
 type AgentsFile = { agents: AgentRecord[] };

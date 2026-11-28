@@ -5,6 +5,8 @@ const dataDir = process.env.VID_DATA_DIR || undefined;
 export const agentConfig = {
     /** The registered agents. Without VID_DATA_DIR they are kept in memory only, so an agent has to be accepted again after a restart. */
     file: dataDir ? path.join(dataDir, "agents.json") : undefined,
+    /** The episodes the confirmed plans have claimed. */
+    claimsFile: dataDir ? path.join(dataDir, "episode-claims.json") : undefined,
 };
 
 /** How many agents may wait to be accepted, so nobody on the network can fill the list. */
