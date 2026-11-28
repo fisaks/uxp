@@ -26,6 +26,96 @@ export type AgentDrive = {
     title?: string;
 };
 
+/** One stream of a title on a disc. */
+export type DiscStream = {
+    type: "video" | "audio" | "subtitles" | "other";
+    /** ISO 639-2 code as the disc gives it, e.g. `eng`. */
+    language?: string;
+    /** Short codec name as MakeMKV gives it, e.g. `DTS-HD MA`. */
+    codec?: string;
+    /** Audio only. */
+    channels?: number;
+    /** Video only, e.g. `1920x1080`. */
+    size?: string;
+    /** Video only, e.g. `23.976 (24000/1001)`. */
+    frameRate?: string;
+};
+
+/** One title (a playlist on a Blu-ray, a program chain on a DVD) as MakeMKV lists it. */
+export type DiscTitle = {
+    /** MakeMKV's title number: what a rip of this title takes. */
+    index: number;
+    name?: string;
+    durationSeconds: number;
+    sizeBytes: number;
+    chapters: number;
+    /** The playlist or program, e.g. `00800.mpls`. */
+    sourceFile?: string;
+    streams: DiscStream[];
+};
+
+/** What the agent found on a disc. */
+export type DiscScan = {
+    /** E.g. `Blu-ray disc`, `DVD disc`. */
+    discType?: string;
+    /** The name MakeMKV gives the disc. */
+    name?: string;
+    titles: DiscTitle[];
+};
+
+/** Sent by the agent when a scan it was asked for is done. */
+export type AgentScanResultMessage = {
+    type: "scan_result";
+    drive: string;
+    /** Missing when the scan failed. */
+    disc?: DiscScan;
+    error?: string;
+};
+
+/** Sent by the agent now and then while a scan runs. */
+export type AgentScanProgressMessage = {
+    type: "scan_progress";
+    drive: string;
+    /** 0 to 100, of the whole scan. */
+    percent: number;
+    /** What MakeMKV says it is doing. */
+    stage?: string;
+};
+
+/** Sent to the agent to scan the disc in a drive. */
+export type AgentScanMessage = {
+    type: "scan";
+    drive: string;
+};
+
+/**
+ * What VID makes of a title. `main`: the feature of a film. `episode`: a candidate for an episode. `extra`: short, or longer than
+ * an episode but not the feature. `playAll`: the episodes in one, would be ripped twice. `duplicate`: the same content as an earlier title.
+ */
+export type TitleRole = "main" | "episode" | "extra" | "playAll" | "duplicate";
+
+/** A guess about the whole disc, from its titles. */
+export type DiscKind = "movie" | "series" | "unknown";
+
+export type ClassifiedTitle = DiscTitle & {
+    role: TitleRole;
+    /** For `duplicate`: the title it repeats. */
+    duplicateOf?: number;
+};
+
+export type ClassifiedDisc = Omit<DiscScan, "titles"> & {
+    kind: DiscKind;
+    titles: ClassifiedTitle[];
+};
+
+/** The scan of the disc in a drive. It is dropped when the disc is taken out or changed. */
+export type DriveScan = { state: "scanning"; percent?: number; stage?: string } | { state: "failed"; error: string } | { state: "done"; disc: ClassifiedDisc };
+
+/** A drive as the UI sees it. */
+export type AgentDriveInfo = AgentDrive & {
+    scan?: DriveScan;
+};
+
 /** An agent as the UI sees it. */
 export type AgentInfo = {
     id: string;
@@ -39,7 +129,7 @@ export type AgentInfo = {
     /** Epoch milliseconds of the last registration or connection. */
     lastSeen: number;
     /** What the agent last reported. Empty while it is offline. */
-    drives: AgentDrive[];
+    drives: AgentDriveInfo[];
 };
 
 export type AgentsState = {
@@ -54,6 +144,8 @@ export type AgentEjectParams = AgentParams & {
     /** The `id` of one of the drives of the agent. */
     drive: string;
 };
+
+export type AgentScanParams = AgentEjectParams;
 
 /** The first message of the agent connection (`/agent-ws`): the agent must sign the nonce. */
 export type AgentChallengeMessage = {

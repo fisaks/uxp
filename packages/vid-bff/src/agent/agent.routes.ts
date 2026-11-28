@@ -10,7 +10,11 @@ import {
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentRegisterSchema,
+    AgentScanProgressMessage,
+    AgentScanResultMessage,
     AgentTokenMessage,
+    DiscStream,
+    DiscTitle,
 } from "@vid/common";
 import { randomBytes } from "crypto";
 import { FastifyInstance, FastifyRequest } from "fastify";
@@ -24,20 +28,90 @@ const MAX_TEXT_LENGTH = 256;
 
 const isText = (value: unknown, required: boolean) => (value === undefined && !required) || (typeof value === "string" && value.length <= MAX_TEXT_LENGTH);
 
-/** The drives of a `drives` message, or undefined for anything else. Only what the UI shows is kept. */
-const parseDrives = (data: string): AgentDrive[] | undefined => {
-    try {
-        const message = JSON.parse(data) as AgentDrivesMessage;
-        if (message.type !== "drives" || !Array.isArray(message.drives) || message.drives.length > MAX_DRIVES) {
-            return undefined;
-        }
-        const valid = message.drives.every(
-            (d) => typeof d?.id === "string" && /^[A-Z]:$/.test(d.id) && typeof d.hasDisc === "boolean" && isText(d.label, false) && isText(d.title, false)
-        );
-        return valid ? message.drives.map(({ id, hasDisc, label, title }) => ({ id, hasDisc, label, title })) : undefined;
-    } catch {
+const isDriveId = (value: unknown) => typeof value === "string" && /^[A-Z]:$/.test(value);
+
+/** The drives of a `drives` message, or undefined when it is not valid. Only what the UI shows is kept. */
+const validDrives = (message: AgentDrivesMessage): AgentDrive[] | undefined => {
+    if (!Array.isArray(message.drives) || message.drives.length > MAX_DRIVES) {
         return undefined;
     }
+    const valid = message.drives.every((d) => isDriveId(d?.id) && typeof d.hasDisc === "boolean" && isText(d.label, false) && isText(d.title, false));
+    return valid ? message.drives.map(({ id, hasDisc, label, title }) => ({ id, hasDisc, label, title })) : undefined;
+};
+
+const MAX_TITLES = 200;
+const MAX_STREAMS = 64;
+const STREAM_TYPES: DiscStream["type"][] = ["video", "audio", "subtitles", "other"];
+
+const isCount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+const isStream = (s: DiscStream) =>
+    STREAM_TYPES.includes(s?.type) && isText(s.language, false) && isText(s.codec, false) && isText(s.size, false) && isText(s.frameRate, false) && (s.channels === undefined || isCount(s.channels));
+
+const isTitle = (t: DiscTitle) =>
+    isCount(t?.index) &&
+    isCount(t.durationSeconds) &&
+    isCount(t.sizeBytes) &&
+    isCount(t.chapters) &&
+    isText(t.name, false) &&
+    isText(t.sourceFile, false) &&
+    Array.isArray(t.streams) &&
+    t.streams.length <= MAX_STREAMS &&
+    t.streams.every(isStream);
+
+/** True for a valid scan result. The scan of an unknown drive is dropped by the service. */
+const isScanResult = ({ drive, error, disc }: AgentScanResultMessage) =>
+    isDriveId(drive) &&
+    isText(error, false) &&
+    (disc === undefined || (isText(disc.discType, false) && isText(disc.name, false) && Array.isArray(disc.titles) && disc.titles.length <= MAX_TITLES && disc.titles.every(isTitle)));
+
+const isScanProgress = ({ drive, percent, stage }: AgentScanProgressMessage) => isDriveId(drive) && isCount(percent) && isText(stage, false);
+
+/** What an agent may send once it is authenticated. */
+type AgentMessage = AgentDrivesMessage | AgentScanProgressMessage | AgentScanResultMessage;
+
+/** Hands a message of the agent to the service, or drops it when it is not JSON, of an unknown type, or not valid. */
+const handleAgentMessage = (agent: AgentRecord, data: string) => {
+    let message: AgentMessage;
+    try {
+        message = JSON.parse(data) as AgentMessage;
+    } catch {
+        return;
+    }
+    switch (message?.type) {
+        case "drives": {
+            const drives = validDrives(message);
+            if (drives) {
+                agentService.setDrives(agent, drives);
+            }
+            break;
+        }
+        case "scan_progress":
+            if (isScanProgress(message)) {
+                agentService.setScanProgress(agent, message.drive, message.percent, message.stage);
+            }
+            break;
+        case "scan_result":
+            if (isScanResult(message)) {
+                agentService.setScanResult(agent, message.drive, message.disc, message.error);
+            }
+            break;
+    }
+};
+
+/** Checks the answer to the challenge: the agent it is for, or why it is refused. */
+const authenticateAgent = (data: string, nonce: Buffer): { agent: AgentRecord; version: string } | { reason: string } => {
+    let message: AgentAuthMessage;
+    try {
+        message = JSON.parse(data) as AgentAuthMessage;
+    } catch {
+        return { reason: "not JSON" };
+    }
+    const agent = message.type === "auth" && typeof message.id === "string" ? agentService.findAccepted(message.id) : undefined;
+    if (!agent || typeof message.signature !== "string" || !agentService.verifyChallenge(agent, nonce, message.signature)) {
+        return { reason: "unknown agent or wrong signature" };
+    }
+    return { agent, version: String(message.version ?? "") };
 };
 
 const send = (socket: WebSocket, message: AgentChallengeMessage | AgentTokenMessage) => socket.send(JSON.stringify(message));
@@ -74,25 +148,17 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
 
             socket.on("message", (data) => {
                 if (agent) {
-                    const drives = parseDrives(data.toString());
-                    if (drives) {
-                        agentService.setDrives(agent, drives);
-                    }
+                    handleAgentMessage(agent, data.toString());
                     return;
                 }
                 clearTimeout(authTimer);
-                let message: AgentAuthMessage;
-                try {
-                    message = JSON.parse(data.toString()) as AgentAuthMessage;
-                } catch {
-                    return reject("not JSON");
+                const authenticated = authenticateAgent(data.toString(), nonce);
+                if ("reason" in authenticated) {
+                    return reject(authenticated.reason);
                 }
-                const candidate = message.type === "auth" && typeof message.id === "string" ? agentService.findAccepted(message.id) : undefined;
-                if (!candidate || typeof message.signature !== "string" || !agentService.verifyChallenge(candidate, nonce, message.signature)) {
-                    return reject("unknown agent or wrong signature");
-                }
+                const candidate = authenticated.agent;
                 agent = candidate;
-                agentService.connected(agent, socket, String(message.version ?? ""));
+                agentService.connected(candidate, socket, authenticated.version);
 
                 const sendToken = () => {
                     // A revoked agent has its connection closed, so a token is never issued after that.

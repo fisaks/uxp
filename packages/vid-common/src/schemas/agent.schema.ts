@@ -11,8 +11,8 @@ export const AgentParamsSchema = {
     additionalProperties: false,
 };
 
-/** The payload of the eject action. A drive id is a Windows drive letter and a colon. */
-export const AgentEjectSchema = {
+/** The payload of the eject and scan actions. A drive id is a Windows drive letter and a colon. */
+export const AgentDriveSchema = {
     type: "object",
     properties: { id: { type: "string", pattern: ID_PATTERN }, drive: { type: "string", pattern: "^[A-Z]:$" } },
     required: ["id", "drive"],

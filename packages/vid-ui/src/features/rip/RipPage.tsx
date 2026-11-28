@@ -1,6 +1,6 @@
-import { Box, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Typography } from "@mui/material";
 import { selectCurrentUser } from "@uxp/ui-lib";
-import { AgentDrive, AgentInfo } from "@vid/common";
+import { AgentDriveInfo, AgentInfo, ClassifiedDisc, ClassifiedTitle, TitleRole } from "@vid/common";
 import React from "react";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 import { useAppDispatch, useAppSelector } from "../../hooks";
@@ -14,8 +14,47 @@ const sendAgentAction = (action: "agent_accept" | "agent_revoke", id: string) =>
 
 const sendEject = (id: string, drive: string) => VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_eject", payload: { id, drive } });
 
+const sendScan = (id: string, drive: string) => VideoAppBrowserWebSocketManager.getInstance().sendMessage({ action: "agent_scan", payload: { id, drive } });
+
+const ROLE_TEXT: Record<TitleRole, string> = { main: "Feature", episode: "Episode", extra: "Extra", playAll: "Play all", duplicate: "Repeat" };
+const KIND_TEXT: Record<ClassifiedDisc["kind"], string> = { movie: "Looks like a film", series: "Looks like episodes", unknown: "Could not tell what the disc is" };
+
+const durationText = (seconds: number) => {
+    const h = Math.floor(seconds / 3600);
+    const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
+    const s = String(seconds % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${m}:${s}` : `${Number(m)}:${s}`;
+};
+
+const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+const titleText = (title: ClassifiedTitle) =>
+    [
+        `#${title.index}`,
+        durationText(title.durationSeconds),
+        sizeText(title.sizeBytes),
+        `${title.chapters} ch`,
+        title.role === "duplicate" ? `same as #${title.duplicateOf}` : undefined,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+
+const DiscTitles: React.FC<{ disc: ClassifiedDisc }> = ({ disc }) => (
+    <Stack spacing={0.5}>
+        <Typography variant="body2" color="text.secondary">
+            {[disc.discType, disc.name].filter(Boolean).join(" · ")} · {KIND_TEXT[disc.kind]}
+        </Typography>
+        {disc.titles.map((title) => (
+            <Stack key={title.index} direction="row" spacing={1} alignItems="center">
+                <Chip size="small" variant={title.role === "main" || title.role === "episode" ? "filled" : "outlined"} label={ROLE_TEXT[title.role]} sx={{ minWidth: 72 }} />
+                <Typography variant="body2">{titleText(title)}</Typography>
+            </Stack>
+        ))}
+    </Stack>
+);
+
 /** The title of a Blu-ray if it has one, else the label of the disc. */
-const discText = ({ hasDisc, title, label }: AgentDrive) => (hasDisc ? title || label || "Disc" : "No disc");
+const discText = ({ hasDisc, title, label }: AgentDriveInfo) => (hasDisc ? title || label || "Disc" : "No disc");
 
 /** The first 20 digits of the fingerprint in upper case, in groups of four: what the agent shows on its own computer (Short in the agent's identity.go, keep them the same). */
 const fingerprintText = (fingerprint: string) =>
@@ -51,13 +90,32 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                     </Box>
                     {online &&
                         drives.map((drive) => (
-                            <Stack key={drive.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-                                <Typography>
-                                    {drive.id} {discText(drive)}
-                                </Typography>
-                                <Button size="small" onClick={() => sendEject(id, drive.id)}>
-                                    Eject
-                                </Button>
+                            <Stack key={drive.id} spacing={0.5}>
+                                <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                                    <Typography>
+                                        {drive.id} {discText(drive)}
+                                    </Typography>
+                                    <Stack direction="row" spacing={1} alignItems="center">
+                                        {drive.hasDisc && (
+                                            <Button size="small" disabled={drive.scan?.state === "scanning"} onClick={() => sendScan(id, drive.id)}>
+                                                {drive.scan?.state === "done" ? "Scan again" : "Scan"}
+                                            </Button>
+                                        )}
+                                        <Button size="small" onClick={() => sendEject(id, drive.id)}>
+                                            Eject
+                                        </Button>
+                                    </Stack>
+                                </Stack>
+                                {drive.scan?.state === "scanning" && (
+                                    <Box>
+                                        <LinearProgress variant={drive.scan.percent === undefined ? "indeterminate" : "determinate"} value={drive.scan.percent} />
+                                        <Typography variant="caption" color="text.secondary">
+                                            {[drive.scan.percent === undefined ? undefined : `${drive.scan.percent} %`, drive.scan.stage ?? "Starting the scan"].filter(Boolean).join(" · ")}
+                                        </Typography>
+                                    </Box>
+                                )}
+                                {drive.scan?.state === "failed" && <Alert severity="error">{drive.scan.error}</Alert>}
+                                {drive.scan?.state === "done" && <DiscTitles disc={drive.scan.disc} />}
                             </Stack>
                         ))}
                     {status === "pending" && (

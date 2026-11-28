@@ -1,9 +1,10 @@
 import { AppErrorV2, AppLogger, createStreamSigner } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { AGENT_AUTH_CONTEXT, AgentDrive, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentsState } from "@vid/common";
+import { AGENT_AUTH_CONTEXT, AgentDrive, AgentDriveInfo, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentScanMessage, AgentsState, DiscScan, DriveScan } from "@vid/common";
 import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
+import { classifyTitles } from "./classify-titles";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
 
@@ -19,7 +20,7 @@ const signer = createStreamSigner("vid-agent");
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such agent", params: { resource: "agent" } });
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
-const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDrive[] = []): AgentInfo => ({
+const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = []): AgentInfo => ({
     id: agent.id,
     name: agent.name,
     fingerprint: agent.fingerprint,
@@ -41,6 +42,8 @@ class AgentService {
     private readonly sockets = new Map<string, WebSocket>();
     /** What each online agent last reported. Not saved: an agent reports again on every connection. */
     private readonly drives = new Map<string, AgentDrive[]>();
+    /** The scan of the disc in each drive, by agent id and drive. Dropped when the disc leaves the drive. */
+    private readonly scans = new Map<string, Map<string, { label?: string; scan: DriveScan }>>();
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
@@ -88,7 +91,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.drives.get(agent.id))) };
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id))) };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
@@ -145,7 +148,48 @@ class AgentService {
 
     setDrives(agent: AgentRecord, drives: AgentDrive[]) {
         this.drives.set(agent.id, drives);
+        // A scan belongs to the disc it was made for: a drive that is empty or has another label has lost it.
+        const scans = this.scans.get(agent.id);
+        for (const [drive, { label }] of scans ?? []) {
+            const current = drives.find((d) => d.id === drive);
+            if (!current?.hasDisc || current.label !== label) {
+                scans?.delete(drive);
+            }
+        }
         this.pushState();
+    }
+
+    /** Asks an online agent to scan the disc in one of its drives. The result comes back through `setScanResult`. */
+    scan(id: string, drive: string) {
+        const socket = this.sockets.get(id);
+        const current = this.drives.get(id)?.find((d) => d.id === drive);
+        if (!socket || !current?.hasDisc) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online or the drive has no disc" });
+        }
+        if (this.scanOf(id, drive)?.state === "scanning") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
+        }
+        this.setScan(id, drive, current.label, { state: "scanning" });
+        const message: AgentScanMessage = { type: "scan", drive };
+        socket.send(JSON.stringify(message));
+    }
+
+    /** How far a scan has come. Ignored unless a scan of that drive is running. */
+    setScanProgress(agent: AgentRecord, drive: string, percent: number, stage: string | undefined) {
+        const entry = this.scans.get(agent.id)?.get(drive);
+        if (entry?.scan.state === "scanning") {
+            this.setScan(agent.id, drive, entry.label, { state: "scanning", percent: Math.min(100, Math.round(percent)), stage });
+        }
+    }
+
+    /** What the agent found, or why it found nothing. Ignored unless a scan of that drive was asked for. */
+    setScanResult(agent: AgentRecord, drive: string, disc: DiscScan | undefined, error: string | undefined) {
+        const entry = this.scans.get(agent.id)?.get(drive);
+        if (entry?.scan.state !== "scanning") {
+            return;
+        }
+        const scan: DriveScan = disc ? { state: "done", disc: classifyTitles(disc) } : { state: "failed", error: error || "The scan failed" };
+        this.setScan(agent.id, drive, entry.label, scan);
     }
 
     /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
@@ -164,6 +208,7 @@ class AgentService {
         }
         this.sockets.delete(agent.id);
         this.drives.delete(agent.id);
+        this.scans.delete(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();
@@ -187,6 +232,21 @@ class AgentService {
             throw unauthorized();
         }
         return agent;
+    }
+
+    private scanOf(id: string, drive: string): DriveScan | undefined {
+        return this.scans.get(id)?.get(drive)?.scan;
+    }
+
+    private setScan(id: string, drive: string, label: string | undefined, scan: DriveScan) {
+        const scans = this.scans.get(id) ?? new Map();
+        scans.set(drive, { label, scan });
+        this.scans.set(id, scans);
+        this.pushState();
+    }
+
+    private driveInfos(id: string): AgentDriveInfo[] | undefined {
+        return this.drives.get(id)?.map((drive) => ({ ...drive, scan: this.scanOf(id, drive.id) }));
     }
 
     private require(id: string): AgentRecord {

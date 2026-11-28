@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
-import { AgentEjectSchema, AgentParamsSchema, VideoAppRequestMessage } from "@vid/common";
+import { AgentDriveSchema, AgentParamsSchema, VideoAppRequestMessage } from "@vid/common";
 import { agentService } from "../agent/agent.service";
 
 export class AgentHandler {
@@ -18,9 +18,15 @@ export class AgentHandler {
         return agentService.revoke(message.payload.id);
     }
 
-    @WebSocketAction("agent_eject", { authenticate: true, schema: AgentEjectSchema })
+    @WebSocketAction("agent_eject", { authenticate: true, schema: AgentDriveSchema })
     public eject(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_eject">) {
         agentService.eject(message.payload.id, message.payload.drive);
+        return {};
+    }
+
+    @WebSocketAction("agent_scan", { authenticate: true, schema: AgentDriveSchema })
+    public scan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_scan">) {
+        agentService.scan(message.payload.id, message.payload.drive);
         return {};
     }
 }
