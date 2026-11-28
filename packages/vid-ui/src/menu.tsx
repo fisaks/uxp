@@ -3,6 +3,7 @@ import CastIcon from "@mui/icons-material/Cast";
 import MovieIcon from "@mui/icons-material/Movie";
 import TvIcon from "@mui/icons-material/Tv";
 import SpeakerGroupIcon from "@mui/icons-material/SpeakerGroup";
+import AlbumIcon from "@mui/icons-material/Album";
 import PlaylistPlayIcon from "@mui/icons-material/PlaylistPlay";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import React from "react";
@@ -18,6 +19,7 @@ export const MENU_ITEMS: MenuItem[] = [
     { path: "/movies", label: "Movies", icon: <MovieIcon /> },
     { path: "/kids", label: "Kids", icon: <ChildCareIcon /> },
     { path: "/tv", label: "TV", icon: <TvIcon /> },
+    { path: "/rip", label: "Disc ripping", icon: <AlbumIcon /> },
 ];
 
 export const HOME_PATH = "/";
@@ -30,6 +32,7 @@ export const CAST_GROUPS_PATH = MENU_ITEMS[3].path;
 export const MOVIES_PATH = MENU_ITEMS[4].path;
 export const KIDS_PATH = MENU_ITEMS[5].path;
 export const TV_PATH = MENU_ITEMS[6].path;
+export const RIP_PATH = MENU_ITEMS[7].path;
 
 /** The page of the search results, which is not a place of the menu. */
 export const SEARCH_PATH = "/search";

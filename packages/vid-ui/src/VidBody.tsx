@@ -33,8 +33,10 @@ import {
     PLAYER_PATH,
     PLAYER_WINDOW_PATH,
     PLAYLISTS_PATH,
+    RIP_PATH,
     SEARCH_PATH,
 } from "./menu";
+import { RipPage } from "./features/rip/RipPage";
 import { UploadPage } from "./features/upload/UploadPage";
 import { VideoNavigation } from "./VideoNavigation";
 
@@ -72,6 +74,7 @@ const Pages = () => {
                 <Route path={`${KIDS_PATH}/items/:id`} element={<MoviePage category="kids" />} />
                 <Route path={TV_PATH} element={<SeriesListPage />} />
                 <Route path={`${TV_PATH}/series/:name`} element={<SeriesPage />} />
+                <Route path={RIP_PATH} element={<RipPage />} />
                 <Route path={SEARCH_PATH} element={<SearchPage />} />
                 <Route path={CHROMECASTS_PATH} element={<ChromecastsPage />} />
                 <Route path={PLAYLISTS_PATH} element={<PlaylistsPage />} />

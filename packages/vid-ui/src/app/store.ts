@@ -6,6 +6,7 @@ import { castReducer } from "../features/cast/castSlice";
 import { libraryReducer } from "../features/library/librarySlice";
 import { chromecastReducer } from "../features/chromecast/chromecastSlice";
 import { saveErrorReducer } from "../features/home-video/saveErrorSlice";
+import { ripReducer } from "../features/rip/ripSlice";
 import { uploadReducer } from "../features/upload/uploadSlice";
 import { vidApi } from "./vidApi";
 
@@ -25,6 +26,7 @@ export const createStore = () => {
             library: libraryReducer,
             saveError: saveErrorReducer,
             upload: uploadReducer,
+            rip: ripReducer,
         },
         devTools: process.env.NODE_ENV === "development",
         middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(vidApi.middleware, logger),

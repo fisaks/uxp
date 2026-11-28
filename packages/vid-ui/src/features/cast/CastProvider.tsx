@@ -12,6 +12,7 @@ import { BrowserPlayerListener } from "../browser-player/BrowserPlayerListener";
 import { useAppDispatch } from "../../hooks";
 import { chromecastsReceived } from "../chromecast/chromecastSlice";
 import { homeVideoApi } from "../home-video/home-video.api";
+import { agentsReceived } from "../rip/ripSlice";
 import { serverStateReceived } from "../upload/uploadSlice";
 import { castStateReceived } from "./castSlice";
 
@@ -41,6 +42,8 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
                 // What the scan found is in the lists.
                 if (!message.payload.scanning) dispatch(vidApi.util.invalidateTags(["Movies", "Clips", "Labels"]));
             },
+            agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
+            agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             upload_state: (message) => {
                 if (!message.payload) return;
                 dispatch(serverStateReceived(message.payload));
@@ -63,6 +66,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             ws.sendMessage({ action: "cast_subscribe", payload: {} });
             ws.sendMessage({ action: "chromecasts_subscribe", payload: {} });
             ws.sendMessage({ action: "library_subscribe", payload: {} });
+            ws.sendMessage({ action: "agents_subscribe", payload: {} });
         }, 500);
     }, [ws]);
 
