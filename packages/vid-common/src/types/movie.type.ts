@@ -141,11 +141,15 @@ export type MovieStreamLink = {
     expiresAt: string;
 };
 
+/** At least one of the three. The values of `person` and `genre` all have to match. */
 export type MovieSearchQuery = {
-    q: string;
+    q?: string;
+    /** Names, each found among the cast, the directors and the creators. */
+    person?: string[];
+    genre?: string[];
 };
 
-/** The ids of the items that match the words, best match first. An episode is found by its series name too. */
+/** The ids of the items that match the words and the filters, best match first. An episode is found by its series name too. */
 export type MovieSearchResult = {
     ids: string[];
 };
@@ -158,6 +162,10 @@ export type MovieSearchDoc = {
     series: string;
     year: string;
     overview: string;
+    genres: string[];
+    cast: string[];
+    directors: string[];
+    creators: string[];
 };
 
 /** Name of the Meilisearch index of the movies. */

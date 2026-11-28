@@ -74,14 +74,14 @@ export class LibrarySearch<Doc extends { id: string }> {
         this.timer = setTimeout(() => void this.flush(), DEBOUNCE_MS);
     }
 
-    /** The ids of the documents that match all the words, best match first. Throws when Meilisearch does not answer. */
-    async find(query: string): Promise<string[]> {
+    /** The ids of the documents that match all the words and the filter, best match first. An empty query matches all that pass the filter. Throws when Meilisearch does not answer. */
+    async find(query: string, filter?: string[]): Promise<string[]> {
         const search = this.search;
         if (!search) {
             throw new Error("Search is off");
         }
         const [result] = await search.multiSearch<Doc>([
-            { indexUid: this.options.index, q: query, limit: MAX_HITS, matchingStrategy: "all", attributesToRetrieve: ["id"] },
+            { indexUid: this.options.index, q: query, filter, limit: MAX_HITS, matchingStrategy: "all", attributesToRetrieve: ["id"] },
         ]);
         return result.hits.map((hit) => hit.doc.id);
     }

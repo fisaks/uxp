@@ -33,6 +33,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
 import { castService } from "../cast/cast.service";
 import { audioTrackFile } from "../movie/audio-remux";
+import { toFilter } from "../movie/movie-search";
 import { movieService } from "../movie/movie.service";
 import { sendVideoFile } from "../stream/send-video-file";
 import { isValidStreamQuery, signStreamQuery } from "../stream/signed-url";
@@ -56,7 +57,7 @@ export class MovieController {
             throw searchUnavailable();
         }
         try {
-            return { ids: await movieService.search.find(req.query.q) };
+            return { ids: await movieService.search.find(req.query.q ?? "", toFilter(req.query)) };
         } catch (error) {
             AppLogger.error(undefined, { message: "[Search] The movie search failed", error });
             throw searchUnavailable();
