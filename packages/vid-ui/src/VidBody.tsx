@@ -17,6 +17,7 @@ import { MovieListPage } from "./features/movie/MovieListPage";
 import { SeriesListPage } from "./features/movie/SeriesListPage";
 import { SeriesPage } from "./features/movie/SeriesPage";
 import { MoviePage } from "./features/movie/MoviePage";
+import { SearchPage } from "./features/search/SearchPage";
 import { PlaylistsPage } from "./features/playlist/PlaylistsPage";
 import { HomePage } from "./features/home/HomePage";
 import { useAppDispatch, useAppSelector } from "./hooks";
@@ -32,6 +33,7 @@ import {
     PLAYER_PATH,
     PLAYER_WINDOW_PATH,
     PLAYLISTS_PATH,
+    SEARCH_PATH,
 } from "./menu";
 import { UploadPage } from "./features/upload/UploadPage";
 import { VideoNavigation } from "./VideoNavigation";
@@ -70,6 +72,7 @@ const Pages = () => {
                 <Route path={`${KIDS_PATH}/items/:id`} element={<MoviePage category="kids" />} />
                 <Route path={TV_PATH} element={<SeriesListPage />} />
                 <Route path={`${TV_PATH}/series/:name`} element={<SeriesPage />} />
+                <Route path={SEARCH_PATH} element={<SearchPage />} />
                 <Route path={CHROMECASTS_PATH} element={<ChromecastsPage />} />
                 <Route path={PLAYLISTS_PATH} element={<PlaylistsPage />} />
                 <Route path={CAST_GROUPS_PATH} element={<CastGroupsPage />} />

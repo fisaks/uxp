@@ -121,8 +121,12 @@ export const MovieMatchUpdateSchema = {
 export const MovieSearchSchema = {
     querystring: {
         type: "object",
-        properties: { q: { type: "string", minLength: 1, maxLength: 200 } },
-        required: ["q"],
+        properties: {
+            q: { type: "string", minLength: 1, maxLength: 200 },
+            person: { type: "array", items: { type: "string", minLength: 1, maxLength: 200 }, maxItems: 10 },
+            genre: { type: "array", items: { type: "string", minLength: 1, maxLength: 200 }, maxItems: 10 },
+        },
+        anyOf: [{ required: ["q"] }, { required: ["person"] }, { required: ["genre"] }],
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<undefined, MovieSearchQuery>;

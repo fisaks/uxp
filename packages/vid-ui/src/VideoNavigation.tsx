@@ -9,7 +9,7 @@ import { useGetStatusQuery } from "./features/status/status.api";
 import { SearchBox } from "./features/search/SearchBox";
 import { LabelledIconButton } from "./features/shared/LabelledIconButton";
 import { PAGE_WIDTH } from "./features/shared/pageWidth";
-import { HOME_LABEL, HOME_PATH, MENU_ITEMS } from "./menu";
+import { HOME_LABEL, HOME_PATH, MENU_ITEMS, SEARCH_PATH } from "./menu";
 
 const SEARCH_BOX_WIDTH = 360;
 const BAR_PADDING = 4;
@@ -91,7 +91,7 @@ export const VideoNavigation: React.FC = () => {
                                 </>
                             )}
                             <Typography variant="h6" noWrap sx={{ flex: 1, minWidth: 0 }}>
-                                {section?.label ?? HOME_LABEL}
+                                {section?.label ?? (pathname === SEARCH_PATH ? "Search" : HOME_LABEL)}
                             </Typography>
                         </Box>
                         {searchAvailable &&

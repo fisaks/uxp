@@ -3,6 +3,7 @@ import {
     MovieCategory,
     MovieItem,
     MovieMatchCandidate,
+    MovieSearchQuery,
     MovieSearchResult,
     MovieSubtitleUpdate,
     MovieTmdbKind,
@@ -24,9 +25,15 @@ export const movieApi = vidApi.injectEndpoints({
         scanLibrary: builder.mutation<void, void>({
             query: () => ({ url: apiUrl("library/scan"), method: "POST" }),
         }),
-        /** The ids of the items that match the words, best first. */
-        searchMovies: builder.query<string[], string>({
-            query: (q) => ({ url: apiUrl("movies/search"), params: { q } }),
+        /** The ids of the items that match the words and the filters, best first. A filter with several values is sent as a repeated parameter. */
+        searchMovies: builder.query<string[], MovieSearchQuery>({
+            query: ({ q, person = [], genre = [] }) => {
+                const params = new URLSearchParams();
+                if (q) params.append("q", q);
+                person.forEach((name) => params.append("person", name));
+                genre.forEach((name) => params.append("genre", name));
+                return { url: `${apiUrl("movies/search")}?${params.toString()}` };
+            },
             transformResponse: (result: MovieSearchResult) => result.ids,
         }),
         /** The TMDB entries for the words, for picking the right one for an item. */

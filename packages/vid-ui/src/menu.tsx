@@ -31,6 +31,9 @@ export const MOVIES_PATH = MENU_ITEMS[4].path;
 export const KIDS_PATH = MENU_ITEMS[5].path;
 export const TV_PATH = MENU_ITEMS[6].path;
 
+/** The page of the search results, which is not a place of the menu. */
+export const SEARCH_PATH = "/search";
+
 export const PLAYER_PATH = "/player";
 export const playerPath = (deviceId: string) => `${PLAYER_PATH}/${encodeURIComponent(deviceId)}`;
 

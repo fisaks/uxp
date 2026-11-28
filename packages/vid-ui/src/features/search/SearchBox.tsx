@@ -16,11 +16,11 @@ import {
     Typography,
 } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { thumbnailUrl } from "../../api/home-video-api";
 import { MovieItem } from "@vid/common";
-import { HOME_VIDEOS_PATH } from "../../menu";
+import { HOME_VIDEOS_PATH, SEARCH_PATH } from "../../menu";
 import { clipName, formatDate } from "../home-video/clipFormat";
 import { clipPath } from "../home-video/ClipTile";
 import { useGetClipsQuery } from "../home-video/home-video.api";
@@ -49,8 +49,9 @@ type SearchBoxProps = {
 };
 
 /**
- * The search box of the app: while typing, a dropdown shows the best few clips and the best few films and series, and Enter or "Show all results" opens the
- * home videos list with the words in its address, where the clips that match are shown together with the other filters.
+ * The search box of the app: while typing, a dropdown shows the best few clips and the best few films and series. Enter opens the search page
+ * with the words in its address, on the home videos list it filters the list instead, where the clips that match are shown together with the
+ * other filters. "Show all results" of the clips opens that list.
  */
 export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
     const { pathname, search } = useLocation();
@@ -58,10 +59,16 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
     const portalContainer = usePortalContainerRef();
     const { data: clips } = useGetClipsQuery();
     const anchorRef = useRef<HTMLDivElement>(null);
-    // On the list the box starts with the words of the page.
-    const onList = pathname.replace(/\/$/, "") === HOME_VIDEOS_PATH;
-    const [query, setQuery] = useState(() => (onList ? (new URLSearchParams(search).get(SEARCH_PARAM) ?? "") : ""));
+    const bare = pathname.replace(/\/$/, "");
+    const onList = bare === HOME_VIDEOS_PATH;
+    const onSearchPage = bare === SEARCH_PATH;
+    // On the list and on the search page the box starts with the words of the page.
+    const [query, setQuery] = useState(() => (onList || onSearchPage ? (new URLSearchParams(search).get(SEARCH_PARAM) ?? "") : ""));
     const [open, setOpen] = useState(false);
+    // A word taken away on the search page, as a chip, is taken out of the box too.
+    useEffect(() => {
+        if (onSearchPage) setQuery(new URLSearchParams(search).get(SEARCH_PARAM) ?? "");
+    }, [onSearchPage, search]);
     const trimmed = query.trim();
     const ids = useClipSearch(trimmed);
     const movieHits = useMovieSearch(trimmed) ?? [];
@@ -80,10 +87,21 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
         onDone?.();
     };
 
+    /** Shows the films, the series and the clips that match: on the list the list is filtered, elsewhere the search page is opened. */
+    const showResults = (words = trimmed) => {
+        if (onList) return showAll(words);
+        const params = new URLSearchParams(onSearchPage ? search : "");
+        if (words) params.set(SEARCH_PARAM, words);
+        else params.delete(SEARCH_PARAM);
+        setOpen(false);
+        navigate({ pathname: SEARCH_PATH, search: params.toString() });
+        onDone?.();
+    };
+
     const clear = () => {
         setQuery("");
-        // An emptied box also empties the filter of the list.
-        if (onList && new URLSearchParams(search).has(SEARCH_PARAM)) showAll("");
+        // An emptied box also empties the words of the page.
+        if ((onList || onSearchPage) && new URLSearchParams(search).has(SEARCH_PARAM)) showResults("");
     };
 
     return (
@@ -103,7 +121,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
                     onFocus={() => setOpen(true)}
                     onKeyDown={(e) => {
                         if (e.key === "Escape") setOpen(false);
-                        if (e.key === "Enter") showAll();
+                        if (e.key === "Enter") showResults();
                     }}
                     slotProps={{
                         input: {
@@ -211,6 +229,13 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
                                         />
                                     </ListItemButton>
                                 ))}
+                                {movieHits.length > 0 && !onList && (
+                                    <Box sx={{ p: 0.5 }}>
+                                        <Button size="small" onClick={() => showResults()}>
+                                            Show all results
+                                        </Button>
+                                    </Box>
+                                )}
                             </List>
                         )}
                     </Paper>
