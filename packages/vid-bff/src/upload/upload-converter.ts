@@ -1,15 +1,10 @@
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { spawn } from "child_process";
-import { ProbeResult, aacTrackArgs, probe } from "../movie/movie-converter";
+import { aacTrackArgs, videoFilter } from "../movie/convert-plan";
+import { ProbeResult, probe, runFfmpeg } from "../movie/ffmpeg";
 
 const VIDEO_CODEC = "h264";
 const AUDIO_CODEC = "aac";
-/** A TV or a Chromecast shows 60 frames a second at most, so more (phone slow motion is 120 or 240) is only cost. */
-const MAX_FPS = 60;
-const HDR_TRANSFERS = new Set(["arib-std-b67", "smpte2084"]);
-/** HDR (BT.2020, HLG or PQ) to SDR BT.709: without it the picture is grey and flat in a browser. */
-const TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
 
 /** The file is a video that ffprobe can read, or the upload is refused with a code the UI can show. */
 export const probeUpload = async (file: string): Promise<ProbeResult> => {
@@ -32,39 +27,6 @@ const canCopy = (info: ProbeResult): boolean => {
     return video?.codec_name === VIDEO_CODEC && audio.every((stream) => stream.codec_name === AUDIO_CODEC);
 };
 
-/** The video filters of a converted clip: frame rate cap first (fewer frames to tone map), then HDR to SDR, then even size and 8 bit. */
-const videoFilter = (info: ProbeResult): string => {
-    const video = info.streams.find((stream) => stream.codec_type === "video");
-    const [num, den] = (video?.r_frame_rate ?? "").split("/").map(Number);
-    const fps = den > 0 ? num / den : 0;
-    return [
-        ...(fps > MAX_FPS ? [`fps=${MAX_FPS}`] : []),
-        ...(HDR_TRANSFERS.has(video?.color_transfer ?? "") ? [TONE_MAP] : []),
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        "format=yuv420p",
-    ].join(",");
-};
-
-/** Runs ffmpeg and tells how many seconds of the clip are done from its `-progress` lines. Fails when ffmpeg ends with an error. */
-const runFfmpeg = (args: string[], onSeconds?: (seconds: number) => void): Promise<void> =>
-    new Promise((resolve, reject) => {
-        const child = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
-        let pending = "";
-        child.stdout.on("data", (data: Buffer) => {
-            const lines = (pending + data.toString()).split("\n");
-            pending = lines.pop() ?? "";
-            for (const line of lines) {
-                // out_time_us is in microseconds, it is "N/A" before the first frame.
-                const match = /^out_time_us=(\d+)$/.exec(line);
-                if (match) onSeconds?.(Number(match[1]) / 1_000_000);
-            }
-        });
-        let errors = "";
-        child.stderr.on("data", (data: Buffer) => (errors = (errors + data.toString()).slice(-4000)));
-        child.on("error", reject);
-        child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ended with ${code}: ${errors}`))));
-    });
-
 /**
  * Makes an MP4 that a browser and a Chromecast can play. A clip that is h264/aac is copied (fast, no loss) with the index first, so it can
  * be played while it loads. Anything else, such as HEVC from a phone, is converted. `output` is written whole, and ends in no `.mp4`, so
@@ -79,7 +41,7 @@ export const makeMp4 = async (input: string, output: string, info: ProbeResult, 
     const video = ["-vf", videoFilter(info), "-c:v", "libx264", "-preset", "medium", "-crf", "20"];
     const codec = copy ? ["-map", "0:v:0", "-map", "0:a?", "-c", "copy"] : ["-map", "0:v:0", ...video, ...audio.flatMap((stream, index) => aacTrackArgs(stream, index, index))];
     const duration = Number(info.format.duration);
-    const args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-nostats", "-progress", "pipe:1", "-y", "-i", input, ...codec, "-movflags", "+faststart", "-f", "mp4", output];
+    const args = ["-i", input, ...codec, "-movflags", "+faststart", "-f", "mp4", output];
     try {
         await runFfmpeg(args, duration > 0 ? (seconds) => onProgress?.(Math.min(100, Math.floor((seconds / duration) * 100))) : undefined);
     } catch {
