@@ -1,0 +1,28 @@
+import { TitlePlan } from "@vid/common";
+import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
+
+const socket = () => VideoAppBrowserWebSocketManager.getInstance();
+
+/** What the rip page asks of the BFF. The answers are not used: the BFF pushes the new state of the agents to every subscriber, the page included. */
+export const sendAgentAction = (action: "agent_accept" | "agent_revoke", id: string) => socket().sendMessage({ action, payload: { id } });
+
+export const sendEject = (id: string, drive: string) => socket().sendMessage({ action: "agent_eject", payload: { id, drive } });
+
+export const sendScan = (id: string, drive: string) => socket().sendMessage({ action: "disc_scan", payload: { id, drive } });
+
+/** Looks the disc up on TMDB with a title or an address, or, without a query, from what the disc says about itself. */
+export const sendIdentify = (id: string, drive: string, query?: string) =>
+    socket().sendMessage({ action: "disc_identify", payload: { id, drive, query } });
+
+/** Says who the disc is. The season is for a series: without it the label, the session or the first season counts. */
+export const sendChoose = (id: string, drive: string, tmdbId: number, kind: "movie" | "tv", season: number | undefined) =>
+    socket().sendMessage({
+        action: "disc_choose",
+        payload: { id, drive, tmdbId, kind, ...(kind === "tv" && season !== undefined ? { season } : {}) },
+    });
+
+/** Replaces which titles are ripped and which episode each is. */
+export const sendPlan = (id: string, drive: string, titles: TitlePlan[]) =>
+    socket().sendMessage({ action: "disc_plan", payload: { id, drive, titles } });
+
+export const sendConfirm = (id: string, drive: string) => socket().sendMessage({ action: "disc_confirm", payload: { id, drive } });

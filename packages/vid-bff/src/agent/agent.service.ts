@@ -1,12 +1,31 @@
 import { AppErrorV2, AppLogger, createStreamSigner } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { AGENT_AUTH_CONTEXT, AgentDrive, AgentDriveInfo, AgentEjectMessage, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentScanMessage, AgentsState, ClassifiedDisc, DiscIdentity, DiscScan, DriveScan } from "@vid/common";
+import {
+    AGENT_AUTH_CONTEXT,
+    AgentDrive,
+    AgentDriveInfo,
+    AgentEjectMessage,
+    AgentInfo,
+    AgentRegisterRequest,
+    AgentRegisterResponse,
+    AgentScanMessage,
+    AgentsState,
+    ClassifiedDisc,
+    DiscIdentity,
+    DiscPlan,
+    SeasonEpisode,
+    TitlePlan,
+    DiscScan,
+    DriveScan,
+} from "@vid/common";
+import axios from "axios";
 import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
-import { identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
+import { buildPlan, checkPlan } from "./plan-disc";
+import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
 
@@ -23,6 +42,7 @@ const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "Th
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
 const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = []): AgentInfo => ({
+    session: agent.session,
     id: agent.id,
     name: agent.name,
     fingerprint: agent.fingerprint,
@@ -48,6 +68,8 @@ class AgentService {
     private readonly scans = new Map<string, Map<string, { label?: string; scan: DriveScan }>>();
     /** Who the disc in each drive is, by agent id and drive. Dropped together with the scan. */
     private readonly identities = new Map<string, Map<string, DiscIdentity>>();
+    /** What is to be ripped of the disc in each drive, once the user has chosen who it is. Dropped with the scan. */
+    private readonly plans = new Map<string, Map<string, DiscPlan>>();
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
@@ -85,9 +107,22 @@ class AgentService {
             return { id, status: known.status };
         }
         if (this.store.all().filter((agent) => agent.status === "pending").length >= MAX_PENDING_AGENTS) {
-            throw new AppErrorV2({ code: ErrorCodes.SYSTEM_BUSY, message: "Too many agents are waiting to be accepted", params: { max: MAX_PENDING_AGENTS } });
+            throw new AppErrorV2({
+                code: ErrorCodes.SYSTEM_BUSY,
+                message: "Too many agents are waiting to be accepted",
+                params: { max: MAX_PENDING_AGENTS },
+            });
         }
-        this.store.add({ id, name: request.name, publicKey: request.publicKey, fingerprint, status: "pending", version: request.version, createdAt: now, lastSeen: now });
+        this.store.add({
+            id,
+            name: request.name,
+            publicKey: request.publicKey,
+            fingerprint,
+            status: "pending",
+            version: request.version,
+            createdAt: now,
+            lastSeen: now,
+        });
         AppLogger.info(undefined, { message: `Agent ${request.name} (${id}) is waiting to be accepted` });
         this.pushState();
         return { id, status: "pending" };
@@ -107,7 +142,11 @@ class AgentService {
     accept(id: string): AgentInfo {
         const agent = this.require(id);
         if (agent.status !== "pending") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Only a pending agent can be accepted", params: { status: agent.status } });
+            throw new AppErrorV2({
+                code: ErrorCodes.INVALID_STATE,
+                message: "Only a pending agent can be accepted",
+                params: { status: agent.status },
+            });
         }
         this.store.update(agent, { status: "accepted" });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${id}) was accepted` });
@@ -159,6 +198,7 @@ class AgentService {
             if (!current?.hasDisc || current.label !== label) {
                 scans?.delete(drive);
                 this.identities.get(agent.id)?.delete(drive);
+                this.plans.get(agent.id)?.delete(drive);
             }
         }
         this.pushState();
@@ -175,6 +215,7 @@ class AgentService {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
         }
         this.identities.get(id)?.delete(drive);
+        this.plans.get(id)?.delete(drive);
         this.setScan(id, drive, current.label, { state: "scanning" });
         const message: AgentScanMessage = { type: "scan", drive };
         socket.send(JSON.stringify(message));
@@ -194,24 +235,106 @@ class AgentService {
         if (entry?.scan.state !== "scanning") {
             return;
         }
-        const scan: DriveScan = disc ? { state: "done", disc: classifyTitles(disc) } : { state: "failed", error: error || "The scan failed" };
+        const scan: DriveScan = disc
+            ? { state: "done", disc: classifyTitles(disc) }
+            : { state: "failed", error: error || "The scan failed" };
         this.setScan(agent.id, drive, entry.label, scan);
         if (scan.state === "done") {
             void this.identify(agent.id, drive, entry.label, scan.disc);
         }
     }
 
-    /** Looks the disc up again with a text or a TMDB address from the user. */
-    async identifyAgain(id: string, drive: string, query: string): Promise<void> {
+    /** Looks the disc up again with a text or a TMDB address from the user, or, without one, from what the disc says about itself (as after a scan, plan included). */
+    async identifyAgain(id: string, drive: string, query: string | undefined): Promise<void> {
         const entry = this.scans.get(id)?.get(drive);
         if (entry?.scan.state !== "done") {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
         }
         const disc = entry.scan.disc;
+        if (!query) {
+            this.plans.get(id)?.delete(drive);
+            await this.identify(id, drive, entry.label, disc);
+            return;
+        }
         await this.identify(id, drive, entry.label, disc, async () => {
             const address = parseTmdbAddress(query);
             return address ? identifyByAddress(disc, address) : identifyByText(disc, query);
         });
+    }
+
+    /**
+     * The user says who the disc is. A film is planned at once (its feature), a series from the season: the episodes follow on from the
+     * session of the agent when it is in that season of that series, else start at 1.
+     */
+    async choose(id: string, drive: string, tmdbId: number, kind: "movie" | "tv", season: number | undefined): Promise<void> {
+        const agent = this.require(id);
+        const entry = this.scans.get(id)?.get(drive);
+        if (entry?.scan.state !== "done") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
+        }
+        const disc = entry.scan.disc;
+        const identity = this.identities.get(id)?.get(drive);
+        const labelSeason = identity?.state === "done" ? identity.season : undefined;
+        const session = agent.session?.tmdbId === tmdbId ? agent.session : undefined;
+        const chosenSeason = kind === "tv" ? (season ?? labelSeason ?? session?.season ?? 1) : undefined;
+        let plan: DiscPlan;
+        try {
+            const known =
+                identity?.state === "done" ? identity.matches.find((match) => match.tmdbId === tmdbId && match.kind === kind) : undefined;
+            const match = known ?? (await fetchMatch(disc, kind, tmdbId));
+            const episodes = chosenSeason === undefined ? [] : await this.seasonEpisodes(tmdbId, chosenSeason);
+            const first = session && session.season === chosenSeason ? session.nextEpisode : 1;
+            plan = buildPlan(disc, match, chosenSeason, episodes, first, labelSeason);
+        } catch (error) {
+            AppLogger.warn(undefined, { message: "Could not plan the disc", error });
+            throw new AppErrorV2({ code: ErrorCodes.UNREACHABLE, message: "TMDB could not be reached" });
+        }
+        // The disc may have been taken out, or scanned again, while TMDB was asked.
+        if (this.scans.get(id)?.get(drive) !== entry) {
+            return;
+        }
+        this.setPlan(id, drive, plan);
+    }
+
+    /** Replaces which titles are ripped and which episode each is. A series has to be confirmed again. */
+    updatePlan(id: string, drive: string, titles: TitlePlan[]) {
+        const disc = this.doneDisc(id, drive);
+        const plan = this.plans.get(id)?.get(drive);
+        if (!disc || !plan || titles.some((title) => !disc.titles.some((t) => t.index === title.index))) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no such plan or title" });
+        }
+        const identity = this.identities.get(id)?.get(drive);
+        const changed = { ...plan, titles };
+        this.setPlan(id, drive, {
+            ...changed,
+            warnings: checkPlan(disc, changed, identity?.state === "done" ? identity.season : undefined),
+            confirmed: plan.match.kind === "movie",
+        });
+    }
+
+    /** Confirms the plan of a series: the next disc of the agent continues after its last episode. */
+    confirm(id: string, drive: string) {
+        const agent = this.require(id);
+        const plan = this.plans.get(id)?.get(drive);
+        const episodes = plan?.titles.filter((title) => title.selected).map((title) => title.episode);
+        if (
+            !plan ||
+            plan.match.kind !== "tv" ||
+            plan.season === undefined ||
+            !episodes?.length ||
+            episodes.some((episode) => episode === undefined)
+        ) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no series plan with an episode for every title" });
+        }
+        this.store.update(agent, {
+            session: {
+                tmdbId: plan.match.tmdbId,
+                title: plan.match.title,
+                season: plan.season,
+                nextEpisode: Math.max(...(episodes as number[])) + 1,
+            },
+        });
+        this.setPlan(id, drive, { ...plan, confirmed: true });
     }
 
     /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
@@ -232,6 +355,7 @@ class AgentService {
         this.drives.delete(agent.id);
         this.scans.delete(agent.id);
         this.identities.delete(agent.id);
+        this.plans.delete(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();
@@ -269,7 +393,13 @@ class AgentService {
     }
 
     /** Runs the lookup (by default from what the disc says about itself) and keeps the result unless the disc has changed meanwhile. */
-    private async identify(id: string, drive: string, label: string | undefined, disc: ClassifiedDisc, lookup?: () => Promise<DiscIdentity>) {
+    private async identify(
+        id: string,
+        drive: string,
+        label: string | undefined,
+        disc: ClassifiedDisc,
+        lookup?: () => Promise<DiscIdentity>
+    ) {
         if (!tmdbClient.available()) {
             return;
         }
@@ -287,6 +417,37 @@ class AgentService {
             return;
         }
         this.setIdentity(id, drive, identity);
+        // Who the disc is is not in doubt: the plan is made at once (a series still waits for its confirmation).
+        if (identity.state === "done" && identity.sure) {
+            const [sure] = identity.matches;
+            await this.choose(id, drive, sure.tmdbId, sure.kind, undefined).catch((error) =>
+                AppLogger.warn(undefined, { message: "Could not plan the disc", error })
+            );
+        }
+    }
+
+    private doneDisc(id: string, drive: string): ClassifiedDisc | undefined {
+        const scan = this.scans.get(id)?.get(drive)?.scan;
+        return scan?.state === "done" ? scan.disc : undefined;
+    }
+
+    /** The episodes of a season; none when TMDB has no such season. */
+    private async seasonEpisodes(tmdbId: number, season: number): Promise<SeasonEpisode[]> {
+        try {
+            return await tmdbClient.season(tmdbId, season);
+        } catch (error) {
+            if (axios.isAxiosError(error) && error.response?.status === 404) {
+                return [];
+            }
+            throw error;
+        }
+    }
+
+    private setPlan(id: string, drive: string, plan: DiscPlan) {
+        const plans = this.plans.get(id) ?? new Map();
+        plans.set(drive, plan);
+        this.plans.set(id, plans);
+        this.pushState();
     }
 
     private setIdentity(id: string, drive: string, identity: DiscIdentity) {
@@ -297,7 +458,14 @@ class AgentService {
     }
 
     private driveInfos(id: string): AgentDriveInfo[] | undefined {
-        return this.drives.get(id)?.map((drive) => ({ ...drive, scan: this.scanOf(id, drive.id), identity: this.identities.get(id)?.get(drive.id) }));
+        return this.drives
+            .get(id)
+            ?.map((drive) => ({
+                ...drive,
+                scan: this.scanOf(id, drive.id),
+                identity: this.identities.get(id)?.get(drive.id),
+                plan: this.plans.get(id)?.get(drive.id),
+            }));
     }
 
     private require(id: string): AgentRecord {

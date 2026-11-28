@@ -1,0 +1,124 @@
+import { Alert, Box, Button, Checkbox, Chip, MenuItem, Select, Stack, Typography } from "@mui/material";
+import { ClassifiedDisc, DiscPlan, PlanWarning, TitlePlan } from "@vid/common";
+import { usePortalContainerRef } from "@uxp/ui-lib";
+import React from "react";
+import { sendChoose, sendConfirm, sendPlan } from "./ripActions";
+
+const warningText = (warning: PlanWarning): string => {
+    switch (warning.type) {
+        case "noEpisode":
+            return `Title #${warning.title} is selected but has no episode.`;
+        case "unknownEpisode":
+            return `Title #${warning.title}: TMDB has no episode ${warning.episode} in this season.`;
+        case "duplicateEpisode":
+            return `Episode ${warning.episode} is given to more than one title.`;
+        case "runtime":
+            return `Title #${warning.title} is ${warning.titleMinutes} min, episode ${warning.episode} is ${warning.episodeMinutes} min on TMDB.`;
+        case "labelSeason":
+            return `The disc label says season ${warning.label}, the plan is for season ${warning.chosen}.`;
+    }
+};
+
+/** What will be ripped of the disc: the titles (a film's feature, a series' episodes) and, for a series, which episode each is. */
+/** The season of the chosen series, of the seasons TMDB lists: choosing another one makes a new plan. */
+const SeasonField: React.FC<{ agentId: string; drive: string; plan: DiscPlan; season: number }> = ({ agentId, drive, plan, season }) => {
+    const portalContainer = usePortalContainerRef();
+    // The season the plan is for stays in the list even when TMDB lists fewer (or says nothing).
+    const seasons = Array.from({ length: Math.max(plan.match.seasons ?? 0, season) }, (_, index) => index + 1);
+    return (
+        <Select
+            size="small"
+            value={season}
+            MenuProps={{ container: portalContainer.current }}
+            onChange={(event) => sendChoose(agentId, drive, plan.match.tmdbId, plan.match.kind, Number(event.target.value))}
+        >
+            {season === 0 && <MenuItem value={0}>Specials</MenuItem>}
+            {seasons.map((number) => (
+                <MenuItem key={number} value={number}>{`Season ${number}`}</MenuItem>
+            ))}
+        </Select>
+    );
+};
+
+export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: ClassifiedDisc; plan: DiscPlan }> = ({
+    agentId,
+    drive,
+    disc,
+    plan,
+}) => {
+    const portalContainer = usePortalContainerRef();
+    const isSeries = plan.match.kind === "tv";
+    const change = (index: number, change: Partial<TitlePlan>) =>
+        sendPlan(
+            agentId,
+            drive,
+            plan.titles.map((title) => (title.index === index ? { ...title, ...change } : title))
+        );
+    const numbers = plan.episodes.map((episode) => episode.number);
+    const complete = plan.titles.filter((title) => title.selected).every((title) => title.episode !== undefined);
+    return (
+        <Stack spacing={1}>
+            <Stack direction="row" spacing={1} alignItems="center">
+                <Typography variant="subtitle2">{plan.match.title}</Typography>
+                {plan.season !== undefined && <SeasonField agentId={agentId} drive={drive} plan={plan} season={plan.season} />}
+                {plan.confirmed && <Chip size="small" color="success" label="Confirmed" />}
+            </Stack>
+            {plan.titles.map((title) => {
+                const info = disc.titles.find((candidate) => candidate.index === title.index);
+                return (
+                    <Stack key={title.index} direction="row" spacing={1} alignItems="center">
+                        <Checkbox
+                            size="small"
+                            checked={title.selected}
+                            onChange={(event) => change(title.index, { selected: event.target.checked })}
+                        />
+                        <Typography variant="body2" sx={{ flexGrow: 1 }}>
+                            #{title.index} · {Math.round((info?.durationSeconds ?? 0) / 60)} min
+                        </Typography>
+                        {isSeries && title.selected && (
+                            <Select
+                                size="small"
+                                displayEmpty
+                                MenuProps={{ container: portalContainer.current }}
+                                value={title.episode ?? ""}
+                                onChange={(event) =>
+                                    change(title.index, { episode: event.target.value === "" ? undefined : Number(event.target.value) })
+                                }
+                                sx={{ minWidth: 200 }}
+                            >
+                                <MenuItem value="">No episode</MenuItem>
+                                {plan.episodes.length === 0 && title.episode !== undefined && (
+                                    <MenuItem value={title.episode}>{`Episode ${title.episode}`}</MenuItem>
+                                )}
+                                {plan.episodes.map((episode) => (
+                                    <MenuItem key={episode.number} value={episode.number}>
+                                        {`${episode.number}. ${episode.name}${episode.runtimeMinutes ? ` (${episode.runtimeMinutes} min)` : ""}`}
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                        )}
+                    </Stack>
+                );
+            })}
+            {isSeries && numbers.length === 0 && (
+                <Alert severity="info">TMDB has no episodes for this season. Choose the season again if it is wrong.</Alert>
+            )}
+            {plan.warnings.map((warning, index) => (
+                <Alert key={index} severity="warning">
+                    {warningText(warning)}
+                </Alert>
+            ))}
+            {isSeries && !plan.confirmed && (
+                <Box>
+                    <Button
+                        variant="contained"
+                        disabled={!complete || !plan.titles.some((title) => title.selected)}
+                        onClick={() => sendConfirm(agentId, drive)}
+                    >
+                        Confirm
+                    </Button>
+                </Box>
+            )}
+        </Stack>
+    );
+};

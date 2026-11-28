@@ -39,6 +39,7 @@ const toMatch = (kind: TmdbKind, entry: TmdbEntry, feature: number | undefined):
         overview: entry.overview,
         posterPath: entry.posterPath,
         runtimeMinutes,
+        seasons: kind === "tv" ? (entry.details?.seasons ?? null) : null,
         runtimeFits: kind === "movie" && feature !== undefined && runtimeFits(feature, runtimeMinutes),
     };
 };
@@ -70,11 +71,13 @@ export const identifyDisc = async (disc: ClassifiedDisc, texts: string[]): Promi
         }
         const matches = await search(expectedKind(disc, parsed.season), parsed.title, feature);
         if (matches.length > 0) {
+            const sure = sureMatch(parsed.title, matches, expectedKind(disc, parsed.season));
+            // The sure candidate is the first, so a plan can be made of it without asking.
             return {
                 state: "done",
                 query: parsed.title,
-                sure: isSure(parsed.title, matches, expectedKind(disc, parsed.season)),
-                matches,
+                sure: !!sure,
+                matches: sure ? [sure, ...matches.filter((match) => match !== sure)] : matches,
                 season: parsed.season,
                 disc: parsed.disc,
             };
@@ -83,17 +86,21 @@ export const identifyDisc = async (disc: ClassifiedDisc, texts: string[]): Promi
     return { state: "done", query: texts[0] ? parseDiscLabel(texts[0]).title : "", sure: false, matches: [] };
 };
 
+/** The entry of TMDB with this id, as a candidate for the disc. */
+export const fetchMatch = async (disc: ClassifiedDisc, kind: TmdbKind, id: number): Promise<DiscMatch> =>
+    toMatch(kind, await tmdbClient.get(kind, id), featureSeconds(disc));
+
 /** The entry of a TMDB address the user gave. */
 export const identifyByAddress = async (disc: ClassifiedDisc, address: { kind: TmdbKind; id: number }): Promise<DiscIdentity> => {
-    const entry = await tmdbClient.get(address.kind, address.id);
-    return { state: "done", query: entry.title, sure: false, matches: [toMatch(address.kind, entry, featureSeconds(disc))] };
+    const match = await fetchMatch(disc, address.kind, address.id);
+    return { state: "done", query: match.title, sure: false, matches: [match], manual: true };
 };
 
 /** What a text the user typed finds. Never sure: the user looked. */
 export const identifyByText = async (disc: ClassifiedDisc, text: string): Promise<DiscIdentity> => {
     const parsed = parseDiscLabel(text);
     const matches = await search(expectedKind(disc, parsed.season), parsed.title || text, featureSeconds(disc));
-    return { state: "done", query: parsed.title || text, sure: false, matches, season: parsed.season, disc: parsed.disc };
+    return { state: "done", query: parsed.title || text, sure: false, matches, season: parsed.season, disc: parsed.disc, manual: true };
 };
 
 const search = async (expected: TmdbKind | undefined, query: string, feature: number | undefined): Promise<DiscMatch[]> => {
@@ -125,14 +132,15 @@ const squash = (text: string) =>
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "");
 
-const isSure = (query: string, matches: DiscMatch[], expected: TmdbKind | undefined): boolean => {
+/** The candidate that is surely the disc, or undefined. */
+const sureMatch = (query: string, matches: DiscMatch[], expected: TmdbKind | undefined): DiscMatch | undefined => {
     const named = matches.find((match) => squash(match.title) === squash(query) && (expected === undefined || match.kind === expected));
     if (!named) {
-        return false;
+        return undefined;
     }
     if (named.kind === "tv") {
         // Several series can share a title (remakes): only the first TMDB lists is trusted.
-        return named.tmdbId === matches.find((match) => match.kind === "tv")?.tmdbId;
+        return named.tmdbId === matches.find((match) => match.kind === "tv")?.tmdbId ? named : undefined;
     }
-    return named.runtimeFits && matches.filter((match) => match.runtimeFits).length === 1;
+    return named.runtimeFits && matches.filter((match) => match.runtimeFits).length === 1 ? named : undefined;
 };

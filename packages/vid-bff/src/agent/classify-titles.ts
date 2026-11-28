@@ -13,7 +13,8 @@ const EPISODE_MAX_FACTOR = 2.2;
 const SAME_DURATION_SHARE = 0.01;
 const SAME_DURATION_SECONDS = 3;
 
-const sameDuration = (a: number, b: number, count = 1) => Math.abs(a - b) <= Math.max(SAME_DURATION_SECONDS * count, SAME_DURATION_SHARE * Math.max(a, b));
+const sameDuration = (a: number, b: number, count = 1) =>
+    Math.abs(a - b) <= Math.max(SAME_DURATION_SECONDS * count, SAME_DURATION_SHARE * Math.max(a, b));
 
 const median = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
@@ -78,7 +79,11 @@ export const classifyTitles = (scan: DiscScan): ClassifiedDisc => {
     let kind: DiscKind = "unknown";
     const roles = new Map<number, ClassifiedTitle["role"]>();
     const [longest, second] = candidates;
-    if (longest && longest.durationSeconds >= MIN_FEATURE_SECONDS && (!second || second.durationSeconds < longest.durationSeconds * MAX_SECOND_TO_FIRST)) {
+    if (
+        longest &&
+        longest.durationSeconds >= MIN_FEATURE_SECONDS &&
+        (!second || second.durationSeconds < longest.durationSeconds * MAX_SECOND_TO_FIRST)
+    ) {
         kind = "movie";
         roles.set(longest.index, "main");
     } else {

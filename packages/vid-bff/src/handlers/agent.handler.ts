@@ -1,5 +1,12 @@
 import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
-import { AgentDriveSchema, AgentIdentifySchema, AgentParamsSchema, VideoAppRequestMessage } from "@vid/common";
+import {
+    DiscChooseSchema,
+    AgentDriveSchema,
+    DiscIdentifySchema,
+    DiscPlanSchema,
+    AgentParamsSchema,
+    VideoAppRequestMessage,
+} from "@vid/common";
 import { agentService } from "../agent/agent.service";
 
 export class AgentHandler {
@@ -24,15 +31,34 @@ export class AgentHandler {
         return {};
     }
 
-    @WebSocketAction("agent_scan", { authenticate: true, schema: AgentDriveSchema })
-    public scan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_scan">) {
+    @WebSocketAction("disc_scan", { authenticate: true, schema: AgentDriveSchema })
+    public scan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_scan">) {
         agentService.scan(message.payload.id, message.payload.drive);
         return {};
     }
 
-    @WebSocketAction("agent_identify", { authenticate: true, schema: AgentIdentifySchema })
-    public async identify(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_identify">) {
+    @WebSocketAction("disc_identify", { authenticate: true, schema: DiscIdentifySchema })
+    public async identify(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_identify">) {
         await agentService.identifyAgain(message.payload.id, message.payload.drive, message.payload.query);
+        return {};
+    }
+
+    @WebSocketAction("disc_choose", { authenticate: true, schema: DiscChooseSchema })
+    public async choose(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_choose">) {
+        const { id, drive, tmdbId, kind, season } = message.payload;
+        await agentService.choose(id, drive, tmdbId, kind, season);
+        return {};
+    }
+
+    @WebSocketAction("disc_plan", { authenticate: true, schema: DiscPlanSchema })
+    public plan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_plan">) {
+        agentService.updatePlan(message.payload.id, message.payload.drive, message.payload.titles);
+        return {};
+    }
+
+    @WebSocketAction("disc_confirm", { authenticate: true, schema: AgentDriveSchema })
+    public confirm(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_confirm">) {
+        agentService.confirm(message.payload.id, message.payload.drive);
         return {};
     }
 }

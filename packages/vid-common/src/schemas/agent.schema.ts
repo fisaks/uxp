@@ -34,13 +34,52 @@ export const AgentRegisterSchema = {
 } as unknown as SchemaValidate<AgentRegisterRequest, undefined, undefined>;
 
 /** The payload of the identify action. */
-export const AgentIdentifySchema = {
+export const DiscIdentifySchema = {
     type: "object",
     properties: {
         id: { type: "string", pattern: ID_PATTERN },
         drive: { type: "string", pattern: "^[A-Z]:$" },
         query: { type: "string", minLength: 1, maxLength: 200 },
     },
-    required: ["id", "drive", "query"],
+    required: ["id", "drive"],
+    additionalProperties: false,
+};
+
+/** The payload of the choose action. */
+export const DiscChooseSchema = {
+    type: "object",
+    properties: {
+        id: { type: "string", pattern: ID_PATTERN },
+        drive: { type: "string", pattern: "^[A-Z]:$" },
+        tmdbId: { type: "integer", minimum: 1 },
+        kind: { type: "string", enum: ["movie", "tv"] },
+        season: { type: "integer", minimum: 0, maximum: 99 },
+    },
+    required: ["id", "drive", "tmdbId", "kind"],
+    additionalProperties: false,
+};
+
+/** The payload of the plan action: which titles to rip, and which episode each is. */
+export const DiscPlanSchema = {
+    type: "object",
+    properties: {
+        id: { type: "string", pattern: ID_PATTERN },
+        drive: { type: "string", pattern: "^[A-Z]:$" },
+        titles: {
+            type: "array",
+            maxItems: 200,
+            items: {
+                type: "object",
+                properties: {
+                    index: { type: "integer", minimum: 0 },
+                    selected: { type: "boolean" },
+                    episode: { type: "integer", minimum: 1, maximum: 999 },
+                },
+                required: ["index", "selected"],
+                additionalProperties: false,
+            },
+        },
+    },
+    required: ["id", "drive", "titles"],
     additionalProperties: false,
 };

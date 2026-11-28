@@ -123,19 +123,71 @@ export type DiscMatch = {
     runtimeMinutes: number | null;
     /** A film: the feature of the disc is as long as `runtimeMinutes`, or as long as it is after the PAL speed-up. Always false for a series. */
     runtimeFits: boolean;
+    /** A series: how many seasons TMDB lists (the specials are not counted). Null when it does not say. */
+    seasons: number | null;
 };
 
 /** Who the disc is. `sure`: the text and the runtime leave no doubt, the user need not look. */
 export type DiscIdentity =
     | { state: "searching" }
     | { state: "failed"; error: string }
-    | { state: "done"; query: string; sure: boolean; matches: DiscMatch[]; season?: number; disc?: number };
+    | { state: "done"; query: string; sure: boolean; matches: DiscMatch[]; season?: number; disc?: number; /** The user searched: not what the disc says about itself. */ manual?: boolean };
+
+/** An episode of a season on TMDB. */
+export type SeasonEpisode = {
+    number: number;
+    name: string;
+    runtimeMinutes: number | null;
+};
+
+/** What to rip of one title of the disc. */
+export type TitlePlan = {
+    /** MakeMKV's title number. */
+    index: number;
+    selected: boolean;
+    /** Series only: the episode of the season the title is. */
+    episode?: number;
+};
+
+/** Something the user should look at before the plan is confirmed. */
+export type PlanWarning =
+    | { type: "noEpisode"; title: number }
+    /** The season has no such episode on TMDB. */
+    | { type: "unknownEpisode"; title: number; episode: number }
+    | { type: "duplicateEpisode"; episode: number }
+    /** The title is not as long as the episode, even after the PAL speed-up. */
+    | { type: "runtime"; title: number; episode: number; titleMinutes: number; episodeMinutes: number }
+    /** The label of the disc says another season than the one chosen. */
+    | { type: "labelSeason"; label: number; chosen: number };
+
+/** What is to be ripped of the disc, once the user has chosen who the disc is. */
+export type DiscPlan = {
+    match: DiscMatch;
+    /** Series only. */
+    season?: number;
+    /** The episodes of the season; empty when TMDB has no such season. */
+    episodes: SeasonEpisode[];
+    titles: TitlePlan[];
+    warnings: PlanWarning[];
+    /** A film is confirmed by choosing it. A series is confirmed by the user once the table is right. */
+    confirmed: boolean;
+};
+
+/** Where an agent is in a series: the next disc continues with `nextEpisode` of `season`. */
+export type AgentSession = {
+    tmdbId: number;
+    title: string;
+    season: number;
+    nextEpisode: number;
+};
 
 /** A drive as the UI sees it. */
 export type AgentDriveInfo = AgentDrive & {
     scan?: DriveScan;
     /** Set once the scan is done. */
     identity?: DiscIdentity;
+    /** Set once the user has chosen who the disc is. */
+    plan?: DiscPlan;
 };
 
 /** An agent as the UI sees it. */
@@ -152,6 +204,8 @@ export type AgentInfo = {
     lastSeen: number;
     /** What the agent last reported. Empty while it is offline. */
     drives: AgentDriveInfo[];
+    /** The series the agent is working through, if any. */
+    session?: AgentSession;
 };
 
 export type AgentsState = {
@@ -167,11 +221,22 @@ export type AgentEjectParams = AgentParams & {
     drive: string;
 };
 
-export type AgentScanParams = AgentEjectParams;
+export type DiscScanParams = AgentEjectParams;
 
-export type AgentIdentifyParams = AgentEjectParams & {
-    /** A title to search for, or the address of a TMDB page (`https://www.themoviedb.org/movie/603-the-matrix`). */
-    query: string;
+export type DiscChooseParams = AgentEjectParams & {
+    tmdbId: number;
+    kind: "movie" | "tv";
+    /** Series only. */
+    season?: number;
+};
+
+export type DiscPlanParams = AgentEjectParams & {
+    titles: TitlePlan[];
+};
+
+export type DiscIdentifyParams = AgentEjectParams & {
+    /** A title to search for, or the address of a TMDB page (`https://www.themoviedb.org/movie/603-the-matrix`). Without it the disc is looked up from what it says about itself again. */
+    query?: string;
 };
 
 /** The first message of the agent connection (`/agent-ws`): the agent must sign the nonce. */

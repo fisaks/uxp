@@ -134,6 +134,12 @@ export const tmdbClient = {
         return { ...toEntry(data), details: toDetails(data, kind) };
     },
 
+    /** The episodes of a season. Throws when TMDB has no such season. */
+    async season(id: number, season: number): Promise<{ number: number; name: string; runtimeMinutes: number | null }[]> {
+        const { data } = await http.get<{ episodes: { episode_number: number; name: string; runtime: number | null }[] }>(`/tv/${id}/season/${season}`, { params: { language: "en-US" } });
+        return data.episodes.map((episode) => ({ number: episode.episode_number, name: episode.name, runtimeMinutes: episode.runtime || null }));
+    },
+
     /** Saves the poster in the posters folder, written to a temporary file first so a half poster is never left. */
     async downloadPoster(kind: TmdbKind, entry: TmdbEntry): Promise<string | undefined> {
         if (!entry.posterPath) {

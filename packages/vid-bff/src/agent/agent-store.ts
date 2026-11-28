@@ -1,5 +1,5 @@
 import { AppLogger, SerializedJsonWriter } from "@uxp/bff-common";
-import { AgentStatus } from "@vid/common";
+import { AgentSession, AgentStatus } from "@vid/common";
 import { readFile } from "fs/promises";
 
 export type AgentRecord = {
@@ -12,6 +12,7 @@ export type AgentRecord = {
     version: string;
     createdAt: number;
     lastSeen: number;
+    session?: AgentSession;
 };
 
 type AgentsFile = { agents: AgentRecord[] };
@@ -30,7 +31,9 @@ export class AgentStore {
 
     constructor(private readonly file?: string) {
         if (file) {
-            this.writer = new SerializedJsonWriter(file, (error) => AppLogger.warn(undefined, { message: "Could not save the agents", error }));
+            this.writer = new SerializedJsonWriter(file, (error) =>
+                AppLogger.warn(undefined, { message: "Could not save the agents", error })
+            );
         }
     }
 
