@@ -9,6 +9,7 @@ import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
+import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
 import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime, formatTracks } from "./movieFormat";
 import { MovieSectionCategory } from "./movieSections";
@@ -65,12 +66,14 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography variant="h5">{item.title}</Typography>
                     <Typography color="text.secondary" sx={{ mb: 0.5 }}>
-                        {[item.year, formatRuntime(item.durationSeconds), rating && `★ ${rating}`].filter(Boolean).join(" · ")}
+                        {[item.year, ...(item.details ? detailFacts(item.details) : []), formatRuntime(item.durationSeconds), rating && `★ ${rating}`].filter(Boolean).join(" · ")}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                         {formatTracks(item)}
                     </Typography>
+                    <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
+                    {item.details && <MovieDetailsBlock details={item.details} />}
                     {!tmdbId && (
                         <Typography color="text.secondary" sx={{ mb: 2 }}>
                             No TMDB entry is picked for this film.

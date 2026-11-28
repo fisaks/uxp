@@ -10,6 +10,7 @@ import { PlayAllButton } from "../cast/PlayAllButton";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
+import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
 import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime } from "./movieFormat";
 import { posterUrl } from "./movieUrls";
@@ -71,6 +72,7 @@ export const SeriesPage: React.FC = () => {
                         {[
                             `${series.seasons.length} ${series.seasons.length === 1 ? "season" : "seasons"}`,
                             `${series.episodes.length} ${series.episodes.length === 1 ? "episode" : "episodes"}`,
+                            ...(first.details ? detailFacts(first.details) : []),
                             rating && `★ ${rating}`,
                         ]
                             .filter(Boolean)
@@ -79,7 +81,9 @@ export const SeriesPage: React.FC = () => {
                     <Typography color="text.secondary" sx={{ mb: 2 }}>
                         {formatSeriesTracks(series)}
                     </Typography>
+                    <Tagline details={first.details} />
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}
+                    {first.details && <MovieDetailsBlock details={first.details} />}
                     {!tmdbId && (
                         <Typography color="text.secondary" sx={{ mb: 2 }}>
                             No TMDB entry is picked for this series.
