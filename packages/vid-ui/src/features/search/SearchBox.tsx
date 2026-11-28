@@ -28,6 +28,7 @@ import { moviePath, MovieSectionCategory, seriesPath } from "../movie/movieSecti
 import { posterUrl } from "../movie/movieUrls";
 import { LabelledIconButton } from "../shared/LabelledIconButton";
 import { useClipSearch } from "./useClipSearch";
+import { SCOPE_PARAM, scopeLabel, scopeOfParams, scopeOfPath } from "./searchScope";
 import { useMovieSearch } from "./useMovieSearch";
 
 export const SEARCH_PARAM = "q";
@@ -69,9 +70,14 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
     useEffect(() => {
         if (onSearchPage) setQuery(new URLSearchParams(search).get(SEARCH_PARAM) ?? "");
     }, [onSearchPage, search]);
+    // The library that the person is in; the search page keeps the one of its address.
+    const scope = onSearchPage ? scopeOfParams(new URLSearchParams(search)) : scopeOfPath(bare);
     const trimmed = query.trim();
     const ids = useClipSearch(trimmed);
     const movieHits = useMovieSearch(trimmed) ?? [];
+    // The films and series of the library that the person is in come first, the rest after them.
+    const hereHits = scope ? movieHits.filter((item) => item.category === scope) : [];
+    const otherHits = scope ? movieHits.filter((item) => item.category !== scope) : movieHits;
     const hits = useMemo(() => {
         const byId = new Map((clips ?? []).map((clip) => [clip.id, clip]));
         return (ids ?? []).flatMap((id) => byId.get(id) ?? []);
@@ -93,10 +99,48 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
         const params = new URLSearchParams(onSearchPage ? search : "");
         if (words) params.set(SEARCH_PARAM, words);
         else params.delete(SEARCH_PARAM);
+        if (scope) params.set(SCOPE_PARAM, scope);
         setOpen(false);
         navigate({ pathname: SEARCH_PATH, search: params.toString() });
         onDone?.();
     };
+
+    const movieRow = (item: MovieItem) => (
+        <ListItemButton
+            key={item.id}
+            onClick={() => {
+                setOpen(false);
+                navigate(moviePathOf(item));
+                onDone?.();
+            }}
+        >
+            <ListItemAvatar sx={{ minWidth: POSTER_WIDTH + 12 }}>
+                <Box
+                    sx={{
+                        width: FILM_POSTER_WIDTH,
+                        aspectRatio: "2 / 3",
+                        bgcolor: "action.hover",
+                        borderRadius: 0.5,
+                        overflow: "hidden",
+                    }}
+                >
+                    {item.hasPoster && (
+                        <Box
+                            component="img"
+                            src={posterUrl(item.id)}
+                            alt=""
+                            sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                    )}
+                </Box>
+            </ListItemAvatar>
+            <ListItemText
+                primary={item.series ?? item.title}
+                secondary={item.series ? "Series" : item.year ? String(item.year) : undefined}
+                slotProps={{ primary: { noWrap: true } }}
+            />
+        </ListItemButton>
+    );
 
     const clear = () => {
         setQuery("");
@@ -154,6 +198,8 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
                             </Typography>
                         ) : (
                             <List dense disablePadding>
+                                {scope && hereHits.length > 0 && <ListSubheader disableSticky>{scopeLabel(scope)}</ListSubheader>}
+                                {hereHits.slice(0, DROPDOWN_HITS).map(movieRow)}
                                 {hits.length > 0 && movieHits.length > 0 && <ListSubheader disableSticky>Home videos</ListSubheader>}
                                 {hits.slice(0, DROPDOWN_HITS).map((clip) => (
                                     <ListItemButton
@@ -192,43 +238,10 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
                                         </Button>
                                     </Box>
                                 )}
-                                {movieHits.length > 0 && <ListSubheader disableSticky>Films and series</ListSubheader>}
-                                {movieHits.slice(0, DROPDOWN_HITS).map((item) => (
-                                    <ListItemButton
-                                        key={item.id}
-                                        onClick={() => {
-                                            setOpen(false);
-                                            navigate(moviePathOf(item));
-                                            onDone?.();
-                                        }}
-                                    >
-                                        <ListItemAvatar sx={{ minWidth: POSTER_WIDTH + 12 }}>
-                                            <Box
-                                                sx={{
-                                                    width: FILM_POSTER_WIDTH,
-                                                    aspectRatio: "2 / 3",
-                                                    bgcolor: "action.hover",
-                                                    borderRadius: 0.5,
-                                                    overflow: "hidden",
-                                                }}
-                                            >
-                                                {item.hasPoster && (
-                                                    <Box
-                                                        component="img"
-                                                        src={posterUrl(item.id)}
-                                                        alt=""
-                                                        sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
-                                                    />
-                                                )}
-                                            </Box>
-                                        </ListItemAvatar>
-                                        <ListItemText
-                                            primary={item.series ?? item.title}
-                                            secondary={item.series ? "Series" : item.year ? String(item.year) : undefined}
-                                            slotProps={{ primary: { noWrap: true } }}
-                                        />
-                                    </ListItemButton>
-                                ))}
+                                {otherHits.length > 0 && (
+                                    <ListSubheader disableSticky>{scope ? "Everywhere else" : "Films and series"}</ListSubheader>
+                                )}
+                                {otherHits.slice(0, DROPDOWN_HITS).map(movieRow)}
                                 {movieHits.length > 0 && !onList && (
                                     <Box sx={{ p: 0.5 }}>
                                         <Button size="small" onClick={() => showResults()}>

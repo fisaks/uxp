@@ -140,6 +140,11 @@ stops at the first TMDB error.
 - The match is stored in `movie-tmdb.json` in the media root (not in `VID_DATA_DIR`), with the overview and the
   rating, so it is backed up with the videos and not fetched again. A not found is tried again at each start.
   A match the user cleared (`tmdbId: null`) is never looked up again.
+- The details come with the same request (credits, release dates or content ratings, videos) and are stored with
+  the match: tagline, runtime, certification (Finnish, else US), original language, trailer key, genres, the
+  first 20 cast members (name and character, billing order), the directors of a film or the creators of a series,
+  and for a series the network, first air date and the number of seasons and episodes. A match stored before
+  the details existed is fetched again automatically at the next load, with the same 300 ms pause.
 - The poster (342 px wide) is saved in `<VID_DATA_DIR>/posters`, and fetched again when the file is missing.
 - There is no automatic refresh. The **Refresh from TMDB** button on the item page fetches the entry and the
   poster again.
@@ -157,13 +162,38 @@ flushed on shutdown, and never written when it could not be read.
 
 ## Search
 
-When `MEILI_URL` is set the items are indexed in `vid_movies` (title, series, year and overview, searched in that
-order). The index is replaced as a whole after a scan, after the TMDB lookups, and after an edit or a changed
-match. `GET /api/movies/search?q=` returns the ids, best first, or 503 when search is off or failing.
+When `MEILI_URL` is set the items are indexed in `vid_movies`. The searched fields are, in this order, title,
+series, year, directors, creators, cast, genres and overview. Cast, directors, creators and genres can also be
+used as filters. The index is replaced as a whole after a scan, after the TMDB lookups, and after an edit or a
+changed match, and its settings are applied at every start of the BFF.
 
-The search box in the top bar shows two sections, **Home videos** and **Films and series**. A hit in the second
-opens the film page, or the series page for an episode (several episodes of a series are one hit). There is no
-results page for films, only the dropdown.
+`GET /api/movies/search` returns the ids, best first, or 503 when search is off or failing. It takes `q`,
+`person` and `genre`, and at least one of them. `person` and `genre` can be repeated (`?person=A&person=B&genre=X`)
+and the values all have to match. A person matches when the name is in the cast, the directors or the creators
+(the exact name as TMDB spells it). The words can be left out when there is a filter.
+
+### In the app
+
+The search box in the top bar shows a dropdown with **Home videos** and **Films and series**, and **Show all
+results** opens the search page. A hit opens the film page, or the series page for an episode (several episodes
+of a series are one hit).
+
+The page `/search` takes `q`, `person`, `genre` and `scope` in its address. The words and each person and genre
+are chips that are taken away one by one. The results are in sections **Films**, **Series**, **Kids** and
+**Home videos**. A person or a genre filters films and series only, so the home videos are only searched by the
+words, and are left out when there is a filter.
+
+The actors, the director or creators and the genres on the film and series pages are links to this page
+(`/search?person=` and `/search?genre=`).
+
+### Searching in one library
+
+When the search is made from Movies, Kids or TV (including the film and series pages), the address gets
+`scope=movies`, `kids` or `tv` and only that library is shown. The page then has a switch with the name of the
+library and **Everything**, which takes `scope` away and puts it back. From the other pages the search covers
+everything. The dropdown always shows everything, but the hits of the library you are in come first, under its
+name, and the rest under **Everywhere else**. On the page the library comes first too, then Home videos, then the
+other sections.
 
 ## Pages
 
@@ -171,9 +201,10 @@ results page for films, only the dropdown.
 |---|---|
 | `/` | The home page has a tile each for Movies, TV and Kids, with a poster mosaic and a count |
 | `/movies`, `/kids` | A poster grid of the category, sorted by title |
-| `/movies/items/:id`, `/kids/items/:id` | A film: poster, year, runtime, rating, the audio tracks and subtitles it has, overview, player, cast picker, TMDB buttons |
+| `/movies/items/:id`, `/kids/items/:id` | A film: poster, year, runtime, rating, certification, the audio tracks and subtitles it has, tagline, genres, director, cast (10, **Show all** for the 20), trailer link, overview, player, cast picker, TMDB buttons |
+| `/search` | The search results, see Search |
 | `/tv` | A poster grid of the series |
-| `/tv/series/:name` | A series: overview, a line with the audio languages and subtitles that exist in its episodes (`Audio: English, Swedish · Subtitles: Swedish, English`, the most common first), **Play all**, and the seasons in order, each with **Play season** and its episodes. An episode that lacks a track most episodes have shows it as a note (`no Swedish subtitles`); normal episodes show nothing |
+| `/tv/series/:name` | A series: overview, genres, creators, cast, network and first year, a line with the audio languages and subtitles that exist in its episodes (`Audio: English, Swedish · Subtitles: Swedish, English`, the most common first), **Play all**, and the seasons in order, each with **Play season** and its episodes. An episode that lacks a track most episodes have shows it as a note (`no Swedish subtitles`); normal episodes show nothing |
 
 The player on a page starts at once and has a subtitle button, an audio button (when the film has more than one
 track) and a speed button, besides the controls of the video. **Play all** and **Play season**
@@ -195,7 +226,7 @@ All routes need the login cookie unless noted. Everything is below `/api`.
 | `GET /movies/items/:id/subtitles/:index` | A subtitle as WebVTT |
 | `PUT /movies/items/:id/audio` | `{audio}`: the kept audio track, a Chromecast that plays the film loads it again |
 | `PUT /movies/items/:id/subtitle` | `{subtitle}`: the kept subtitle, an index or `null` |
-| `GET /movies/search?q=` | See above |
+| `GET /movies/search?q=&person=&genre=` | See Search |
 | `POST /movies/items/:id/stream-link` | A signed link for playing the item, see `casting.md` |
 | `GET /movies/stream/:id?audio=` | No login, signed link, see `casting.md`. `audio` picks the track, see Audio tracks |
 | `GET /movies/poster/:id`, `GET /movies/subtitle/:id/:index` | No login, signed link, see `casting.md` |
