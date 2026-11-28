@@ -3,6 +3,7 @@ import { createWriteStream } from "fs";
 import { mkdir, rename, rm } from "fs/promises";
 import path from "path";
 import { pipeline } from "stream/promises";
+import { MovieDetails } from "@vid/common";
 import { movieConfig } from "./movie.config";
 
 export type TmdbKind = "movie" | "tv";
@@ -16,6 +17,13 @@ export type TmdbEntry = {
     overview: string | null;
     rating: number | null;
     posterPath: string | null;
+    /** Only an entry fetched with `get` has them. */
+    details?: MovieDetails;
+};
+
+type TmdbCredits = {
+    cast?: { name: string; character?: string }[];
+    crew?: { name: string; job: string }[];
 };
 
 type TmdbResponseEntry = {
@@ -29,7 +37,26 @@ type TmdbResponseEntry = {
     overview?: string;
     vote_average?: number;
     poster_path?: string | null;
+    tagline?: string;
+    runtime?: number;
+    episode_run_time?: number[];
+    original_language?: string;
+    genres?: { name: string }[];
+    credits?: TmdbCredits;
+    videos?: { results: { site: string; type: string; key: string; official?: boolean }[] };
+    release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
+    content_ratings?: { results: { iso_3166_1: string; rating: string }[] };
+    created_by?: { name: string }[];
+    networks?: { name: string }[];
+    number_of_seasons?: number;
+    number_of_episodes?: number;
 };
+
+/** TMDB credits run to hundreds of minor roles, so only the first of the billing order is kept. */
+const CAST_LIMIT = 20;
+
+/** The countries whose age rating is used, the first that has one. */
+const CERTIFICATION_COUNTRIES = ["FI", "US"];
 
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 
@@ -54,6 +81,40 @@ const toEntry = (entry: TmdbResponseEntry): TmdbEntry => {
     };
 };
 
+const certificationOf = (entry: TmdbResponseEntry): string | null => {
+    for (const country of CERTIFICATION_COUNTRIES) {
+        const rating =
+            entry.content_ratings?.results.find((result) => result.iso_3166_1 === country)?.rating ||
+            entry.release_dates?.results.find((result) => result.iso_3166_1 === country)?.release_dates.find((release) => release.certification)?.certification;
+        if (rating) {
+            return rating;
+        }
+    }
+    return null;
+};
+
+/** The official trailer when there is one, else any YouTube trailer. */
+const trailerOf = (entry: TmdbResponseEntry): string | null => {
+    const trailers = entry.videos?.results.filter((video) => video.site === "YouTube" && video.type === "Trailer") ?? [];
+    return (trailers.find((video) => video.official) ?? trailers[0])?.key ?? null;
+};
+
+const toDetails = (entry: TmdbResponseEntry, kind: TmdbKind): MovieDetails => ({
+    tagline: entry.tagline || null,
+    runtimeMinutes: (kind === "movie" ? entry.runtime : entry.episode_run_time?.[0]) || null,
+    certification: certificationOf(entry),
+    originalLanguage: entry.original_language ?? null,
+    trailerKey: trailerOf(entry),
+    genres: entry.genres?.map((genre) => genre.name) ?? [],
+    cast: (entry.credits?.cast ?? []).slice(0, CAST_LIMIT).map(({ name, character }) => ({ name, character: character ?? "" })),
+    directors: kind === "movie" ? [...new Set((entry.credits?.crew ?? []).filter((member) => member.job === "Director").map((member) => member.name))] : [],
+    creators: kind === "tv" ? (entry.created_by?.map((creator) => creator.name) ?? []) : [],
+    network: entry.networks?.[0]?.name ?? null,
+    firstAirDate: kind === "tv" ? entry.first_air_date || null : null,
+    seasons: entry.number_of_seasons ?? null,
+    episodes: entry.number_of_episodes ?? null,
+});
+
 /** The posters have a file each, named by kind and TMDB id, because a film and a series can have the same id. */
 export const posterFileName = (kind: TmdbKind, id: number) => `${kind}-${id}.jpg`;
 
@@ -66,9 +127,11 @@ export const tmdbClient = {
         return data.results.map(toEntry);
     },
 
+    /** The entry with its details: the credits, the age rating and the trailer come in the same call. */
     async get(kind: TmdbKind, id: number): Promise<TmdbEntry> {
-        const { data } = await http.get<TmdbResponseEntry>(`/${kind}/${id}`, { params: { language: "en-US" } });
-        return toEntry(data);
+        const append = kind === "movie" ? "credits,release_dates,videos" : "credits,content_ratings,videos";
+        const { data } = await http.get<TmdbResponseEntry>(`/${kind}/${id}`, { params: { language: "en-US", append_to_response: append } });
+        return { ...toEntry(data), details: toDetails(data, kind) };
     },
 
     /** Saves the poster in the posters folder, written to a temporary file first so a half poster is never left. */

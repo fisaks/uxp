@@ -24,6 +24,38 @@ export type MovieAudioTrack = {
     label: string;
 };
 
+/** An actor of a film or a series, in the billing order of TMDB. */
+export type MovieCastMember = {
+    name: string;
+    /** The role, empty when TMDB has none. */
+    character: string;
+};
+
+/** What TMDB tells about a film or a series, besides the overview and the rating. */
+export type MovieDetails = {
+    tagline: string | null;
+    /** A film's length, or the usual length of an episode. */
+    runtimeMinutes: number | null;
+    /** The age rating of Finland, else of the US. Null when TMDB has none. */
+    certification: string | null;
+    /** The language code the film or series was made in. */
+    originalLanguage: string | null;
+    /** The YouTube key of the trailer, null when TMDB has none. */
+    trailerKey: string | null;
+    genres: string[];
+    /** The first 20 of the billing order. For a series, the regulars. */
+    cast: MovieCastMember[];
+    /** The directors of a film. Empty for a series, as its episodes have a director each. */
+    directors: string[];
+    /** The creators of a series. Empty for a film. */
+    creators: string[];
+    /** Only for a series. */
+    network: string | null;
+    firstAirDate: string | null;
+    seasons: number | null;
+    episodes: number | null;
+};
+
 /** A film or an episode. */
 export type MovieItem = {
     /** Names the item in the API: `m` and 16 hex characters made from the category and the path of its file. */
@@ -56,6 +88,8 @@ export type MovieItem = {
     overview: string | null;
     /** From TMDB, 0 to 10. */
     rating: number | null;
+    /** From TMDB. Null when there is no match, or the details are not fetched yet. */
+    details: MovieDetails | null;
     /** Whether the poster can be fetched from the poster routes. */
     hasPoster: boolean;
 };

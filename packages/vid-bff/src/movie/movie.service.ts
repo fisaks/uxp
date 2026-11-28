@@ -1,6 +1,6 @@
 import { AppErrorV2, AppLogger, tryReadJsonFile, writeJsonFile } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { MovieAudioTrack, MovieCategory, MovieItem, MovieItemUpdate, MovieMatchCandidate, MovieSubtitle } from "@vid/common";
+import { MovieAudioTrack, MovieCategory, MovieDetails, MovieItem, MovieItemUpdate, MovieMatchCandidate, MovieSubtitle } from "@vid/common";
 import { readdir } from "fs/promises";
 import path from "path";
 import { homeVideoConfig } from "../home-video/home-video.config";
@@ -40,6 +40,8 @@ type MovieMatch = {
     overview: string | null;
     rating: number | null;
     posterFile: string | null;
+    /** Missing in matches made before the details were kept: they are fetched at the next load. */
+    details?: MovieDetails;
 };
 
 /** Pause between two TMDB calls, as TMDB asks for a modest rate. */
@@ -173,6 +175,7 @@ const toItem = (
     tmdbKind: match?.tmdbId != null ? matchKind(scanned, match) : null,
     overview: match?.overview ?? null,
     rating: match?.rating ?? null,
+    details: match?.details ?? null,
     hasPoster: match?.posterFile != null && posters.has(match.posterFile),
 });
 
@@ -258,6 +261,7 @@ export class MovieService {
         }
         let found = 0;
         let notFound = 0;
+        let backfilled = 0;
         for (const [key, item] of wanted) {
             const match = this.matches.getMetadata(key);
             try {
@@ -270,6 +274,12 @@ export class MovieService {
                     } else {
                         notFound++;
                     }
+                } else if (match.tmdbId !== null && match.details === undefined) {
+                    // Matched before the details were kept: fetch them, and the poster if it is missing too.
+                    await sleep(TMDB_PAUSE_MS);
+                    const kind = matchKind(item, match);
+                    await this.keepMatch(key, kind, await tmdbClient.get(kind, match.tmdbId));
+                    backfilled++;
                 } else if (match.tmdbId !== null && match.posterFile && !this.posters.has(match.posterFile)) {
                     await sleep(TMDB_PAUSE_MS);
                     await this.fetchPoster(matchKind(item, match), match.tmdbId, match.posterFile);
@@ -280,7 +290,7 @@ export class MovieService {
                 return;
             }
         }
-        AppLogger.info(undefined, { message: `TMDB: ${found} matched, ${notFound} not found` });
+        AppLogger.info(undefined, { message: `TMDB: ${found} matched, ${notFound} not found, ${backfilled} got details` });
         // The overviews are searched too.
         this.search.reindex();
     }
@@ -292,9 +302,11 @@ export class MovieService {
         const year = item.kind === "episode" ? null : metadata?.year !== undefined ? metadata.year : item.year;
         const kinds: TmdbKind[] = item.kind === "episode" ? ["tv"] : ["movie", "tv"];
         for (const kind of kinds) {
-            const entry = pickMatch(await tmdbClient.search(kind, title), title, year);
-            if (entry) {
-                return { kind, entry };
+            const picked = pickMatch(await tmdbClient.search(kind, title), title, year);
+            if (picked) {
+                // The search results have no details, so the entry is fetched whole.
+                await sleep(TMDB_PAUSE_MS);
+                return { kind, entry: await tmdbClient.get(kind, picked.id) };
             }
         }
         return undefined;
@@ -302,7 +314,7 @@ export class MovieService {
 
     private async keepMatch(key: string, kind: TmdbKind, entry: TmdbEntry): Promise<void> {
         const posterFile = entry.posterPath ? posterFileName(kind, entry.id) : null;
-        this.matches.updateMetadata(key, { tmdbId: entry.id, kind, overview: entry.overview, rating: entry.rating, posterFile });
+        this.matches.updateMetadata(key, { tmdbId: entry.id, kind, overview: entry.overview, rating: entry.rating, posterFile, details: entry.details });
         if (posterFile) {
             await this.fetchPoster(kind, entry.id, posterFile, entry);
         }
@@ -348,7 +360,7 @@ export class MovieService {
         }
         const key = matchKey(item);
         if (tmdbId === null) {
-            this.matches.updateMetadata(key, { tmdbId: null, kind: undefined, overview: null, rating: null, posterFile: null });
+            this.matches.updateMetadata(key, { tmdbId: null, kind: undefined, overview: null, rating: null, posterFile: null, details: undefined });
         } else {
             if (!tmdbClient.available()) {
                 throw new AppErrorV2({ code: ErrorCodes.SERVICE_NOT_CONFIGURED, message: "TMDB is not set up" });
