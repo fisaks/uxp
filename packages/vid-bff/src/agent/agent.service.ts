@@ -1,0 +1,193 @@
+import { AppErrorV2, AppLogger, createStreamSigner } from "@uxp/bff-common";
+import { ErrorCodes } from "@uxp/common";
+import { AGENT_AUTH_CONTEXT, AgentInfo, AgentRegisterRequest, AgentRegisterResponse, AgentsState } from "@vid/common";
+import { createHash, createPublicKey, verify } from "crypto";
+import { WebSocket } from "ws";
+import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
+import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
+import { AgentRecord, AgentStore } from "./agent-store";
+
+const AGENTS_TOPIC = "agents";
+/** Close code of a connection that is cut because the agent was revoked. */
+const REVOKED_CLOSE_CODE = 4001;
+/** Close code of a connection that is replaced by a newer one of the same agent. */
+const REPLACED_CLOSE_CODE = 4002;
+
+/** Tokens are signed with a key of their own, so they pass nowhere but here. */
+const signer = createStreamSigner("vid-agent");
+
+const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such agent", params: { resource: "agent" } });
+const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
+
+const toInfo = (agent: AgentRecord, online: boolean): AgentInfo => ({
+    id: agent.id,
+    name: agent.name,
+    fingerprint: agent.fingerprint,
+    status: agent.status,
+    version: agent.version,
+    online,
+    lastSeen: agent.lastSeen,
+});
+
+/**
+ * The machines that rip and convert for VID. An agent registers with its public key and waits until a user accepts it in the UI
+ * (the real gate: nothing of a pending agent is trusted). Then it proves the key on every connection by signing a nonce, and gets
+ * a token for the HTTP calls. The token is checked against the registry on every use, so a revoked agent is out at once.
+ */
+class AgentService {
+    private readonly store = new AgentStore(agentConfig.file);
+    /** The open, authenticated connections. */
+    private readonly sockets = new Map<string, WebSocket>();
+    private readonly wsManager = VideoServerWebSocketManager.getInstance();
+
+    load(): Promise<void> {
+        return this.store.load();
+    }
+
+    flush(): Promise<void> {
+        return this.store.flush();
+    }
+
+    /**
+     * Records an agent, or answers for one that is known. Asking again is how a pending agent finds out that it was accepted. The name
+     * and version are only taken from an agent that is still pending: an accepted one cannot be renamed by anyone on the network.
+     */
+    register(request: AgentRegisterRequest): AgentRegisterResponse {
+        this.forgetStalePending();
+        const der = Buffer.from(request.publicKey, "base64");
+        try {
+            if (createPublicKey({ key: der, format: "der", type: "spki" }).asymmetricKeyType !== "ed25519") {
+                throw new Error("not an Ed25519 key");
+            }
+        } catch {
+            throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "The public key is not an Ed25519 key" });
+        }
+        const fingerprint = createHash("sha256").update(der).digest("hex");
+        const id = fingerprint.slice(0, 16);
+        const now = Date.now();
+
+        const known = this.store.get(id);
+        if (known) {
+            if (known.status === "pending") {
+                this.store.update(known, { name: request.name, version: request.version, lastSeen: now });
+                this.pushState();
+            }
+            return { id, status: known.status };
+        }
+        if (this.store.all().filter((agent) => agent.status === "pending").length >= MAX_PENDING_AGENTS) {
+            throw new AppErrorV2({ code: ErrorCodes.SYSTEM_BUSY, message: "Too many agents are waiting to be accepted", params: { max: MAX_PENDING_AGENTS } });
+        }
+        this.store.add({ id, name: request.name, publicKey: request.publicKey, fingerprint, status: "pending", version: request.version, createdAt: now, lastSeen: now });
+        AppLogger.info(undefined, { message: `Agent ${request.name} (${id}) is waiting to be accepted` });
+        this.pushState();
+        return { id, status: "pending" };
+    }
+
+    state(): AgentsState {
+        this.forgetStalePending();
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id))) };
+    }
+
+    /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
+    subscribe(socket: WebSocket): AgentsState {
+        this.wsManager.joinTopic(socket, AGENTS_TOPIC);
+        return this.state();
+    }
+
+    accept(id: string): AgentInfo {
+        const agent = this.require(id);
+        if (agent.status !== "pending") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Only a pending agent can be accepted", params: { status: agent.status } });
+        }
+        this.store.update(agent, { status: "accepted" });
+        AppLogger.info(undefined, { message: `Agent ${agent.name} (${id}) was accepted` });
+        this.pushState();
+        return toInfo(agent, false);
+    }
+
+    /** The agent is disconnected at once, and its key can never link again. */
+    revoke(id: string): AgentInfo {
+        const agent = this.require(id);
+        if (agent.status === "revoked") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is already revoked" });
+        }
+        this.store.update(agent, { status: "revoked" });
+        this.sockets.get(id)?.close(REVOKED_CLOSE_CODE, "revoked");
+        AppLogger.info(undefined, { message: `Agent ${agent.name} (${id}) was revoked` });
+        this.pushState();
+        return toInfo(agent, false);
+    }
+
+    /** The accepted agent with the id, or undefined. What a connection may be opened for. */
+    findAccepted(id: string): AgentRecord | undefined {
+        const agent = this.store.get(id);
+        return agent?.status === "accepted" ? agent : undefined;
+    }
+
+    /** True when the signature is the agent's over the nonce of the connection. */
+    verifyChallenge(agent: AgentRecord, nonce: Buffer, signature: string): boolean {
+        const key = createPublicKey({ key: Buffer.from(agent.publicKey, "base64"), format: "der", type: "spki" });
+        return verify(null, Buffer.concat([Buffer.from(AGENT_AUTH_CONTEXT), nonce]), key, Buffer.from(signature, "base64"));
+    }
+
+    /** Marks the agent online on the socket. A connection that was open before is closed. */
+    connected(agent: AgentRecord, socket: WebSocket, version: string) {
+        const previous = this.sockets.get(agent.id);
+        this.sockets.set(agent.id, socket);
+        previous?.close(REPLACED_CLOSE_CODE, "replaced");
+        this.store.update(agent, { version, lastSeen: Date.now() });
+        AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is online` });
+        this.pushState();
+    }
+
+    disconnected(agent: AgentRecord, socket: WebSocket) {
+        if (this.sockets.get(agent.id) !== socket) {
+            return;
+        }
+        this.sockets.delete(agent.id);
+        this.store.update(agent, { lastSeen: Date.now() });
+        AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
+        this.pushState();
+    }
+
+    /** A token for the HTTP calls of the agent: `<id>.<expiry in seconds>.<signature>`. */
+    issueToken(agent: AgentRecord): { token: string; expiresAt: number } {
+        const { exp, sig } = signer.sign(agent.id);
+        return { token: `${agent.id}.${exp}.${sig}`, expiresAt: exp * 1000 };
+    }
+
+    /** The agent the `Authorization: Bearer` header is for. Throws UNAUTHORIZED unless the token is good and the agent is still accepted. */
+    authenticate(header: string | undefined): AgentRecord {
+        const [id, exp, sig] = header?.match(/^Bearer (.+)$/)?.[1]?.split(".") ?? [];
+        const expiry = Number(exp);
+        if (!id || !sig || !Number.isInteger(expiry) || !signer.isValid(id, expiry, sig)) {
+            throw unauthorized();
+        }
+        const agent = this.findAccepted(id);
+        if (!agent) {
+            throw unauthorized();
+        }
+        return agent;
+    }
+
+    private require(id: string): AgentRecord {
+        const agent = this.store.get(id);
+        if (!agent) {
+            throw notFound();
+        }
+        return agent;
+    }
+
+    private forgetStalePending() {
+        const limit = Date.now() - PENDING_EXPIRY_MS;
+        for (const agent of this.store.all().filter((a) => a.status === "pending" && a.lastSeen < limit)) {
+            this.store.remove(agent.id);
+        }
+    }
+
+    private pushState() {
+        this.wsManager.broadcastToTopic(AGENTS_TOPIC, { action: "agents_state", success: true, payload: this.state() });
+    }
+}
+
+export const agentService = new AgentService();

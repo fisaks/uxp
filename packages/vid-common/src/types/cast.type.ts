@@ -1,4 +1,5 @@
 import { WebSocketAction, WebSocketMessage, WebSocketResponse } from "@uxp/common";
+import { AgentInfo, AgentParams, AgentsState } from "./agent.type";
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
@@ -165,6 +166,12 @@ export type VideoAppActionPayloadRequestMap = {
     chromecasts_subscribe: Record<string, never>;
     /** Starts the live updates of the library scan. The response is the current state. */
     library_subscribe: Record<string, never>;
+    /** Starts the live updates of the rip agents. The response is the current state. */
+    agents_subscribe: Record<string, never>;
+    /** Accepts a pending agent. Admin only. */
+    agent_accept: AgentParams;
+    /** Revokes an agent: it is disconnected at once and cannot link again with that key. Admin only. */
+    agent_revoke: AgentParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -179,4 +186,9 @@ export type VideoAppActionPayloadResponseMap = {
     library_subscribe: LibraryState;
     /** Pushed to every connection when a scan of the media folders starts and when it is done. */
     library_state: LibraryState;
+    agents_subscribe: AgentsState;
+    /** Pushed to subscribers whenever an agent registers, is accepted or revoked, or goes online or offline. */
+    agents_state: AgentsState;
+    agent_accept: AgentInfo;
+    agent_revoke: AgentInfo;
 };

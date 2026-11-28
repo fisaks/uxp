@@ -13,3 +13,5 @@ export * from "./types/movie.type";
 export * from "./schemas/movie.schema";
 export * from "./schemas/upload.schema";
 export * from "./types/upload.type";
+export * from "./schemas/agent.schema";
+export * from "./types/agent.type";

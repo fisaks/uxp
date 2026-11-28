@@ -14,6 +14,8 @@ import {
 import { UPLOAD_CHUNK_BYTES } from "@vid/common";
 import Fastify from "fastify";
 import path from "path";
+import { agentService } from "./agent/agent.service";
+import { registerAgentRoutes } from "./agent/agent.routes";
 import { castGroupService } from "./cast/cast-group.service";
 import { castService } from "./cast/cast.service";
 import { homeVideoService } from "./home-video/home-video.service";
@@ -44,6 +46,9 @@ registerLocalWebSocketHandlers({
     wsManager: VideoServerWebSocketManager.getInstance(),
 });
 
+registerAgentRoutes(fastify);
+
+onShutdown(() => agentService.flush());
 onShutdown(() => homeVideoService.flush());
 onShutdown(() => movieService.flush());
 onShutdown(() => playlistService.flush());
@@ -55,6 +60,7 @@ void movieService.load();
 void playlistService.load();
 void uploadService.start();
 void castGroupService.load();
+void agentService.load();
 
 const port = 3051;
 
