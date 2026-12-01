@@ -61,4 +61,16 @@ export class AgentHandler {
         agentService.confirm(message.payload.id, message.payload.drive);
         return {};
     }
+
+    @WebSocketAction("disc_rip", { authenticate: true, schema: AgentDriveSchema })
+    public rip(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_rip">) {
+        agentService.rip(message.payload.id, message.payload.drive);
+        return {};
+    }
+
+    @WebSocketAction("disc_rip_cancel", { authenticate: true, schema: AgentDriveSchema })
+    public cancelRip(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_rip_cancel">) {
+        agentService.cancelRip(message.payload.id, message.payload.drive);
+        return {};
+    }
 }

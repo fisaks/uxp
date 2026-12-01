@@ -26,3 +26,7 @@ export const sendPlan = (id: string, drive: string, titles: TitlePlan[]) =>
     socket().sendMessage({ action: "disc_plan", payload: { id, drive, titles } });
 
 export const sendConfirm = (id: string, drive: string) => socket().sendMessage({ action: "disc_confirm", payload: { id, drive } });
+
+export const sendRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip", payload: { id, drive } });
+
+export const sendCancelRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip_cancel", payload: { id, drive } });

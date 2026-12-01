@@ -182,6 +182,30 @@ export type LastSeries = {
     season: number;
 };
 
+/** A title the agent saved: the MKV file stays on the agent's computer. */
+export type RippedTitle = {
+    /** MakeMKV's title number. */
+    title: number;
+    sizeBytes: number;
+};
+
+/** The rip of the confirmed plan of the disc in a drive. Dropped with the plan when the disc leaves. */
+export type DriveRip =
+    | {
+          state: "ripping";
+          /** The title that is being saved, and how far it has come. */
+          title: number;
+          /** Which of the titles to rip it is (1-based) and how many there are. */
+          position: number;
+          total: number;
+          percent?: number;
+          stage?: string;
+          /** The user stopped it: the agent has not said that it has yet. */
+          canceling?: boolean;
+      }
+    | { state: "failed"; error: string }
+    | { state: "done"; files: RippedTitle[] };
+
 /** A drive as the UI sees it. */
 export type AgentDriveInfo = AgentDrive & {
     scan?: DriveScan;
@@ -189,6 +213,8 @@ export type AgentDriveInfo = AgentDrive & {
     identity?: DiscIdentity;
     /** Set once the user has chosen who the disc is. */
     plan?: DiscPlan;
+    /** Set once the plan is being ripped. */
+    rip?: DriveRip;
 };
 
 /** An agent as the UI sees it. */
@@ -214,28 +240,27 @@ export type AgentsState = {
 };
 
 export type AgentParams = {
+    /** The `id` of the agent: the first 16 characters of the sha256 fingerprint of its public key. */
     id: string;
 };
 
-export type AgentEjectParams = AgentParams & {
-    /** The `id` of one of the drives of the agent. */
+export type AgentDriveParams = AgentParams & {
+    /** The drive of the agent to act on, by its drive letter, e.g. `E:`. */
     drive: string;
 };
 
-export type DiscScanParams = AgentEjectParams;
-
-export type DiscChooseParams = AgentEjectParams & {
+export type DiscChooseParams = AgentDriveParams & {
     tmdbId: number;
     kind: "movie" | "tv";
     /** Series only. */
     season?: number;
 };
 
-export type DiscPlanParams = AgentEjectParams & {
+export type DiscPlanParams = AgentDriveParams & {
     titles: TitlePlan[];
 };
 
-export type DiscIdentifyParams = AgentEjectParams & {
+export type DiscIdentifyParams = AgentDriveParams & {
     /** A title to search for, or the address of a TMDB page (`https://www.themoviedb.org/movie/603-the-matrix`). Without it the disc is looked up from what it says about itself again. */
     query?: string;
 };
@@ -273,6 +298,39 @@ export type AgentDrivesMessage = {
 export type AgentEjectMessage = {
     type: "eject";
     drive: string;
+};
+
+/** Sent to the agent to save titles of the disc in a drive as MKV files. */
+export type AgentRipMessage = {
+    type: "rip";
+    drive: string;
+    /** MakeMKV's title numbers, in the order they are ripped. */
+    titles: number[];
+};
+
+/** Sent to the agent to stop the rip of a drive. The agent still answers with `rip_result`. */
+export type AgentRipCancelMessage = {
+    type: "rip_cancel";
+    drive: string;
+};
+
+/** Sent by the agent now and then while it rips. */
+export type AgentRipProgressMessage = {
+    type: "rip_progress";
+    drive: string;
+    /** The title that is being saved. */
+    title: number;
+    /** 0 to 100, of that title. */
+    percent: number;
+    stage?: string;
+};
+
+/** Sent by the agent when a rip is over: `files` when all titles were saved, else `error`. Nothing is kept of a failed rip. */
+export type AgentRipResultMessage = {
+    type: "rip_result";
+    drive: string;
+    files?: RippedTitle[];
+    error?: string;
 };
 
 /** Prefix of what the agent signs, so a signature made for another purpose never passes. */

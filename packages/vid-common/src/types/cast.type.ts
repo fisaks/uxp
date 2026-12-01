@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketMessage, WebSocketResponse } from "@uxp/common";
-import { DiscChooseParams, AgentEjectParams, DiscPlanParams, DiscIdentifyParams, AgentInfo, AgentParams, DiscScanParams, AgentsState } from "./agent.type";
+import { DiscChooseParams, AgentDriveParams, DiscPlanParams, DiscIdentifyParams, AgentInfo, AgentParams, AgentsState } from "./agent.type";
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
@@ -173,9 +173,9 @@ export type VideoAppActionPayloadRequestMap = {
     /** Revokes an agent: it is disconnected at once and cannot link again with that key. Admin only. */
     agent_revoke: AgentParams;
     /** Opens the tray of a drive of an online agent. */
-    agent_eject: AgentEjectParams;
+    agent_eject: AgentDriveParams;
     /** Scans the disc in a drive of an online agent: lists its titles. The result arrives in `agents_state`. */
-    disc_scan: DiscScanParams;
+    disc_scan: AgentDriveParams;
     /** Looks the disc up on TMDB again with the text or address the user gives, or from what the disc says about itself when there is none. The result arrives in `agents_state`. */
     disc_identify: DiscIdentifyParams;
     /** Says who the disc is (a candidate of the identity): makes the plan of what to rip. For a series the season is the one given. */
@@ -183,7 +183,11 @@ export type VideoAppActionPayloadRequestMap = {
     /** Replaces which titles are ripped and which episode each is. */
     disc_plan: DiscPlanParams;
     /** Confirms the plan of a series and moves the session of the agent on past its last episode. */
-    disc_confirm: AgentEjectParams;
+    disc_confirm: AgentDriveParams;
+    /** Rips the titles of the confirmed plan of the disc on its agent. Progress arrives in `agents_state`. */
+    disc_rip: AgentDriveParams;
+    /** Stops the rip of the disc. */
+    disc_rip_cancel: AgentDriveParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -209,4 +213,6 @@ export type VideoAppActionPayloadResponseMap = {
     disc_choose: Record<string, never>;
     disc_plan: Record<string, never>;
     disc_confirm: Record<string, never>;
+    disc_rip: Record<string, never>;
+    disc_rip_cancel: Record<string, never>;
 };

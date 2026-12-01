@@ -4,6 +4,7 @@ import { AgentDriveInfo, AgentInfo, ClassifiedDisc, ClassifiedTitle, DiscIdentit
 import React from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
 import { DiscPlanBlock } from "./DiscPlanBlock";
+import { DiscRipBlock } from "./DiscRipBlock";
 import { sendAgentAction, sendChoose, sendEject, sendIdentify, sendScan } from "./ripActions";
 import { tmdbPosterUrl } from "../movie/movieUrls";
 import { PAGE_WIDTH } from "../shared/pageWidth";
@@ -199,13 +200,13 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                                         {drive.hasDisc && (
                                             <Button
                                                 size="small"
-                                                disabled={drive.scan?.state === "scanning"}
+                                                disabled={drive.scan?.state === "scanning" || drive.rip?.state === "ripping"}
                                                 onClick={() => sendScan(id, drive.id)}
                                             >
                                                 {drive.scan?.state === "done" ? "Scan again" : "Scan"}
                                             </Button>
                                         )}
-                                        <Button size="small" onClick={() => sendEject(id, drive.id)}>
+                                        <Button size="small" disabled={drive.rip?.state === "ripping"} onClick={() => sendEject(id, drive.id)}>
                                             Eject
                                         </Button>
                                     </Stack>
@@ -239,6 +240,9 @@ const AgentCard: React.FC<{ agent: AgentInfo; selected: boolean; isAdmin: boolea
                                 )}
                                 {drive.scan?.state === "done" && drive.plan && (
                                     <DiscPlanBlock agentId={id} drive={drive.id} disc={drive.scan.disc} plan={drive.plan} />
+                                )}
+                                {drive.scan?.state === "done" && drive.plan && (
+                                    <DiscRipBlock agentId={id} drive={drive.id} plan={drive.plan} rip={drive.rip} />
                                 )}
                             </Stack>
                         ))}

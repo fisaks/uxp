@@ -10,6 +10,8 @@ import {
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentRegisterSchema,
+    AgentRipProgressMessage,
+    AgentRipResultMessage,
     AgentScanProgressMessage,
     AgentScanResultMessage,
     AgentTokenMessage,
@@ -67,8 +69,16 @@ const isScanResult = ({ drive, error, disc }: AgentScanResultMessage) =>
 
 const isScanProgress = ({ drive, percent, stage }: AgentScanProgressMessage) => isDriveId(drive) && isCount(percent) && isText(stage, false);
 
+const isRipProgress = ({ drive, title, percent, stage }: AgentRipProgressMessage) =>
+    isDriveId(drive) && isCount(title) && isCount(percent) && isText(stage, false);
+
+const isRipResult = ({ drive, files, error }: AgentRipResultMessage) =>
+    isDriveId(drive) &&
+    isText(error, false) &&
+    (files === undefined || (Array.isArray(files) && files.length <= MAX_TITLES && files.every((f) => isCount(f?.title) && isCount(f.sizeBytes))));
+
 /** What an agent may send once it is authenticated. */
-type AgentMessage = AgentDrivesMessage | AgentScanProgressMessage | AgentScanResultMessage;
+type AgentMessage = AgentDrivesMessage | AgentScanProgressMessage | AgentScanResultMessage | AgentRipProgressMessage | AgentRipResultMessage;
 
 /** Hands a message of the agent to the service, or drops it when it is not JSON, of an unknown type, or not valid. */
 const handleAgentMessage = (agent: AgentRecord, data: string) => {
@@ -94,6 +104,16 @@ const handleAgentMessage = (agent: AgentRecord, data: string) => {
         case "scan_result":
             if (isScanResult(message)) {
                 agentService.setScanResult(agent, message.drive, message.disc, message.error);
+            }
+            break;
+        case "rip_progress":
+            if (isRipProgress(message)) {
+                agentService.setRipProgress(agent, message.drive, message.title, message.percent, message.stage);
+            }
+            break;
+        case "rip_result":
+            if (isRipResult(message)) {
+                agentService.setRipResult(agent, message.drive, message.files?.map(({ title, sizeBytes }) => ({ title, sizeBytes })), message.error);
             }
             break;
     }

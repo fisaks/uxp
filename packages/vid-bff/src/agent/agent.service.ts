@@ -8,6 +8,8 @@ import {
     AgentInfo,
     AgentRegisterRequest,
     AgentRegisterResponse,
+    AgentRipCancelMessage,
+    AgentRipMessage,
     AgentScanMessage,
     AgentsState,
     ClassifiedDisc,
@@ -16,7 +18,9 @@ import {
     SeasonEpisode,
     TitlePlan,
     DiscScan,
+    DriveRip,
     DriveScan,
+    RippedTitle,
 } from "@vid/common";
 import axios from "axios";
 import { createHash, createPublicKey, verify } from "crypto";
@@ -74,6 +78,8 @@ class AgentService {
     private readonly identities = new Map<string, Map<string, DiscIdentity>>();
     /** What is to be ripped of the disc in each drive, once the user has chosen who it is. Dropped with the scan. */
     private readonly plans = new Map<string, Map<string, DiscPlan>>();
+    /** The rip of the plan in each drive, by agent id and drive. Dropped with the plan. */
+    private readonly rips = new Map<string, Map<string, DriveRip>>();
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
@@ -222,6 +228,7 @@ class AgentService {
         if (this.scanOf(id, drive)?.state === "scanning") {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
         }
+        this.freeRip(id, drive);
         this.identities.get(id)?.delete(drive);
         this.dropPlan(id, drive);
         this.setScan(id, drive, current.label, { state: "scanning" });
@@ -258,6 +265,7 @@ class AgentService {
         if (entry?.scan.state !== "done") {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
         }
+        this.freeRip(id, drive);
         const disc = entry.scan.disc;
         if (!query) {
             this.dropPlan(id, drive);
@@ -281,6 +289,7 @@ class AgentService {
         if (entry?.scan.state !== "done") {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
         }
+        this.freeRip(id, drive);
         const disc = entry.scan.disc;
         const identity = this.identities.get(id)?.get(drive);
         const labelSeason = identity?.state === "done" ? identity.season : undefined;
@@ -313,6 +322,7 @@ class AgentService {
         if (!disc || !plan || titles.some((title) => !disc.titles.some((t) => t.index === title.index))) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no such plan or title" });
         }
+        this.freeRip(id, drive);
         const identity = this.identities.get(id)?.get(drive);
         const changed = { ...plan, titles };
         const taken = this.taken(id, drive, plan.match.tmdbId, plan.season);
@@ -344,6 +354,62 @@ class AgentService {
         this.setPlan(id, drive, { ...plan, confirmed: true });
     }
 
+    /**
+     * Asks the agent to rip the titles of the confirmed plan of the disc, one after the other. The plan and its claims stay as they are
+     * until the disc leaves: the files wait on the agent's computer for the conversion (step 8).
+     */
+    rip(id: string, drive: string) {
+        const socket = this.sockets.get(id);
+        const plan = this.plans.get(id)?.get(drive);
+        const titles = plan?.titles.filter((title) => title.selected).map((title) => title.index);
+        if (!socket || !plan?.confirmed || !titles?.length) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online or the disc has no confirmed plan" });
+        }
+        this.freeRip(id, drive);
+        this.setRip(id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
+        const message: AgentRipMessage = { type: "rip", drive, titles };
+        socket.send(JSON.stringify(message));
+    }
+
+    /** Asks the agent to stop. The rip ends when the agent says that it has. */
+    cancelRip(id: string, drive: string) {
+        const rip = this.rips.get(id)?.get(drive);
+        const socket = this.sockets.get(id);
+        if (rip?.state !== "ripping" || !socket) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is not being ripped" });
+        }
+        this.setRip(id, drive, { ...rip, canceling: true });
+        const message: AgentRipCancelMessage = { type: "rip_cancel", drive };
+        socket.send(JSON.stringify(message));
+    }
+
+    /** How far the rip has come. Ignored unless that drive is ripping. */
+    setRipProgress(agent: AgentRecord, drive: string, title: number, percent: number, stage: string | undefined) {
+        const rip = this.rips.get(agent.id)?.get(drive);
+        const titles = this.plans.get(agent.id)?.get(drive)?.titles.filter((t) => t.selected);
+        const position = titles ? titles.findIndex((t) => t.index === title) + 1 : 0;
+        if (rip?.state === "ripping" && !rip.canceling && position > 0) {
+            this.setRip(agent.id, drive, { ...rip, title, position, percent: Math.min(100, Math.round(percent)), stage });
+        }
+    }
+
+    /** How the rip ended. Ignored unless that drive is ripping. A rip the user stopped that failed goes back to a confirmed plan. */
+    setRipResult(agent: AgentRecord, drive: string, files: RippedTitle[] | undefined, error: string | undefined) {
+        const rip = this.rips.get(agent.id)?.get(drive);
+        if (rip?.state !== "ripping") {
+            return;
+        }
+        if (files) {
+            this.setRip(agent.id, drive, { state: "done", files });
+        } else if (rip.canceling) {
+            this.rips.get(agent.id)?.delete(drive);
+            this.pushState();
+        } else {
+            AppLogger.warn(undefined, { message: `Rip of ${drive} on agent ${agent.id} failed: ${error}` });
+            this.setRip(agent.id, drive, { state: "failed", error: error || "The rip failed" });
+        }
+    }
+
     /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
     eject(id: string, drive: string) {
         const socket = this.sockets.get(id);
@@ -363,6 +429,7 @@ class AgentService {
         this.scans.delete(agent.id);
         this.identities.delete(agent.id);
         this.plans.delete(agent.id);
+        this.rips.delete(agent.id);
         this.claims.releaseAgent(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
@@ -454,6 +521,7 @@ class AgentService {
     /** Forgets the plan of the disc in the drive, and with it the episodes it had claimed. */
     private dropPlan(id: string, drive: string) {
         this.plans.get(id)?.delete(drive);
+        this.rips.get(id)?.delete(drive);
         this.claims.release(id, drive);
     }
 
@@ -467,6 +535,21 @@ class AgentService {
                 .map((item) => item.episode)
         );
         return (episode) => (inLibrary.has(episode) ? "library" : claimed.has(episode) ? "claim" : undefined);
+    }
+
+    private setRip(id: string, drive: string, rip: DriveRip) {
+        const rips = this.rips.get(id) ?? new Map();
+        rips.set(drive, rip);
+        this.rips.set(id, rips);
+        this.pushState();
+    }
+
+    /** What changes the plan or the disc cannot happen while it is ripped. An earlier rip that ended is forgotten: it was of the old plan. */
+    private freeRip(id: string, drive: string) {
+        if (this.rips.get(id)?.get(drive)?.state === "ripping") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being ripped" });
+        }
+        this.rips.get(id)?.delete(drive);
     }
 
     private setPlan(id: string, drive: string, plan: DiscPlan) {
@@ -491,6 +574,7 @@ class AgentService {
                 scan: this.scanOf(id, drive.id),
                 identity: this.identities.get(id)?.get(drive.id),
                 plan: this.plans.get(id)?.get(drive.id),
+                rip: this.rips.get(id)?.get(drive.id),
             }));
     }
 
