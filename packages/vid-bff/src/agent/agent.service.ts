@@ -16,7 +16,7 @@ import {
     DiscIdentity,
     DiscPlan,
     SeasonEpisode,
-    TitlePlan,
+    DiscPlanParams,
     DiscScan,
     DriveRip,
     DriveScan,
@@ -315,22 +315,37 @@ class AgentService {
         this.setPlan(id, drive, plan);
     }
 
-    /** Replaces which titles are ripped and which episode each is. A series has to be confirmed again. */
-    updatePlan(id: string, drive: string, titles: TitlePlan[]) {
+    /**
+     * Replaces which titles are ripped and which episode each is, and the languages and the kids' flag. A change of titles makes a series
+     * be confirmed again; a change of the rest does not touch the confirmation or the claims. The original language is always kept.
+     */
+    updatePlan(id: string, drive: string, change: Pick<DiscPlanParams, "titles" | "audioLanguages" | "subtitleLanguages" | "kids">) {
         const disc = this.doneDisc(id, drive);
         const plan = this.plans.get(id)?.get(drive);
-        if (!disc || !plan || titles.some((title) => !disc.titles.some((t) => t.index === title.index))) {
+        if (!disc || !plan || change.titles?.some((title) => !disc.titles.some((t) => t.index === title.index))) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no such plan or title" });
         }
+        const original = plan.match.originalLanguage;
+        const audioLanguages = change.audioLanguages ?? plan.audioLanguages;
+        const changed: DiscPlan = {
+            ...plan,
+            audioLanguages: original && !audioLanguages.includes(original) ? [original, ...audioLanguages] : audioLanguages,
+            subtitleLanguages: change.subtitleLanguages ?? plan.subtitleLanguages,
+            kids: plan.match.kind === "movie" ? (change.kids ?? plan.kids) : undefined,
+        };
+        if (!change.titles) {
+            this.setPlan(id, drive, changed);
+            return;
+        }
         this.freeRip(id, drive);
+        const withTitles = { ...changed, titles: change.titles };
         const identity = this.identities.get(id)?.get(drive);
-        const changed = { ...plan, titles };
         const taken = this.taken(id, drive, plan.match.tmdbId, plan.season);
         // A series has to be confirmed again, so what it had claimed is let go until then.
         this.claims.release(id, drive);
         this.setPlan(id, drive, {
-            ...changed,
-            warnings: checkPlan(disc, changed, identity?.state === "done" ? identity.season : undefined, taken),
+            ...withTitles,
+            warnings: checkPlan(disc, withTitles, identity?.state === "done" ? identity.season : undefined, taken),
             confirmed: plan.match.kind === "movie",
         });
     }

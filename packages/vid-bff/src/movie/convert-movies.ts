@@ -6,9 +6,10 @@
  *   tsx src/movie/convert-movies.ts --category movies --source ~/media/Movies --dest /movies/Movies [--dry-run] [--only "Mad Max"] [--original-language kor]
  *
  * `--original-language` (three letters) is the language of the film: that audio track is kept and made the default. Use it with `--only`, as it
- * counts for every film of the run. Without it the first audio track of each file is taken for the original.
+ * counts for every film of the run. Without it the first audio track of each file is taken for the original. `--audio-languages` and
+ * `--subtitle-languages` (comma separated, three letters) are the other languages kept, one audio track each; the defaults are VID's.
  */
-import { MovieCategory } from "@vid/common";
+import { DEFAULT_AUDIO_LANGUAGES, DEFAULT_SUBTITLE_LANGUAGES, MovieCategory } from "@vid/common";
 import fs from "fs";
 import path from "path";
 import { convertMovie } from "./movie-converter";
@@ -36,9 +37,11 @@ const main = async () => {
     const dest = argument("dest");
     const only = argument("only")?.toLowerCase();
     const originalLanguage = argument("original-language");
+    const audioLanguages = argument("audio-languages")?.split(",") ?? DEFAULT_AUDIO_LANGUAGES;
+    const subtitleLanguages = argument("subtitle-languages")?.split(",") ?? DEFAULT_SUBTITLE_LANGUAGES;
     const dryRun = process.argv.includes("--dry-run");
     if (!category || !CATEGORIES.includes(category) || !source || !dest) {
-        console.error(`Usage: convert-movies --category ${CATEGORIES.join("|")} --source <folder> --dest <folder> [--only <title>] [--original-language <kor>] [--dry-run]`);
+        console.error(`Usage: convert-movies --category ${CATEGORIES.join("|")} --source <folder> --dest <folder> [--only <title>] [--original-language <kor>] [--audio-languages eng,swe] [--subtitle-languages eng,swe,fin] [--dry-run]`);
         process.exit(1);
     }
 
@@ -80,6 +83,8 @@ const main = async () => {
                 output: job.output,
                 subtitleFiles: job.subtitleFiles.map((file) => path.join(source, file)),
                 originalLanguage,
+                audioLanguages,
+                subtitleLanguages,
                 dryRun,
                 log: (message) => process.env.VERBOSE && console.log(`  ${message}`),
             });

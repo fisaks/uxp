@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { ConvertMode, fillPlaceholders, planConversion } from "./convert-plan";
+import { ConvertMode, fillPlaceholders, KeepOptions, planConversion } from "./convert-plan";
 import { probe, runFfmpeg } from "./ffmpeg";
 
 export type SubtitleOutput = {
@@ -9,15 +9,13 @@ export type SubtitleOutput = {
     language: string | null;
 };
 
-export type ConvertOptions = {
+export type ConvertOptions = KeepOptions & {
     /** Video files in play order. More than one is merged into one output. */
     inputs: string[];
     /** The output `.mp4`. The subtitle files are written next to it with the same base name. */
     output: string;
     /** External text subtitle files that belong to the film. */
     subtitleFiles: string[];
-    /** The three-letter code of the language of the film (`kor`), when known. That track is kept and is the default. */
-    originalLanguage?: string;
     dryRun: boolean;
     log: (message: string) => void;
     /** Gets 0 to 100 while the film is made, when the length of the source is known. */
@@ -92,9 +90,9 @@ const toWebVtt = async (input: string, output: string, format: "srt" | "microdvd
 
 /** Converts one film (one or several parts) to a browser-playable mp4 with faststart, and its subtitles to WebVTT. The rules are in the plan. */
 export const convertMovie = async (options: ConvertOptions): Promise<ConvertResult> => {
-    const { inputs, output, subtitleFiles, originalLanguage, dryRun, log, onProgress } = options;
+    const { inputs, output, subtitleFiles, dryRun, log, onProgress } = options;
     const probes = await Promise.all(inputs.map(probe));
-    const plan = planConversion(probes, originalLanguage);
+    const plan = planConversion(probes, options);
     const base = output.slice(0, output.length - path.extname(output).length);
     const skippedSubtitles = plan.skippedSubtitles.map((reason) => `${inputs[0]}: ${reason}`);
     const subtitles: SubtitleOutput[] = [];

@@ -1,4 +1,6 @@
-import { ClassifiedDisc, DiscMatch, DiscPlan, PlanWarning, SeasonEpisode, TitlePlan } from "@vid/common";
+import {
+    canonicalLanguage, ClassifiedDisc, DEFAULT_AUDIO_LANGUAGES, DEFAULT_SUBTITLE_LANGUAGES, DiscMatch, DiscPlan, PlanWarning, SeasonEpisode, TitlePlan,
+} from "@vid/common";
 import { runtimeFits } from "./identify-disc";
 
 /** The plan for a film: the feature (the main title, or else the longest) is ripped, nothing else. */
@@ -70,6 +72,14 @@ export const checkPlan = (
     return warnings;
 };
 
+/** The audio languages a plan starts with: the original language of the match and the default ones, as far as the disc has them. The original is always there. */
+const defaultAudioLanguages = (disc: ClassifiedDisc, match: DiscMatch): string[] => {
+    const onDisc = new Set(
+        disc.titles.flatMap((title) => title.streams.filter((stream) => stream.type === "audio" && stream.language).map((stream) => canonicalLanguage(stream.language as string)))
+    );
+    return [...new Set([...(match.originalLanguage ? [match.originalLanguage] : []), ...DEFAULT_AUDIO_LANGUAGES.filter((language) => onDisc.has(language))])];
+};
+
 /** The plan for a chosen match. A film is confirmed at once; a series waits for the user. */
 export const buildPlan = (
     disc: ClassifiedDisc,
@@ -80,6 +90,13 @@ export const buildPlan = (
     labelSeason: number | undefined
 ): DiscPlan => {
     const titles = match.kind === "movie" ? filmTitles(disc) : seriesTitles(disc, taken);
-    const plan = { match, season: match.kind === "tv" ? season : undefined, episodes, titles };
+    const plan = {
+        match,
+        season: match.kind === "tv" ? season : undefined,
+        episodes,
+        titles,
+        audioLanguages: defaultAudioLanguages(disc, match),
+        subtitleLanguages: DEFAULT_SUBTITLE_LANGUAGES,
+    };
     return { ...plan, warnings: checkPlan(disc, plan, labelSeason, taken), confirmed: match.kind === "movie" };
 };

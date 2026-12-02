@@ -1,3 +1,4 @@
+import { canonicalLanguage, selectAudio } from "@vid/common";
 import { ProbeResult, ProbeStream } from "./ffmpeg";
 
 const BROWSER_VIDEO_CODEC = "h264";
@@ -30,37 +31,20 @@ export const videoFilter = (info: ProbeResult): string => {
     ].join(",");
 };
 
-/** The languages whose audio tracks are kept, besides the original language of the film. A track with no language is kept too, as it may be any of them. */
-const KEPT_AUDIO_LANGUAGES = new Set(["eng", "swe", "fin"]);
-
-/** Languages that have two three-letter codes (the bibliographic one is common in files), so `fre` and `fra` are the same language. */
-const LANGUAGE_ALIASES: Record<string, string> = {
-    fre: "fra", ger: "deu", chi: "zho", dut: "nld", cze: "ces", gre: "ell", per: "fas", rum: "ron", slo: "slk", ice: "isl",
-    wel: "cym", baq: "eus", arm: "hye", geo: "kat", mac: "mkd", may: "msa", mao: "mri", bur: "mya", tib: "bod", alb: "sqi",
-};
-const canonicalLanguage = (code: string) => LANGUAGE_ALIASES[code] ?? code;
-
-/** The track in the original language, else the first track. */
-const originalTrack = (audio: ProbeStream[], originalLanguage?: string): ProbeStream | undefined => {
-    const wanted = originalLanguage ? canonicalLanguage(originalLanguage) : undefined;
-    return (wanted && audio.find((stream) => stream.tags?.language && canonicalLanguage(stream.tags.language) === wanted)) || audio[0];
+/** What a conversion keeps of the source: the audio and subtitle languages (ISO 639-2), and the language of the film. */
+export type KeepOptions = {
+    /** The film's own language; without it the first audio track is taken for it. */
+    originalLanguage?: string | null;
+    audioLanguages: string[];
+    subtitleLanguages: string[];
 };
 
-/**
- * The audio tracks to keep, the original language first, which makes it the default: a Korean film is heard in Korean, and only the
- * subtitles change. `originalLanguage` is the three-letter code of the film's language when it is known; without it the first track of the
- * source is taken for the original, as discs list the original first. Then come the tracks in a kept language or with no language, in
- * their order. Commentary and extra mixes in other languages are dropped.
- */
-const keptAudio = (info: ProbeResult, originalLanguage?: string): ProbeStream[] => {
-    const audio = info.streams.filter((stream) => stream.codec_type === "audio");
-    const original = originalTrack(audio, originalLanguage);
-    const others = audio.filter((stream) => {
-        const language = stream.tags?.language;
-        return stream !== original && (!language || language === "und" || KEPT_AUDIO_LANGUAGES.has(canonicalLanguage(language)));
-    });
-    return original ? [original, ...others] : [];
-};
+/** The audio tracks of the source to keep, the original language first. */
+const keptAudio = (info: ProbeResult, options: KeepOptions): ProbeStream[] =>
+    selectAudio(
+        info.streams.filter((stream) => stream.codec_type === "audio").map((stream) => ({ stream, language: stream.tags?.language, channels: stream.channels })),
+        { originalLanguage: options.originalLanguage, wanted: options.audioLanguages }
+    ).map((track) => track.stream);
 
 /** The most channels a track keeps (7.1). More is downmixed to this. */
 const MAX_AUDIO_CHANNELS = 8;
@@ -79,9 +63,9 @@ export const aacTrackArgs = (stream: ProbeStream, index: number, out: number): s
 };
 
 /** The audio arguments of the kept tracks. */
-const audioArgs = (info: ProbeResult, originalLanguage?: string): string[] => {
+const audioArgs = (info: ProbeResult, options: KeepOptions): string[] => {
     const audio = info.streams.filter((stream) => stream.codec_type === "audio");
-    return keptAudio(info, originalLanguage).flatMap((stream, out) => aacTrackArgs(stream, audio.indexOf(stream), out));
+    return keptAudio(info, options).flatMap((stream, out) => aacTrackArgs(stream, audio.indexOf(stream), out));
 };
 
 /** In the arguments of a plan, replaced by the input file (for several parts: the concat list file) and the output file. */
@@ -118,21 +102,18 @@ export type ConvertPlan = {
 };
 
 /** Decides how to make one film (one or several parts) a browser-playable mp4 with faststart, and which subtitle tracks become WebVTT. */
-export const planConversion = (probes: ProbeResult[], originalLanguage?: string): ConvertPlan => {
+export const planConversion = (probes: ProbeResult[], options: KeepOptions): ConvertPlan => {
     const first = probes[0];
     const concat = probes.length > 1;
     const mode: ConvertMode = !concat && isBrowserCompatible(first) ? "copy" : "transcode";
     const audio = first.streams.filter((stream) => stream.codec_type === "audio");
+    const kept = keptAudio(first, options);
 
     let ffmpegArgs: string[];
-    let audioTracks: number;
     if (mode === "copy") {
-        // Every track is copied, the original language first so that it is the default.
-        const original = originalTrack(audio, originalLanguage);
-        const order = original ? [original, ...audio.filter((stream) => stream !== original)] : [];
-        const maps = order.flatMap((stream, out) => ["-map", `0:a:${audio.indexOf(stream)}`, `-disposition:a:${out}`, out === 0 ? "default" : "0"]);
+        // The kept tracks are copied, the original language first so that it is the default.
+        const maps = kept.flatMap((stream, out) => ["-map", `0:a:${audio.indexOf(stream)}`, `-disposition:a:${out}`, out === 0 ? "default" : "0"]);
         ffmpegArgs = ["-i", INPUT_PLACEHOLDER, "-map", "0:v:0", ...maps, "-c", "copy", "-movflags", "+faststart", OUTPUT_PLACEHOLDER];
-        audioTracks = order.length;
     } else {
         ffmpegArgs = [
             ...(concat ? ["-f", "concat", "-safe", "0"] : []),
@@ -140,12 +121,12 @@ export const planConversion = (probes: ProbeResult[], originalLanguage?: string)
             "-map", "0:v:0",
             "-vf", videoFilter(first),
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-            ...audioArgs(first, originalLanguage),
+            ...audioArgs(first, options),
             "-movflags", "+faststart", OUTPUT_PLACEHOLDER,
         ];
-        audioTracks = keptAudio(first, originalLanguage).length;
     }
 
+    const wantedSubtitles = new Set(options.subtitleLanguages.map(canonicalLanguage));
     const subtitleTracks: SubtitleTrackJob[] = [];
     const skippedSubtitles: string[] = [];
     if (!concat) {
@@ -155,6 +136,11 @@ export const planConversion = (probes: ProbeResult[], originalLanguage?: string)
                 continue;
             }
             const language = stream.tags?.language ?? null;
+            // A track with no language may be any of them, so it stays.
+            if (language && language !== "und" && !wantedSubtitles.has(canonicalLanguage(language))) {
+                skippedSubtitles.push(`track ${stream.index} is ${language}, not wanted`);
+                continue;
+            }
             subtitleTracks.push({
                 suffix: `.${language ?? stream.index}.vtt`,
                 language,
@@ -169,6 +155,6 @@ export const planConversion = (probes: ProbeResult[], originalLanguage?: string)
         ffmpegArgs,
         subtitleTracks,
         skippedSubtitles,
-        expected: { durationSeconds: probes.reduce((sum, info) => sum + (Number(info.format.duration) || 0), 0), audioTracks },
+        expected: { durationSeconds: probes.reduce((sum, info) => sum + (Number(info.format.duration) || 0), 0), audioTracks: kept.length },
     };
 };

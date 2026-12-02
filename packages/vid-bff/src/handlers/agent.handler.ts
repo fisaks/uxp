@@ -52,7 +52,8 @@ export class AgentHandler {
 
     @WebSocketAction("disc_plan", { authenticate: true, schema: DiscPlanSchema })
     public plan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_plan">) {
-        agentService.updatePlan(message.payload.id, message.payload.drive, message.payload.titles);
+        const { id, drive, ...change } = message.payload;
+        agentService.updatePlan(id, drive, change);
         return {};
     }
 

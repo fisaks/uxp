@@ -1,4 +1,4 @@
-import { ClassifiedDisc, DiscIdentity, DiscMatch } from "@vid/common";
+import { ClassifiedDisc, DiscIdentity, DiscMatch, toIso639_2 } from "@vid/common";
 import { TmdbEntry, tmdbClient, TmdbKind } from "../movie/tmdb-client";
 import { parseDiscLabel } from "./disc-label";
 
@@ -40,6 +40,7 @@ const toMatch = (kind: TmdbKind, entry: TmdbEntry, feature: number | undefined):
         posterPath: entry.posterPath,
         runtimeMinutes,
         seasons: kind === "tv" ? (entry.details?.seasons ?? null) : null,
+        originalLanguage: toIso639_2(entry.details?.originalLanguage),
         runtimeFits: kind === "movie" && feature !== undefined && runtimeFits(feature, runtimeMinutes),
     };
 };

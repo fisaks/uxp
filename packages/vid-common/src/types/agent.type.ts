@@ -125,6 +125,8 @@ export type DiscMatch = {
     runtimeFits: boolean;
     /** A series: how many seasons TMDB lists (the specials are not counted). Null when it does not say. */
     seasons: number | null;
+    /** The language of the film or series, ISO 639-2 (`kor`). Null when TMDB has none or it has no three-letter code here. */
+    originalLanguage: string | null;
 };
 
 /** Who the disc is. `sure`: the text and the runtime leave no doubt, the user need not look. */
@@ -170,6 +172,12 @@ export type DiscPlan = {
     /** The episodes of the season; empty when TMDB has no such season. */
     episodes: SeasonEpisode[];
     titles: TitlePlan[];
+    /** The languages (ISO 639-2) whose audio is kept, one track each. The original language of the match is always one. */
+    audioLanguages: string[];
+    /** The languages (ISO 639-2) whose subtitles are kept. */
+    subtitleLanguages: string[];
+    /** A film only: it goes to the kids' movies. */
+    kids?: boolean;
     warnings: PlanWarning[];
     /** A film is confirmed by choosing it. A series is confirmed by the user once the table is right. */
     confirmed: boolean;
@@ -257,7 +265,11 @@ export type DiscChooseParams = AgentDriveParams & {
 };
 
 export type DiscPlanParams = AgentDriveParams & {
-    titles: TitlePlan[];
+    /** Without it only the languages and `kids` change: a series stays confirmed. */
+    titles?: TitlePlan[];
+    audioLanguages?: string[];
+    subtitleLanguages?: string[];
+    kids?: boolean;
 };
 
 export type DiscIdentifyParams = AgentDriveParams & {
