@@ -6,7 +6,12 @@ import { sendCancelRip, sendRip } from "./ripActions";
 const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 /** Ripping the confirmed plan: the button, how far it has come, and how it ended. */
-export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: DiscPlan; rip?: DriveRip }> = ({ agentId, drive, plan, rip }) => {
+export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: DiscPlan; rip?: DriveRip }> = ({
+    agentId,
+    drive,
+    plan,
+    rip,
+}) => {
     if (!plan.confirmed || !plan.titles.some((title) => title.selected)) {
         return null;
     }
@@ -24,7 +29,13 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
                             .filter(Boolean)
                             .join(" · ")}
                     </Typography>
-                    <Button size="small" color="error" disabled={rip.canceling} onClick={() => sendCancelRip(agentId, drive)}>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        disabled={rip.canceling}
+                        onClick={() => sendCancelRip(agentId, drive)}
+                    >
                         Stop
                     </Button>
                 </Stack>

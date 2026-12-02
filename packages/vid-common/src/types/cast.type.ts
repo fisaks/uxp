@@ -172,6 +172,8 @@ export type VideoAppActionPayloadRequestMap = {
     agent_accept: AgentParams;
     /** Revokes an agent: it is disconnected at once and cannot link again with that key. Admin only. */
     agent_revoke: AgentParams;
+    /** Takes a revoked agent off the list. Admin only. */
+    agent_remove: AgentParams;
     /** Opens the tray of a drive of an online agent. */
     agent_eject: AgentDriveParams;
     /** Scans the disc in a drive of an online agent: lists its titles. The result arrives in `agents_state`. */
@@ -207,6 +209,7 @@ export type VideoAppActionPayloadResponseMap = {
     agents_state: AgentsState;
     agent_accept: AgentInfo;
     agent_revoke: AgentInfo;
+    agent_remove: Record<string, never>;
     agent_eject: Record<string, never>;
     disc_scan: Record<string, never>;
     disc_identify: Record<string, never>;

@@ -25,6 +25,12 @@ export class AgentHandler {
         return agentService.revoke(message.payload.id);
     }
 
+    @WebSocketAction("agent_remove", { authenticate: true, roles: ["admin"], schema: AgentParamsSchema })
+    public remove(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_remove">) {
+        agentService.remove(message.payload.id);
+        return {};
+    }
+
     @WebSocketAction("agent_eject", { authenticate: true, schema: AgentDriveSchema })
     public eject(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_eject">) {
         agentService.eject(message.payload.id, message.payload.drive);

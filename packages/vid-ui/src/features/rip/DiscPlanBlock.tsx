@@ -2,6 +2,7 @@ import { Alert, Box, Button, Checkbox, Chip, MenuItem, Select, Stack, Typography
 import { ClassifiedDisc, DiscPlan, PlanWarning, TitlePlan } from "@vid/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React from "react";
+import { KeptAudioText, PlanLanguages } from "./PlanLanguages";
 import { sendChoose, sendConfirm, sendPlan } from "./ripActions";
 
 const warningText = (warning: PlanWarning): string => {
@@ -53,57 +54,65 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
     const portalContainer = usePortalContainerRef();
     const isSeries = plan.match.kind === "tv";
     const change = (index: number, change: Partial<TitlePlan>) =>
-        sendPlan(
-            agentId,
-            drive,
-            plan.titles.map((title) => (title.index === index ? { ...title, ...change } : title))
-        );
+        sendPlan(agentId, drive, { titles: plan.titles.map((title) => (title.index === index ? { ...title, ...change } : title)) });
     const numbers = plan.episodes.map((episode) => episode.number);
     const complete = plan.titles.filter((title) => title.selected).every((title) => title.episode !== undefined);
     return (
-        <Stack spacing={1}>
-            <Stack direction="row" spacing={1} alignItems="center">
-                <Typography variant="subtitle2">{plan.match.title}</Typography>
-                {plan.season !== undefined && <SeasonField agentId={agentId} drive={drive} plan={plan} season={plan.season} />}
-                {plan.confirmed && <Chip size="small" color="success" label="Confirmed" />}
-            </Stack>
+        <Stack spacing={1.5}>
+            {isSeries && plan.season !== undefined && (
+                <Stack direction="row" spacing={1} alignItems="center">
+                    <SeasonField agentId={agentId} drive={drive} plan={plan} season={plan.season} />
+                    {plan.confirmed && <Chip size="small" color="success" label="Confirmed" />}
+                </Stack>
+            )}
+            <Typography variant="caption" color="text.secondary">
+                {isSeries ? "Titles to rip" : "Title to rip"}
+            </Typography>
             {plan.titles.map((title) => {
                 const info = disc.titles.find((candidate) => candidate.index === title.index);
                 return (
-                    <Stack key={title.index} direction="row" spacing={1} alignItems="center">
-                        <Checkbox
-                            size="small"
-                            checked={title.selected}
-                            onChange={(event) => change(title.index, { selected: event.target.checked })}
-                        />
-                        <Typography variant="body2" sx={{ flexGrow: 1 }}>
-                            #{title.index} · {Math.round((info?.durationSeconds ?? 0) / 60)} min
-                        </Typography>
-                        {isSeries && title.selected && (
-                            <Select
+                    <Box key={title.index}>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                            <Checkbox
                                 size="small"
-                                displayEmpty
-                                MenuProps={{ container: portalContainer.current }}
-                                value={title.episode ?? ""}
-                                onChange={(event) =>
-                                    change(title.index, { episode: event.target.value === "" ? undefined : Number(event.target.value) })
-                                }
-                                sx={{ minWidth: 200 }}
-                            >
-                                <MenuItem value="">No episode</MenuItem>
-                                {plan.episodes.length === 0 && title.episode !== undefined && (
-                                    <MenuItem value={title.episode}>{`Episode ${title.episode}`}</MenuItem>
-                                )}
-                                {plan.episodes.map((episode) => (
-                                    <MenuItem key={episode.number} value={episode.number}>
-                                        {`${episode.number}. ${episode.name}${episode.runtimeMinutes ? ` (${episode.runtimeMinutes} min)` : ""}`}
-                                    </MenuItem>
-                                ))}
-                            </Select>
+                                checked={title.selected}
+                                onChange={(event) => change(title.index, { selected: event.target.checked })}
+                            />
+                            <Typography variant="body2" sx={{ flexGrow: 1 }}>
+                                #{title.index} · {Math.round((info?.durationSeconds ?? 0) / 60)} min
+                            </Typography>
+                            {isSeries && title.selected && (
+                                <Select
+                                    size="small"
+                                    displayEmpty
+                                    MenuProps={{ container: portalContainer.current }}
+                                    value={title.episode ?? ""}
+                                    onChange={(event) =>
+                                        change(title.index, { episode: event.target.value === "" ? undefined : Number(event.target.value) })
+                                    }
+                                    sx={{ minWidth: 200 }}
+                                >
+                                    <MenuItem value="">No episode</MenuItem>
+                                    {plan.episodes.length === 0 && title.episode !== undefined && (
+                                        <MenuItem value={title.episode}>{`Episode ${title.episode}`}</MenuItem>
+                                    )}
+                                    {plan.episodes.map((episode) => (
+                                        <MenuItem key={episode.number} value={episode.number}>
+                                            {`${episode.number}. ${episode.name}${episode.runtimeMinutes ? ` (${episode.runtimeMinutes} min)` : ""}`}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                            )}
+                        </Stack>
+                        {title.selected && info && (
+                            <Box sx={{ pl: 5 }}>
+                                <KeptAudioText title={info} plan={plan} />
+                            </Box>
                         )}
-                    </Stack>
+                    </Box>
                 );
             })}
+            <PlanLanguages agentId={agentId} drive={drive} disc={disc} plan={plan} />
             {isSeries && numbers.length === 0 && (
                 <Alert severity="info">TMDB has no episodes for this season. Choose the season again if it is wrong.</Alert>
             )}

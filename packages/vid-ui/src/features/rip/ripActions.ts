@@ -1,10 +1,10 @@
-import { TitlePlan } from "@vid/common";
+import { AgentDriveParams, DiscPlanParams } from "@vid/common";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 
 const socket = () => VideoAppBrowserWebSocketManager.getInstance();
 
 /** What the rip page asks of the BFF. The answers are not used: the BFF pushes the new state of the agents to every subscriber, the page included. */
-export const sendAgentAction = (action: "agent_accept" | "agent_revoke", id: string) => socket().sendMessage({ action, payload: { id } });
+export const sendAgentAction = (action: "agent_accept" | "agent_revoke" | "agent_remove", id: string) => socket().sendMessage({ action, payload: { id } });
 
 export const sendEject = (id: string, drive: string) => socket().sendMessage({ action: "agent_eject", payload: { id, drive } });
 
@@ -21,9 +21,9 @@ export const sendChoose = (id: string, drive: string, tmdbId: number, kind: "mov
         payload: { id, drive, tmdbId, kind, ...(kind === "tv" && season !== undefined ? { season } : {}) },
     });
 
-/** Replaces which titles are ripped and which episode each is. */
-export const sendPlan = (id: string, drive: string, titles: TitlePlan[]) =>
-    socket().sendMessage({ action: "disc_plan", payload: { id, drive, titles } });
+/** Changes the plan: which titles are ripped and which episode each is, the languages that are kept, the kids' flag. What is left out stays. */
+export const sendPlan = (id: string, drive: string, change: Omit<DiscPlanParams, keyof AgentDriveParams>) =>
+    socket().sendMessage({ action: "disc_plan", payload: { id, drive, ...change } });
 
 export const sendConfirm = (id: string, drive: string) => socket().sendMessage({ action: "disc_confirm", payload: { id, drive } });
 

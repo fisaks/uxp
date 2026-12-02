@@ -177,6 +177,17 @@ class AgentService {
         return toInfo(agent, false);
     }
 
+    /** Takes a revoked agent off the list. The agent has no connection and no state any more: revoking closed it. */
+    remove(id: string) {
+        const agent = this.require(id);
+        if (agent.status !== "revoked") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Only a revoked agent can be removed" });
+        }
+        this.store.remove(id);
+        AppLogger.info(undefined, { message: `Agent ${agent.name} (${id}) was removed` });
+        this.pushState();
+    }
+
     /** The accepted agent with the id, or undefined. What a connection may be opened for. */
     findAccepted(id: string): AgentRecord | undefined {
         const agent = this.store.get(id);
