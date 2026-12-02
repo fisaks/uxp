@@ -5,6 +5,8 @@ import {
     DiscIdentifySchema,
     DiscPlanSchema,
     AgentParamsSchema,
+    RipItemSchema,
+    RipJobSchema,
     VideoAppRequestMessage,
 } from "@vid/common";
 import { agentService } from "../agent/agent.service";
@@ -78,6 +80,18 @@ export class AgentHandler {
     @WebSocketAction("disc_rip_cancel", { authenticate: true, schema: AgentDriveSchema })
     public cancelRip(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_rip_cancel">) {
         agentService.cancelRip(message.payload.id, message.payload.drive);
+        return {};
+    }
+
+    @WebSocketAction("rip_job_retry", { authenticate: true, schema: RipJobSchema })
+    public retryJob(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_job_retry">) {
+        agentService.retryJob(message.payload.job);
+        return {};
+    }
+
+    @WebSocketAction("rip_item_discard", { authenticate: true, schema: RipItemSchema })
+    public discardItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_discard">) {
+        agentService.discardItem(message.payload.job, message.payload.title);
         return {};
     }
 }

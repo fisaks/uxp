@@ -1,0 +1,511 @@
+import { AppErrorV2, AppLogger, SerializedJsonWriter } from "@uxp/bff-common";
+import { ErrorCodes } from "@uxp/common";
+import {
+    AgentConvertMessage,
+    AgentConvertProgressMessage,
+    AgentConvertResultMessage,
+    AgentItem,
+    AgentRipTitleSavedMessage,
+    DiscPlan,
+    MovieCategory,
+    ProbeResult,
+    RipItem,
+    RipItemState,
+    RipJob,
+    RippedTitle,
+    selectAudio,
+    ClassifiedDisc,
+} from "@vid/common";
+import { randomBytes } from "crypto";
+import fs from "fs";
+import { readFile } from "fs/promises";
+import path from "path";
+import { planConversion } from "../movie/convert-plan";
+import { episodeFile, filmFile } from "../movie/library-name";
+
+const SAVE_DELAY_MS = 500;
+/** A job that is all done or canceled is kept this long for the user to see: 7 days (604 800 s, 604 800 000 ms). */
+const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/** A converted file may differ from the length the source had by this much: 5 s, or 2 %, whichever is more. */
+const DURATION_TOLERANCE_SECONDS = 5;
+const DURATION_TOLERANCE_RATIO = 0.02;
+
+type JobsFile = { jobs: RipJob[] };
+
+/** What the queue needs of the library, so that a test can use a folder of its own. */
+export type RipLibrary = {
+    /** The folder of the category, or undefined when there is no media root. */
+    folder(category: MovieCategory): string | undefined;
+    /** Called when a file has been put in the library: the library looks again and records which TMDB entry the file is. */
+    added(category: MovieCategory, file: string, tmdbId: number, kind: "movie" | "tv"): Promise<void>;
+};
+
+/** What the queue needs of the world around it. */
+export type RipQueueDeps = {
+    library: RipLibrary;
+    /** Sends to the agent; false when it is not online. */
+    send: (agentId: string, message: AgentConvertMessage) => boolean;
+    /** The drive as the agent last reported it. */
+    drive: (agentId: string, drive: string) => { hasDisc: boolean; label?: string } | undefined;
+    /** What is in a file: ffprobe. */
+    probe: (file: string) => Promise<ProbeResult>;
+    /** Something the UI shows has changed. */
+    changed: () => void;
+};
+
+/** Titles of a job that have to be ripped (again): what the service asks the agent for. */
+export type RipRequest = { agentId: string; drive: string; job: string; titles: number[] };
+
+/** The converted file of an item and the subtitle files next to it, once they are on VID's side. */
+type Ingested = { file: string; subtitles: Array<{ suffix: string; file: string }> };
+
+const INACTIVE: RipItemState[] = ["done", "canceled"];
+/** What the agent goes on with while it is offline, and tells about when it is back. */
+const KEEPS_FILES_ON_AGENT: RipItemState[] = ["ripping", "ripped", "converting"];
+
+const key = (job: string, title: number) => `${job}/${title}`;
+
+const invalid = (message: string) => new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message });
+
+/**
+ * What is to become of the discs that are ripped: one job per confirmed plan, one item per title. It is saved, so it survives a restart of
+ * VID. The job owns the episodes of its items until each is done, canceled or discarded, so a failed item still keeps its episode. The
+ * files themselves stay on the agent's computer until the converted MP4 has arrived (`ingest`), been checked and put in the library.
+ */
+export class RipQueue {
+    private jobs: RipJob[] = [];
+    private readable = true;
+    private timer?: NodeJS.Timeout;
+    private readonly writer?: SerializedJsonWriter;
+    /** ffprobe of the MKV on the agent, while the file is believed to be there. */
+    private readonly probes = new Map<string, ProbeResult>();
+    /** What the MP4 of an item must have. */
+    private readonly expected = new Map<string, AgentConvertMessage["expected"]>();
+    private readonly ingested = new Map<string, Ingested>();
+    /** How many audio tracks the plan kept, to tell when ffprobe of the file says something else. */
+    private readonly plannedAudio = new Map<string, number>();
+
+    constructor(
+        private readonly file: string | undefined,
+        private readonly deps: RipQueueDeps
+    ) {
+        if (file) {
+            this.writer = new SerializedJsonWriter(file, (error) => AppLogger.warn(undefined, { message: "Could not save the rip jobs", error }));
+        }
+    }
+
+    /**
+     * Reads the jobs. What was on its way to or from the agent waits for the agent; what was filed by VID itself when it stopped is failed.
+     * A file that exists and cannot be read is left alone.
+     */
+    async load(): Promise<void> {
+        if (!this.file) {
+            return;
+        }
+        try {
+            const { jobs } = JSON.parse(await readFile(this.file, "utf8")) as JobsFile;
+            const limit = Date.now() - FINISHED_KEEP_MS;
+            this.jobs = (jobs ?? []).filter((job) => job.createdAt > limit || job.items.some((item) => !INACTIVE.includes(item.state)));
+            for (const item of this.jobs.flatMap((job) => job.items)) {
+                if (item.state === "ripping" || item.state === "ripped" || item.state === "converting") {
+                    item.state = "waiting-for-agent";
+                } else if (item.state === "verifying" || item.state === "filing") {
+                    item.state = "failed";
+                    item.error = "VID was restarted before the file was in the library";
+                }
+            }
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                this.readable = false;
+                AppLogger.warn(undefined, { message: "Could not read the rip jobs, changes are not saved", error });
+            }
+        }
+    }
+
+    list(): RipJob[] {
+        return this.jobs;
+    }
+
+    /**
+     * The episodes of the season that the jobs have not finished with. The jobs of the disc that is in the drive `except` are left out:
+     * they are the disc's own, and planning it again must give it the same episodes (ripping it again is refused, see `create`).
+     */
+    claimed(tmdbId: number, season: number, except?: { agentId: string; drive: string; label?: string }): Set<number> {
+        return new Set(
+            this.jobs
+                .filter((job) => job.match.tmdbId === tmdbId && job.season === season)
+                .filter((job) => !(except && job.agentId === except.agentId && job.drive === except.drive && job.label === except.label))
+                .flatMap((job) => job.items.filter((item) => !INACTIVE.includes(item.state)).flatMap((item) => (item.episode === undefined ? [] : [item.episode])))
+        );
+    }
+
+    /** Makes the job of a confirmed plan, its items ripping. Refused when a title is already on its way to the same file. */
+    create(agentId: string, drive: string, label: string | undefined, plan: DiscPlan, disc: ClassifiedDisc): RipJob {
+        const selected = plan.titles.filter((title) => title.selected);
+        const { match } = plan;
+        if (match.kind === "movie" && selected.length > 1) {
+            throw invalid("A film is one title: select one");
+        }
+        const category: MovieCategory = match.kind === "tv" ? "tv" : plan.kids ? "kids" : "movies";
+        const items: RipItem[] = selected.map((title) => {
+            if (match.kind === "tv") {
+                const episode = title.episode as number;
+                const name = plan.episodes.find((candidate) => candidate.number === episode)?.name || `Episode ${episode}`;
+                return { title: title.index, episode, category, file: episodeFile(match.title, plan.season as number, episode, name), state: "ripping" };
+            }
+            return { title: title.index, category, file: filmFile(match.title, match.year), state: "ripping" };
+        });
+        for (const item of items) {
+            if (this.pending(item.category, item.file)) {
+                throw invalid(`${item.file} is on its way to the library already: retry or discard it first`);
+            }
+        }
+        const job: RipJob = {
+            id: randomBytes(16).toString("hex"),
+            agentId,
+            drive,
+            label,
+            match: { tmdbId: match.tmdbId, kind: match.kind, title: match.title, year: match.year, originalLanguage: match.originalLanguage },
+            season: plan.season,
+            audioLanguages: plan.audioLanguages,
+            subtitleLanguages: plan.subtitleLanguages,
+            createdAt: Date.now(),
+            items,
+        };
+        this.expectedAudio(job, disc);
+        this.jobs.push(job);
+        this.changed();
+        return job;
+    }
+
+    /** The MKV of a title is on the agent's computer. It is converted as soon as the agent is free. */
+    titleSaved(agentId: string, message: AgentRipTitleSavedMessage) {
+        const item = this.item(agentId, message.job, message.title);
+        if (item?.state !== "ripping") {
+            return;
+        }
+        this.probes.set(key(message.job, message.title), message.probe);
+        this.set(item, { state: "ripped", sizeBytes: message.sizeBytes, percent: undefined });
+        this.pump(agentId);
+    }
+
+    /** The rip of the titles ended: all saved (`files`), or stopped (`canceled`), or failed (`error`). */
+    ripEnded(agentId: string, job: string, titles: number[], result: { files?: RippedTitle[]; error?: string; canceled?: boolean }) {
+        const found = this.jobs.find((candidate) => candidate.id === job && candidate.agentId === agentId);
+        if (!found) {
+            return;
+        }
+        for (const item of found.items) {
+            if (result.canceled && item.state === "ripping") {
+                this.probes.delete(key(job, item.title));
+                this.set(item, { state: "canceled", percent: undefined });
+            } else if (titles.includes(item.title) && item.state === "ripping") {
+                const saved = result.files?.find((file) => file.title === item.title);
+                this.set(item, saved ? { state: "ripped", sizeBytes: saved.sizeBytes, percent: undefined } : { state: "failed", error: result.error || "The title was not saved", percent: undefined });
+            }
+        }
+    }
+
+    /** How far the title is ripped, for the item. */
+    ripProgress(agentId: string, job: string, title: number, percent: number, stage?: string) {
+        const item = this.item(agentId, job, title);
+        if (item?.state === "ripping") {
+            this.set(item, { percent, stage }, false);
+        }
+    }
+
+    convertProgress(agentId: string, message: AgentConvertProgressMessage) {
+        const item = this.item(agentId, message.job, message.title);
+        if (item?.state === "converting") {
+            this.set(item, { percent: Math.min(100, Math.round(message.percent)) }, false);
+        }
+    }
+
+    /** The agent made the MP4 (it is on its way) or failed to. Another conversion may start. */
+    convertResult(agentId: string, message: AgentConvertResultMessage) {
+        const item = this.item(agentId, message.job, message.title);
+        if (item?.state !== "converting") {
+            return;
+        }
+        if (message.error) {
+            this.set(item, { state: "failed", error: message.error, percent: undefined });
+        } else {
+            this.set(item, { percent: 100 }, false);
+        }
+        this.pump(agentId);
+    }
+
+    /**
+     * The converted MP4 (and its subtitle files) have arrived on VID's side: they are checked against what was expected, and moved into the
+     * library. The caller gives the files up: they are moved, or removed when the item fails for good.
+     */
+    async ingest(job: string, title: number, file: string, subtitles: Ingested["subtitles"]): Promise<void> {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        if (!found || item?.state !== "converting") {
+            throw invalid("There is no such item waiting for its file");
+        }
+        this.ingested.set(key(job, title), { file, subtitles });
+        await this.finish(found, item);
+    }
+
+    /**
+     * Tries every failed or canceled item of the job again. One with its converted file here is checked and filed again; one with its MKV on
+     * the agent is converted again; the rest have to be ripped again, all in one run: the caller does that for the returned request, and
+     * tells `ripAgain` when it has begun. That needs the same disc in the same drive, and is checked before anything is changed.
+     */
+    retryJob(job: string): RipRequest | undefined {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const items = found?.items.filter((candidate) => ["failed", "canceled"].includes(candidate.state)) ?? [];
+        if (!found || items.length === 0) {
+            throw invalid("There is nothing in the job to try again");
+        }
+        const reRip = items.filter((item) => !this.probes.has(key(job, item.title)) && !this.ingested.has(key(job, item.title)));
+        if (reRip.length > 0) {
+            const drive = this.deps.drive(found.agentId, found.drive);
+            if (!drive?.hasDisc || drive.label !== found.label) {
+                throw invalid("Put the disc back in the drive it was ripped in");
+            }
+        }
+        for (const item of items.filter((candidate) => !reRip.includes(candidate))) {
+            if (this.ingested.has(key(job, item.title))) {
+                this.set(item, { state: "converting", error: undefined });
+                void this.finish(found, item);
+            } else {
+                this.set(item, { state: "ripped", error: undefined });
+            }
+        }
+        this.pump(found.agentId);
+        return reRip.length > 0 ? { agentId: found.agentId, drive: found.drive, job, titles: reRip.map((item) => item.title) } : undefined;
+    }
+
+    /** The titles of the request are being ripped again. */
+    ripAgain({ agentId, job, titles }: RipRequest) {
+        for (const item of this.jobs.find((candidate) => candidate.id === job && candidate.agentId === agentId)?.items ?? []) {
+            if (titles.includes(item.title)) {
+                this.set(item, { state: "ripping", error: undefined, percent: undefined });
+            }
+        }
+    }
+
+    /** Takes the item off its job: its episode is free again. The job goes with its last item. */
+    discard(job: string, title: number) {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        if (!found || !item || !["done", "failed", "canceled", "waiting-for-agent"].includes(item.state)) {
+            throw invalid("Only an item that is done, failed, canceled or waiting can be discarded");
+        }
+        const id = key(job, title);
+        const staged = this.ingested.get(id);
+        if (staged) {
+            fs.rmSync(staged.file, { force: true });
+            staged.subtitles.forEach((subtitle) => fs.rmSync(subtitle.file, { force: true }));
+        }
+        for (const map of [this.probes, this.expected, this.ingested, this.plannedAudio]) {
+            map.delete(id);
+        }
+        found.items = found.items.filter((candidate) => candidate !== item);
+        if (found.items.length === 0) {
+            this.jobs = this.jobs.filter((candidate) => candidate !== found);
+        }
+        this.changed();
+    }
+
+    /** The agent is gone. It goes on ripping and keeps its files, so what it had waits for the list it sends when it is back. */
+    disconnected(agentId: string) {
+        for (const item of this.itemsOf(agentId)) {
+            if (KEEPS_FILES_ON_AGENT.includes(item.state)) {
+                this.set(item, { state: "waiting-for-agent", percent: undefined });
+            }
+        }
+    }
+
+    /**
+     * What the agent says it has on its disk. The items that waited for it are settled by it: still ripping, saved (with the probe, which VID
+     * does not keep over a restart), failed, or gone (the files were deleted on the agent's computer).
+     */
+    reconcile(agentId: string, items: AgentItem[]) {
+        for (const job of this.jobs.filter((candidate) => candidate.agentId === agentId)) {
+            for (const item of job.items.filter((candidate) => candidate.state === "waiting-for-agent")) {
+                const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
+                if (reported?.state === "ripping") {
+                    this.set(item, { state: "ripping" });
+                } else if (reported?.state === "ripped" && reported.probe) {
+                    this.probes.set(key(job.id, item.title), reported.probe);
+                    this.set(item, { state: "ripped", sizeBytes: reported.sizeBytes });
+                } else {
+                    this.probes.delete(key(job.id, item.title));
+                    this.set(item, { state: "failed", error: (reported?.state === "failed" && reported.error) || "The files on the agent's computer are gone" });
+                }
+            }
+        }
+        this.pump(agentId);
+    }
+
+    /** The rips that are running on the agent as far as the jobs say: the titles of each job and drive that are ripping. */
+    ripsOf(agentId: string): Array<{ job: string; drive: string; titles: number[] }> {
+        return this.jobs
+            .filter((job) => job.agentId === agentId)
+            .map((job) => ({ job: job.id, drive: job.drive, titles: job.items.filter((item) => item.state === "ripping").map((item) => item.title) }))
+            .filter((rip) => rip.titles.length > 0);
+    }
+
+    /** Saves at once what has not been saved yet. */
+    async flush(): Promise<void> {
+        if (!this.timer || !this.writer) {
+            return;
+        }
+        clearTimeout(this.timer);
+        this.timer = undefined;
+        await this.writer.write({ jobs: this.jobs.map((job) => ({ ...job, items: job.items.map((item) => ({ ...item, percent: undefined, stage: undefined })) })) } satisfies JobsFile);
+    }
+
+    /** Whether a title is on its way to the file already: any item with the file that is not done or canceled. */
+    private pending(category: MovieCategory, file: string): boolean {
+        return this.jobs.some((job) => job.items.some((item) => item.category === category && item.file === file && !INACTIVE.includes(item.state)));
+    }
+
+    private expectedAudio(job: RipJob, disc: ClassifiedDisc) {
+        for (const item of job.items) {
+            const streams = disc.titles.find((title) => title.index === item.title)?.streams.filter((stream) => stream.type === "audio") ?? [];
+            this.plannedAudio.set(key(job.id, item.title), selectAudio(streams, { originalLanguage: job.match.originalLanguage, wanted: job.audioLanguages }).length);
+        }
+    }
+
+    private item(agentId: string, job: string, title: number): RipItem | undefined {
+        return this.jobs.find((candidate) => candidate.id === job && candidate.agentId === agentId)?.items.find((candidate) => candidate.title === title);
+    }
+
+    private itemsOf(agentId: string): RipItem[] {
+        return this.jobs.filter((job) => job.agentId === agentId).flatMap((job) => job.items);
+    }
+
+    /** Starts the conversion of the oldest saved title, unless the agent is converting one: it does one at a time. */
+    private pump(agentId: string) {
+        if (this.itemsOf(agentId).some((item) => item.state === "converting")) {
+            return;
+        }
+        for (const job of this.jobs.filter((candidate) => candidate.agentId === agentId)) {
+            for (const item of job.items.filter((candidate) => candidate.state === "ripped")) {
+                const probe = this.probes.get(key(job.id, item.title));
+                if (probe && this.convert(job, item, probe)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Asks the agent to convert the title. False when it was not possible, and the item has failed. */
+    private convert(job: RipJob, item: RipItem, probe: ProbeResult): boolean {
+        try {
+            const plan = planConversion([probe], { originalLanguage: job.match.originalLanguage, audioLanguages: job.audioLanguages, subtitleLanguages: job.subtitleLanguages });
+            const planned = this.plannedAudio.get(key(job.id, item.title));
+            if (planned !== undefined && planned !== plan.expected.audioTracks) {
+                AppLogger.warn(undefined, { message: `${item.file}: the plan kept ${planned} audio tracks, the file has ${plan.expected.audioTracks} to keep` });
+            }
+            const message: AgentConvertMessage = {
+                type: "convert",
+                job: job.id,
+                title: item.title,
+                ffmpegArgs: plan.ffmpegArgs,
+                subtitleTracks: plan.subtitleTracks.map(({ suffix, ffmpegArgs }) => ({ suffix, ffmpegArgs })),
+                expected: plan.expected,
+            };
+            if (!this.deps.send(job.agentId, message)) {
+                return false;
+            }
+            this.expected.set(key(job.id, item.title), plan.expected);
+            this.set(item, { state: "converting", percent: 0 });
+            return true;
+        } catch (error) {
+            this.probes.delete(key(job.id, item.title));
+            this.set(item, { state: "failed", error: error instanceof Error ? error.message : String(error) });
+            return false;
+        }
+    }
+
+    /** Checks the converted file and puts it in the library. A failure keeps the file here for another try. */
+    private async finish(job: RipJob, item: RipItem): Promise<void> {
+        const id = key(job.id, item.title);
+        const staged = this.ingested.get(id) as Ingested;
+        try {
+            this.set(item, { state: "verifying", percent: undefined });
+            await this.verify(staged.file, this.expected.get(id));
+            this.set(item, { state: "filing" });
+            const folder = this.deps.library.folder(item.category);
+            if (!folder) {
+                throw new Error("There is no media folder to put the file in");
+            }
+            const destination = path.join(folder, item.file);
+            if (fs.existsSync(destination)) {
+                throw new Error("The library has this file already");
+            }
+            fs.mkdirSync(path.dirname(destination), { recursive: true });
+            const base = destination.slice(0, destination.length - path.extname(destination).length);
+            for (const subtitle of staged.subtitles) {
+                this.moveInto(subtitle.file, `${base}${subtitle.suffix}`);
+            }
+            this.moveInto(staged.file, destination);
+            await this.deps.library.added(item.category, item.file, job.match.tmdbId, job.match.kind);
+            for (const map of [this.probes, this.expected, this.ingested, this.plannedAudio]) {
+                map.delete(id);
+            }
+            this.set(item, { state: "done", error: undefined });
+        } catch (error) {
+            AppLogger.warn(undefined, { message: `Could not put ${item.file} in the library`, error });
+            this.set(item, { state: "failed", error: error instanceof Error ? error.message : String(error) });
+        }
+        this.pump(job.agentId);
+    }
+
+    private async verify(file: string, expected: AgentConvertMessage["expected"] | undefined) {
+        const info = await this.deps.probe(file).catch(() => {
+            throw new Error("The converted file cannot be read");
+        });
+        if (!expected) {
+            return;
+        }
+        const duration = Number(info.format.duration) || 0;
+        const tolerance = Math.max(DURATION_TOLERANCE_SECONDS, expected.durationSeconds * DURATION_TOLERANCE_RATIO);
+        if (Math.abs(duration - expected.durationSeconds) > tolerance) {
+            throw new Error(`The converted file is ${Math.round(duration)} s long, it should be ${Math.round(expected.durationSeconds)} s`);
+        }
+        const audio = info.streams.filter((stream) => stream.codec_type === "audio").length;
+        if (audio !== expected.audioTracks) {
+            throw new Error(`The converted file has ${audio} audio tracks, it should have ${expected.audioTracks}`);
+        }
+    }
+
+    /** Moves a file, through a partial file next to the destination so that a stop never leaves half a file under its name. */
+    private moveInto(source: string, destination: string) {
+        const partial = `${destination}.partial${path.extname(destination)}`;
+        try {
+            fs.renameSync(source, partial);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
+                throw error;
+            }
+            fs.copyFileSync(source, partial);
+            fs.rmSync(source, { force: true });
+        }
+        fs.renameSync(partial, destination);
+    }
+
+    private set(item: RipItem, patch: Partial<RipItem>, save = true) {
+        Object.assign(item, patch);
+        if (save) {
+            this.changed();
+        } else {
+            this.deps.changed();
+        }
+    }
+
+    private changed() {
+        this.deps.changed();
+        if (!this.readable) {
+            return;
+        }
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
+    }
+}

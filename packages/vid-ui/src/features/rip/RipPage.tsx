@@ -17,6 +17,7 @@ import { AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { DriveSection } from "./DriveSection";
+import { RipJobs } from "./RipJobs";
 import { sendAgentAction } from "./ripActions";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { selectAgents } from "./ripSelectors";
@@ -124,6 +125,7 @@ export const RipPage: React.FC = () => {
                     </Typography>
                 )}
                 {sorted?.map((agent) => <AgentCard key={agent.id} agent={agent} isAdmin={isAdmin} />)}
+                <RipJobs />
             </Stack>
         </Box>
     );

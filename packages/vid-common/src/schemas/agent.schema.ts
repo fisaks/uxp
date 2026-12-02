@@ -86,3 +86,19 @@ export const DiscPlanSchema = {
     required: ["id", "drive"],
     additionalProperties: false,
 };
+
+/** The payload of the retry action of a job. */
+export const RipJobSchema = {
+    type: "object",
+    properties: { job: { type: "string", pattern: "^[0-9a-f]{32}$" } },
+    required: ["job"],
+    additionalProperties: false,
+};
+
+/** The payload of the discard action of an item. A job id is made by VID: 32 hex characters. */
+export const RipItemSchema = {
+    type: "object",
+    properties: { job: { type: "string", pattern: "^[0-9a-f]{32}$" }, title: { type: "integer", minimum: 0, maximum: 999 } },
+    required: ["job", "title"],
+    additionalProperties: false,
+};

@@ -30,3 +30,9 @@ export const sendConfirm = (id: string, drive: string) => socket().sendMessage({
 export const sendRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip", payload: { id, drive } });
 
 export const sendCancelRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip_cancel", payload: { id, drive } });
+
+/** Tries the failed and stopped items of a job again. */
+export const sendRetryJob = (job: string) => socket().sendMessage({ action: "rip_job_retry", payload: { job } });
+
+/** Takes an item off its job. */
+export const sendDiscardItem = (job: string, title: number) => socket().sendMessage({ action: "rip_item_discard", payload: { job, title } });

@@ -1,26 +1,10 @@
 import { execFile, spawn } from "child_process";
 import { promisify } from "util";
+import { ProbeResult, ProbeStream } from "@vid/common";
 
 const execFileAsync = promisify(execFile);
 
-export type ProbeStream = {
-    index: number;
-    codec_type: string;
-    codec_name?: string;
-    width?: number;
-    height?: number;
-    channels?: number;
-    /** Frames per second as a fraction, such as `25/1`. */
-    r_frame_rate?: string;
-    /** Transfer curve of the video, `arib-std-b67` is HLG and `smpte2084` is PQ (both HDR). */
-    color_transfer?: string;
-    tags?: { language?: string; creation_time?: string };
-};
-
-export type ProbeResult = {
-    streams: ProbeStream[];
-    format: { format_name: string; duration?: string; tags?: { creation_time?: string } };
-};
+export type { ProbeResult, ProbeStream };
 
 export const probe = async (file: string): Promise<ProbeResult> => {
     const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", file], {

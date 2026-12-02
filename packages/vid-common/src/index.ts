@@ -15,5 +15,6 @@ export * from "./schemas/upload.schema";
 export * from "./types/upload.type";
 export * from "./schemas/agent.schema";
 export * from "./types/agent.type";
+export * from "./types/probe.type";
 export * from "./languages";
 export * from "./audio-selection";

@@ -5,11 +5,16 @@ import {
     AgentDrive,
     AgentDriveInfo,
     AgentEjectMessage,
+    AgentItem,
     AgentInfo,
     AgentRegisterRequest,
     AgentRegisterResponse,
+    AgentConvertMessage,
+    AgentConvertProgressMessage,
+    AgentConvertResultMessage,
     AgentRipCancelMessage,
     AgentRipMessage,
+    AgentRipTitleSavedMessage,
     AgentScanMessage,
     AgentsState,
     ClassifiedDisc,
@@ -27,9 +32,12 @@ import { createHash, createPublicKey, verify } from "crypto";
 import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { movieService } from "../movie/movie.service";
+import { itemId } from "../movie/movie-scanner";
+import { movieConfig } from "../movie/movie.config";
+import { probe } from "../movie/ffmpeg";
 import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
-import { EpisodeClaims } from "./episode-claims";
+import { RipQueue, RipRequest } from "./rip-queue";
 import { buildPlan, checkPlan, EpisodeTaken } from "./plan-disc";
 import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
@@ -66,8 +74,22 @@ const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = 
  */
 class AgentService {
     private readonly store = new AgentStore(agentConfig.file);
-    /** The episodes the confirmed plans will rip, whichever agent they are on. */
-    private readonly claims = new EpisodeClaims(agentConfig.claimsFile);
+    /** The rip jobs, whichever agent they are on. They also hold the episodes that are spoken for once a plan is ripped. */
+    private readonly queue = new RipQueue(agentConfig.jobsFile, {
+        library: {
+            folder: (category) => movieConfig.folder(category),
+            added: async (category, file, tmdbId, kind) => {
+                await movieService.scan();
+                await movieService.setMatch(itemId(category, file), tmdbId, kind);
+            },
+        },
+        send: (agentId, message) => this.sendTo(agentId, message),
+        drive: (agentId, drive) => this.drives.get(agentId)?.find((d) => d.id === drive),
+        probe,
+        changed: () => this.pushState(),
+    });
+    /** The job and titles of the rip that each drive is running, by agent id and drive, while it is. */
+    private readonly ripRuns = new Map<string, { job: string; titles: number[] }>();
     /** The open, authenticated connections. */
     private readonly sockets = new Map<string, WebSocket>();
     /** What each online agent last reported. Not saved: an agent reports again on every connection. */
@@ -83,11 +105,11 @@ class AgentService {
     private readonly wsManager = VideoServerWebSocketManager.getInstance();
 
     load(): Promise<void> {
-        return Promise.all([this.store.load(), this.claims.load()]).then(() => undefined);
+        return Promise.all([this.store.load(), this.queue.load()]).then(() => undefined);
     }
 
     flush(): Promise<void> {
-        return Promise.all([this.store.flush(), this.claims.flush()]).then(() => undefined);
+        return Promise.all([this.store.flush(), this.queue.flush()]).then(() => undefined);
     }
 
     /**
@@ -140,7 +162,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id))) };
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id))), jobs: this.queue.list() };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
@@ -205,13 +227,21 @@ class AgentService {
         const previous = this.sockets.get(agent.id);
         this.sockets.set(agent.id, socket);
         previous?.close(REPLACED_CLOSE_CODE, "replaced");
-        // Plans are not kept over a restart of VID, so a claim that is left from one has no plan behind it.
-        if (!previous) {
-            this.claims.releaseAgent(agent.id);
-        }
         this.store.update(agent, { version, lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is online` });
         this.pushState();
+    }
+
+    /** What the agent has on its disk, as it says on connecting and after every change. */
+    setItems(agent: AgentRecord, items: AgentItem[]) {
+        this.queue.reconcile(agent.id, items);
+        // A rip that went on while the agent was offline is still a rip: the drive shows it, it can be stopped, and its end is heard.
+        for (const { job, drive, titles } of this.queue.ripsOf(agent.id)) {
+            if (!this.ripRuns.has(`${agent.id}|${drive}`)) {
+                this.ripRuns.set(`${agent.id}|${drive}`, { job, titles });
+                this.setRip(agent.id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
+            }
+        }
     }
 
     setDrives(agent: AgentRecord, drives: AgentDrive[]) {
@@ -321,14 +351,12 @@ class AgentService {
         if (this.scans.get(id)?.get(drive) !== entry) {
             return;
         }
-        // The plan this one replaces had claimed episodes, and this one has not confirmed any yet.
-        this.claims.release(id, drive);
         this.setPlan(id, drive, plan);
     }
 
     /**
      * Replaces which titles are ripped and which episode each is, and the languages and the kids' flag. A change of titles makes a series
-     * be confirmed again; a change of the rest does not touch the confirmation or the claims. The original language is always kept.
+     * be confirmed again; a change of the rest does not touch the confirmation. The original language is always kept.
      */
     updatePlan(id: string, drive: string, change: Pick<DiscPlanParams, "titles" | "audioLanguages" | "subtitleLanguages" | "kids">) {
         const disc = this.doneDisc(id, drive);
@@ -352,8 +380,6 @@ class AgentService {
         const withTitles = { ...changed, titles: change.titles };
         const identity = this.identities.get(id)?.get(drive);
         const taken = this.taken(id, drive, plan.match.tmdbId, plan.season);
-        // A series has to be confirmed again, so what it had claimed is let go until then.
-        this.claims.release(id, drive);
         this.setPlan(id, drive, {
             ...withTitles,
             warnings: checkPlan(disc, withTitles, identity?.state === "done" ? identity.season : undefined, taken),
@@ -361,7 +387,7 @@ class AgentService {
         });
     }
 
-    /** Confirms the plan of a series: its episodes are claimed, so the plan of the next disc, on any agent, goes on with the ones that are left. */
+    /** Confirms the plan of a series: its episodes are spoken for (see `taken`), so the plan of the next disc, on any agent, goes on with the ones that are left. */
     confirm(id: string, drive: string) {
         const agent = this.require(id);
         const plan = this.plans.get(id)?.get(drive);
@@ -375,26 +401,63 @@ class AgentService {
         ) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no series plan with an episode for every title" });
         }
-        this.claims.claim({ agentId: id, drive, tmdbId: plan.match.tmdbId, season: plan.season, episodes: episodes as number[] });
         this.store.update(agent, { lastSeries: { tmdbId: plan.match.tmdbId, title: plan.match.title, season: plan.season } });
         this.setPlan(id, drive, { ...plan, confirmed: true });
     }
 
     /**
-     * Asks the agent to rip the titles of the confirmed plan of the disc, one after the other. The plan and its claims stay as they are
-     * until the disc leaves: the files wait on the agent's computer for the conversion (step 8).
+     * Makes the job of the confirmed plan of the disc and asks the agent to rip its titles, one after the other. The job keeps the episodes
+     * from now on, whatever happens to the plan or the disc; the files wait on the agent's computer for the conversion.
      */
     rip(id: string, drive: string) {
-        const socket = this.sockets.get(id);
         const plan = this.plans.get(id)?.get(drive);
+        const disc = this.doneDisc(id, drive);
         const titles = plan?.titles.filter((title) => title.selected).map((title) => title.index);
-        if (!socket || !plan?.confirmed || !titles?.length) {
+        if (!this.sockets.has(id) || !disc || !plan?.confirmed || !titles?.length) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online or the disc has no confirmed plan" });
         }
         this.freeRip(id, drive);
+        const job = this.queue.create(id, drive, this.drives.get(id)?.find((d) => d.id === drive)?.label, plan, disc);
+        this.startRip(id, drive, job.id, titles);
+    }
+
+    /** Tries the failed and canceled items of a job again: see `RipQueue.retryJob`. A title that has to be ripped again needs the same disc in the same drive. */
+    retryJob(job: string) {
+        const request = this.queue.retryJob(job);
+        if (request) {
+            this.freeRip(request.agentId, request.drive);
+            this.queue.ripAgain(request);
+            this.startRip(request.agentId, request.drive, request.job, request.titles);
+        }
+    }
+
+    discardItem(job: string, title: number) {
+        this.queue.discard(job, title);
+    }
+
+    /** The converted file of an item is here: it is checked and put in the library. The upload of the agent calls it. */
+    ingest(job: string, title: number, file: string, subtitles: Array<{ suffix: string; file: string }>): Promise<void> {
+        return this.queue.ingest(job, title, file, subtitles);
+    }
+
+    private startRip(id: string, drive: string, job: string, titles: number[]) {
+        const socket = this.sockets.get(id);
+        if (!socket) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online" });
+        }
+        this.ripRuns.set(`${id}|${drive}`, { job, titles });
         this.setRip(id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
-        const message: AgentRipMessage = { type: "rip", drive, titles };
+        const disc = this.doneDisc(id, drive);
+        const needBytes = disc ? titles.reduce((sum, title) => sum + (disc.titles.find((candidate) => candidate.index === title)?.sizeBytes ?? 0), 0) : undefined;
+        const message: AgentRipMessage = { type: "rip", drive, job, titles, needBytes };
         socket.send(JSON.stringify(message));
+    }
+
+    /** Sends to an online agent; false when it is not. */
+    private sendTo(id: string, message: AgentConvertMessage): boolean {
+        const socket = this.sockets.get(id);
+        socket?.send(JSON.stringify(message));
+        return socket !== undefined;
     }
 
     /** Asks the agent to stop. The rip ends when the agent says that it has. */
@@ -412,22 +475,46 @@ class AgentService {
     /** How far the rip has come. Ignored unless that drive is ripping. */
     setRipProgress(agent: AgentRecord, drive: string, title: number, percent: number, stage: string | undefined) {
         const rip = this.rips.get(agent.id)?.get(drive);
-        const titles = this.plans.get(agent.id)?.get(drive)?.titles.filter((t) => t.selected);
-        const position = titles ? titles.findIndex((t) => t.index === title) + 1 : 0;
-        if (rip?.state === "ripping" && !rip.canceling && position > 0) {
+        const run = this.ripRuns.get(`${agent.id}|${drive}`);
+        const position = run ? run.titles.indexOf(title) + 1 : 0;
+        if (run && rip?.state === "ripping" && !rip.canceling && position > 0) {
+            this.queue.ripProgress(agent.id, run.job, title, Math.min(100, Math.round(percent)), stage);
             this.setRip(agent.id, drive, { ...rip, title, position, percent: Math.min(100, Math.round(percent)), stage });
         }
     }
 
-    /** How the rip ended. Ignored unless that drive is ripping. A rip the user stopped that failed goes back to a confirmed plan. */
+    /** A title is saved on the agent's computer. */
+    setTitleSaved(agent: AgentRecord, message: AgentRipTitleSavedMessage) {
+        this.queue.titleSaved(agent.id, message);
+    }
+
+    setConvertProgress(agent: AgentRecord, message: AgentConvertProgressMessage) {
+        this.queue.convertProgress(agent.id, message);
+    }
+
+    setConvertResult(agent: AgentRecord, message: AgentConvertResultMessage) {
+        this.queue.convertResult(agent.id, message);
+    }
+
+    /**
+     * How the rip ended. Ignored unless that drive is ripping. The items of the job learn it even when the plan has gone with the disc
+     * (an eject mid-rip is a failed rip). A rip the user stopped that failed goes back to a confirmed plan.
+     */
     setRipResult(agent: AgentRecord, drive: string, files: RippedTitle[] | undefined, error: string | undefined) {
         const rip = this.rips.get(agent.id)?.get(drive);
+        const run = this.ripRuns.get(`${agent.id}|${drive}`);
+        if (!run) {
+            return;
+        }
+        this.ripRuns.delete(`${agent.id}|${drive}`);
+        const canceling = rip?.state === "ripping" && rip.canceling;
+        this.queue.ripEnded(agent.id, run.job, run.titles, { files, error, canceled: canceling && !files });
         if (rip?.state !== "ripping") {
             return;
         }
         if (files) {
             this.setRip(agent.id, drive, { state: "done", files });
-        } else if (rip.canceling) {
+        } else if (canceling) {
             this.rips.get(agent.id)?.delete(drive);
             this.pushState();
         } else {
@@ -456,7 +543,10 @@ class AgentService {
         this.identities.delete(agent.id);
         this.plans.delete(agent.id);
         this.rips.delete(agent.id);
-        this.claims.releaseAgent(agent.id);
+        for (const run of [...this.ripRuns.keys()].filter((run) => run.startsWith(`${agent.id}|`))) {
+            this.ripRuns.delete(run);
+        }
+        this.queue.disconnected(agent.id);
         this.store.update(agent, { lastSeen: Date.now() });
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${agent.id}) is offline` });
         this.pushState();
@@ -544,16 +634,29 @@ class AgentService {
         }
     }
 
-    /** Forgets the plan of the disc in the drive, and with it the episodes it had claimed. */
+    /** Forgets the plan of the disc in the drive. What was ripped of it stays in its job, with the episodes. */
     private dropPlan(id: string, drive: string) {
         this.plans.get(id)?.delete(drive);
         this.rips.get(id)?.delete(drive);
-        this.claims.release(id, drive);
     }
 
-    /** Which episodes of the season the plan of this drive may not take: those of the library and those claimed by other drives. */
+    /**
+     * Which episodes of the season the plan of this drive may not take: those of the library, those the jobs have not finished with, and
+     * those of the confirmed plans of the other drives (a plan that is confirmed but not ripped yet has no job).
+     */
     private taken(id: string, drive: string, tmdbId: number, season: number | undefined): EpisodeTaken {
-        const claimed = season === undefined ? new Set<number>() : this.claims.claimedByOthers(id, drive, tmdbId, season);
+        const claimed = new Set<number>();
+        if (season !== undefined) {
+            const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
+            this.queue.claimed(tmdbId, season, { agentId: id, drive, label }).forEach((episode) => claimed.add(episode));
+            for (const [agentId, plans] of this.plans) {
+                for (const [planDrive, plan] of plans) {
+                    if (plan.confirmed && plan.match.tmdbId === tmdbId && plan.season === season && !(agentId === id && planDrive === drive)) {
+                        plan.titles.forEach((title) => title.selected && title.episode !== undefined && claimed.add(title.episode));
+                    }
+                }
+            }
+        }
         const inLibrary = new Set(
             movieService
                 .list()

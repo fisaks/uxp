@@ -14,6 +14,7 @@ import fs from "fs";
 import path from "path";
 import { convertMovie } from "./movie-converter";
 import { parseMovieFiles } from "./movie-name-parser";
+import { safeName } from "./safe-name";
 
 const CATEGORIES: MovieCategory[] = ["movies", "kids", "tv"];
 
@@ -27,9 +28,6 @@ const listFiles = (root: string, relative = ""): string[] =>
         const entryPath = relative ? `${relative}/${entry.name}` : entry.name;
         return entry.isDirectory() ? listFiles(root, entryPath) : [entryPath];
     });
-
-/** A name that is safe as a file name on every file system. */
-const safeName = (name: string) => name.replace(/[/\\:*?"<>|]/g, " ").replace(/\s{2,}/g, " ").trim();
 
 const main = async () => {
     const category = argument("category") as MovieCategory | undefined;

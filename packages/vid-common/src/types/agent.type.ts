@@ -1,3 +1,6 @@
+import { MovieCategory } from "./movie.type";
+import { ProbeResult } from "./probe.type";
+
 /** `pending` until a user accepts the agent in the UI. Nothing of a pending agent is trusted. `revoked` is final for that key. */
 export type AgentStatus = "pending" | "accepted" | "revoked";
 
@@ -214,6 +217,47 @@ export type DriveRip =
     | { state: "failed"; error: string }
     | { state: "done"; files: RippedTitle[] };
 
+/**
+ * Where an item is on its way to the library. `ripping` > `ripped` (the MKV is on the agent's computer) > `converting` (on the agent, until
+ * the MP4 has arrived) > `verifying` > `filing` > `done`. `waiting-for-agent`: the agent is offline. `failed` and `canceled` keep the item
+ * (and, for `failed`, the episode it claimed) until the user retries or discards it.
+ */
+export type RipItemState = "ripping" | "ripped" | "converting" | "verifying" | "filing" | "done" | "failed" | "canceled" | "waiting-for-agent";
+
+/** One title of a job: one film or one episode. */
+export type RipItem = {
+    /** MakeMKV's title number. Unique within the job. */
+    title: number;
+    /** Series only. */
+    episode?: number;
+    category: MovieCategory;
+    /** Where the converted file goes, inside the folder of the category, e.g. `Title (2001)/Title (2001).mp4`. Decided when the job is made and never changed. */
+    file: string;
+    state: RipItemState;
+    /** 0 to 100 of the step the item is in. Not saved. */
+    percent?: number;
+    /** What the agent says it is doing while the item rips, e.g. `Opening disc`. Not saved. */
+    stage?: string;
+    error?: string;
+    sizeBytes?: number;
+};
+
+/** What the plan of one disc turned into: it stays until its items are filed or discarded. A job belongs to the agent and the drive that ripped it. */
+export type RipJob = {
+    id: string;
+    agentId: string;
+    drive: string;
+    /** The volume label of the disc, to tell that it is the same disc again. */
+    label?: string;
+    match: Pick<DiscMatch, "tmdbId" | "kind" | "title" | "year" | "originalLanguage">;
+    season?: number;
+    audioLanguages: string[];
+    subtitleLanguages: string[];
+    /** Epoch milliseconds. */
+    createdAt: number;
+    items: RipItem[];
+};
+
 /** A drive as the UI sees it. */
 export type AgentDriveInfo = AgentDrive & {
     scan?: DriveScan;
@@ -245,6 +289,8 @@ export type AgentInfo = {
 
 export type AgentsState = {
     agents: AgentInfo[];
+    /** The rip jobs, oldest first: what has been ripped and what is waiting to be converted and filed. */
+    jobs: RipJob[];
 };
 
 export type AgentParams = {
@@ -316,8 +362,12 @@ export type AgentEjectMessage = {
 export type AgentRipMessage = {
     type: "rip";
     drive: string;
+    /** The job the titles belong to. The agent hands it back with every file it reports. */
+    job: string;
     /** MakeMKV's title numbers, in the order they are ripped. */
     titles: number[];
+    /** What the titles take on the agent's disk, as far as the scan says. The agent refuses the rip when it has less room. */
+    needBytes?: number;
 };
 
 /** Sent to the agent to stop the rip of a drive. The agent still answers with `rip_result`. */
@@ -345,8 +395,82 @@ export type AgentRipResultMessage = {
     error?: string;
 };
 
+/** Sent by the agent when a title is saved: the MKV is on its computer, and ffprobe says what is in it. */
+export type AgentRipTitleSavedMessage = {
+    type: "rip_title_saved";
+    drive: string;
+    job: string;
+    title: number;
+    sizeBytes: number;
+    probe: ProbeResult;
+};
+
+/** Where a title is on the agent's disk. `failed` keeps only the reason: nothing of the title is left. */
+export type AgentItemState = "ripping" | "ripped" | "failed";
+
+/** One title the agent has, or had, on its disk. */
+export type AgentItem = {
+    job: string;
+    title: number;
+    state: AgentItemState;
+    sizeBytes?: number;
+    error?: string;
+    /** ffprobe of the MKV, for `ripped`. */
+    probe?: ProbeResult;
+};
+
+/**
+ * Sent by the agent when it connects and whenever the list changes: everything it has on its disk for VID. VID takes it as the truth about
+ * the files, so it finds out about what happened while it was not connected.
+ */
+export type AgentItemsMessage = {
+    type: "items";
+    items: AgentItem[];
+};
+
+/** Sent to the agent to make the MP4 of a saved title. `{input}` and `{output}` in the arguments are the files; nothing else is a placeholder. */
+export type AgentConvertMessage = {
+    type: "convert";
+    job: string;
+    title: number;
+    ffmpegArgs: string[];
+    /** Text subtitle tracks that become WebVTT files. `suffix` is the end of the file name, after the base name of the MP4. */
+    subtitleTracks: Array<{ suffix: string; ffmpegArgs: string[] }>;
+    /** What the MP4 must have, for VID to check it. */
+    expected: { durationSeconds: number; audioTracks: number };
+};
+
+/** Sent by the agent now and then while it converts. */
+export type AgentConvertProgressMessage = {
+    type: "convert_progress";
+    job: string;
+    title: number;
+    /** 0 to 100. */
+    percent: number;
+};
+
+/** Sent by the agent when a conversion it was asked for is over. The MP4 follows by upload, which is what `error` missing promises. */
+export type AgentConvertResultMessage = {
+    type: "convert_result";
+    job: string;
+    title: number;
+    error?: string;
+};
+
 /** Prefix of what the agent signs, so a signature made for another purpose never passes. */
 export const AGENT_AUTH_CONTEXT = "vid-agent-auth\n";
 /** Where the agent endpoints live. They are not under `/api` and `/ws-api`, as the proxy that exposes VID to the internet only passes those on. */
 export const AGENT_API_PATH = "/agent-api";
 export const AGENT_WS_PATH = "/agent-ws";
+
+export type RipItemParams = {
+    /** The `id` of the job. */
+    job: string;
+    /** The title number of the item. */
+    title: number;
+};
+
+export type RipJobParams = {
+    /** The `id` of the job. */
+    job: string;
+};

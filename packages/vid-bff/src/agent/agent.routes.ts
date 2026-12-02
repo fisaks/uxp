@@ -6,17 +6,23 @@ import {
     AgentChallengeMessage,
     AgentDrive,
     AgentDrivesMessage,
+    AgentItem,
     AgentInfo,
+    AgentItemsMessage,
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentRegisterSchema,
+    AgentConvertProgressMessage,
+    AgentConvertResultMessage,
     AgentRipProgressMessage,
     AgentRipResultMessage,
+    AgentRipTitleSavedMessage,
     AgentScanProgressMessage,
     AgentScanResultMessage,
     AgentTokenMessage,
     DiscStream,
     DiscTitle,
+    ProbeResult,
 } from "@vid/common";
 import { randomBytes } from "crypto";
 import { FastifyInstance, FastifyRequest } from "fastify";
@@ -77,8 +83,49 @@ const isRipResult = ({ drive, files, error }: AgentRipResultMessage) =>
     isText(error, false) &&
     (files === undefined || (Array.isArray(files) && files.length <= MAX_TITLES && files.every((f) => isCount(f?.title) && isCount(f.sizeBytes))));
 
+const JOB_ID = /^[0-9a-f]{32}$/;
+const isJob = (value: unknown) => typeof value === "string" && JOB_ID.test(value);
+const MAX_PROBE_STREAMS = 128;
+
+/** The probe has what the conversion rules read: its streams and the format. What else it holds is not looked at. */
+const isProbe = (probe: AgentRipTitleSavedMessage["probe"]) =>
+    Array.isArray(probe?.streams) &&
+    probe.streams.length <= MAX_PROBE_STREAMS &&
+    probe.streams.every((s) => isCount(s?.index) && typeof s.codec_type === "string") &&
+    typeof probe.format === "object" &&
+    probe.format !== null;
+
+const isTitleSaved = ({ drive, job, title, sizeBytes, probe }: AgentRipTitleSavedMessage) =>
+    isDriveId(drive) && isJob(job) && isCount(title) && isCount(sizeBytes) && isProbe(probe);
+
+const ITEM_STATES: AgentItem["state"][] = ["ripping", "ripped", "failed"];
+const MAX_ITEMS = 500;
+
+const isItem = (item: AgentItem) =>
+    isJob(item?.job) &&
+    isCount(item.title) &&
+    ITEM_STATES.includes(item.state) &&
+    (item.sizeBytes === undefined || isCount(item.sizeBytes)) &&
+    isText(item.error, false) &&
+    (item.state !== "ripped" || isProbe(item.probe as ProbeResult));
+
+const isItems = ({ items }: AgentItemsMessage) => Array.isArray(items) && items.length <= MAX_ITEMS && items.every(isItem);
+
+const isConvertProgress = ({ job, title, percent }: AgentConvertProgressMessage) => isJob(job) && isCount(title) && isCount(percent);
+
+const isConvertResult = ({ job, title, error }: AgentConvertResultMessage) => isJob(job) && isCount(title) && isText(error, false);
+
 /** What an agent may send once it is authenticated. */
-type AgentMessage = AgentDrivesMessage | AgentScanProgressMessage | AgentScanResultMessage | AgentRipProgressMessage | AgentRipResultMessage;
+type AgentMessage =
+    | AgentDrivesMessage
+    | AgentItemsMessage
+    | AgentScanProgressMessage
+    | AgentScanResultMessage
+    | AgentRipProgressMessage
+    | AgentRipResultMessage
+    | AgentRipTitleSavedMessage
+    | AgentConvertProgressMessage
+    | AgentConvertResultMessage;
 
 /** Hands a message of the agent to the service, or drops it when it is not JSON, of an unknown type, or not valid. */
 const handleAgentMessage = (agent: AgentRecord, data: string) => {
@@ -96,6 +143,11 @@ const handleAgentMessage = (agent: AgentRecord, data: string) => {
             }
             break;
         }
+        case "items":
+            if (isItems(message)) {
+                agentService.setItems(agent, message.items);
+            }
+            break;
         case "scan_progress":
             if (isScanProgress(message)) {
                 agentService.setScanProgress(agent, message.drive, message.percent, message.stage);
@@ -109,6 +161,21 @@ const handleAgentMessage = (agent: AgentRecord, data: string) => {
         case "rip_progress":
             if (isRipProgress(message)) {
                 agentService.setRipProgress(agent, message.drive, message.title, message.percent, message.stage);
+            }
+            break;
+        case "rip_title_saved":
+            if (isTitleSaved(message)) {
+                agentService.setTitleSaved(agent, message);
+            }
+            break;
+        case "convert_progress":
+            if (isConvertProgress(message)) {
+                agentService.setConvertProgress(agent, message);
+            }
+            break;
+        case "convert_result":
+            if (isConvertResult(message)) {
+                agentService.setConvertResult(agent, message);
             }
             break;
         case "rip_result":

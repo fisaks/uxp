@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketMessage, WebSocketResponse } from "@uxp/common";
-import { DiscChooseParams, AgentDriveParams, DiscPlanParams, DiscIdentifyParams, AgentInfo, AgentParams, AgentsState } from "./agent.type";
+import { DiscChooseParams, AgentDriveParams, DiscPlanParams, DiscIdentifyParams, AgentInfo, AgentParams, AgentsState, RipItemParams, RipJobParams } from "./agent.type";
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
@@ -190,6 +190,10 @@ export type VideoAppActionPayloadRequestMap = {
     disc_rip: AgentDriveParams;
     /** Stops the rip of the disc. */
     disc_rip_cancel: AgentDriveParams;
+    /** Tries the failed and stopped items of a job again: the conversion where the file is there, else the titles are ripped again, in one run (the same disc must be in the drive). */
+    rip_job_retry: RipJobParams;
+    /** Takes an item that is done, failed, canceled or waiting off its job. The job goes with its last item. */
+    rip_item_discard: RipItemParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -218,4 +222,6 @@ export type VideoAppActionPayloadResponseMap = {
     disc_confirm: Record<string, never>;
     disc_rip: Record<string, never>;
     disc_rip_cancel: Record<string, never>;
+    rip_job_retry: Record<string, never>;
+    rip_item_discard: Record<string, never>;
 };
