@@ -152,6 +152,8 @@ export type TitlePlan = {
     selected: boolean;
     /** Series only: the episode of the season the title is. */
     episode?: number;
+    /** Where this disc's own earlier item of the title is, when it has one (ripped, on its way, failed or in the library). Added when the plan is sent to the page, never saved or sent back. */
+    existing?: RipItemState;
 };
 
 /** Something the user should look at before the plan is confirmed. */
@@ -162,6 +164,8 @@ export type PlanWarning =
     | { type: "duplicateEpisode"; episode: number }
     /** The title is not as long as the episode, even after the PAL speed-up. */
     | { type: "runtime"; title: number; episode: number; titleMinutes: number; episodeMinutes: number }
+    /** A film only: it is in the library already, or another disc is ripping it. */
+    | { type: "filmTaken"; by: "claim" | "library" }
     /** The label of the disc says another season than the one chosen. */
     | { type: "labelSeason"; label: number; chosen: number }
     /** The episode is claimed by the plan of another disc, or is in the library already. */
@@ -474,3 +478,26 @@ export type RipJobParams = {
     /** The `id` of the job. */
     job: string;
 };
+
+/**
+ * Why VID refused a request of the rip page, sent as `params.reason` of the error. The wording is the page's (vid-ui `api/errorText.ts`), the code
+ * is `INVALID_STATE`, `NOT_READY` (the agent or the disc is not there) or `ALREADY_EXISTS` (`pending`, with the file as `params.name`).
+ */
+export type RipRefusal =
+    | "revoked"
+    | "notRevoked"
+    | "driveNotReady"
+    | "scanning"
+    | "notScanned"
+    | "noPlan"
+    | "planIncomplete"
+    | "ripNotReady"
+    | "agentOffline"
+    | "notRipping"
+    | "ripping"
+    | "oneTitle"
+    | "pending"
+    | "noItem"
+    | "nothingToRetry"
+    | "discMissing"
+    | "notDiscardable";

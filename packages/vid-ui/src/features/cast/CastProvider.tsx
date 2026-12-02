@@ -13,6 +13,9 @@ import { useAppDispatch } from "../../hooks";
 import { chromecastsReceived } from "../chromecast/chromecastSlice";
 import { homeVideoApi } from "../home-video/home-video.api";
 import { agentsReceived } from "../rip/ripSlice";
+import { LOCAL_ERROR_ACTIONS } from "../rip/useActionError";
+import { saveFailed } from "../home-video/saveErrorSlice";
+import { errorText } from "../../api/errorText";
 import { serverStateReceived } from "../upload/uploadSlice";
 import { castStateReceived } from "./castSlice";
 
@@ -54,10 +57,17 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
         [dispatch]
     );
 
-    const onError: VideoAppErrorHandler = useCallback(({ action, error, errorDetails }) => {
-        console.error(`Error in WebSocket action ${action}`, error, errorDetails);
-        return true;
-    }, []);
+    const onError: VideoAppErrorHandler = useCallback(
+        ({ action, error, errorDetails }) => {
+            console.error(`Error in WebSocket action ${action}`, error, errorDetails);
+            // What the user asked of the rip page (ripping, retrying, discarding) says why it was refused; nothing else would show it.
+            if (/^(disc|rip|agent)_/.test(action) && !LOCAL_ERROR_ACTIONS.includes(action)) {
+                dispatch(saveFailed(errorText({ error })));
+            }
+            return true;
+        },
+        [dispatch]
+    );
 
     // onConnect fires on the first connection and on every reconnect, and the server forgets subscriptions with the socket.
     const onConnect = useCallback(() => {

@@ -2,6 +2,7 @@ import { Alert, Box, Button, LinearProgress, Stack, Typography } from "@mui/mate
 import { DiscPlan, DriveRip } from "@vid/common";
 import React from "react";
 import { sendCancelRip, sendRip } from "./ripActions";
+import { useActionError } from "./useActionError";
 
 const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
@@ -12,6 +13,7 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
     plan,
     rip,
 }) => {
+    const { error, run } = useActionError();
     if (!plan.confirmed || !plan.titles.some((title) => title.selected)) {
         return null;
     }
@@ -34,7 +36,7 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
                         variant="outlined"
                         color="error"
                         disabled={rip.canceling}
-                        onClick={() => sendCancelRip(agentId, drive)}
+                        onClick={() => run(() => sendCancelRip(agentId, drive))}
                     >
                         Stop
                     </Button>
@@ -45,6 +47,7 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
     return (
         <Stack spacing={1}>
             {rip?.state === "failed" && <Alert severity="error">{rip.error}</Alert>}
+            {error && <Alert severity="error">{error}</Alert>}
             {rip?.state === "done" && (
                 <Alert severity="success">
                     {`Ripped ${rip.files.length} ${rip.files.length === 1 ? "title" : "titles"} (${sizeText(rip.files.reduce((sum, file) => sum + file.sizeBytes, 0))}) to the agent's computer.`}
@@ -52,7 +55,7 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
             )}
             {rip?.state !== "done" && (
                 <Box>
-                    <Button variant="contained" onClick={() => sendRip(agentId, drive)}>
+                    <Button variant="contained" onClick={() => run(() => sendRip(agentId, drive))}>
                         {rip?.state === "failed" ? "Rip again" : "Rip"}
                     </Button>
                 </Box>

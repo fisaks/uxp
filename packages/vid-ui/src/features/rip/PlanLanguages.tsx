@@ -1,21 +1,12 @@
 import { Checkbox, Chip, FormControlLabel, Stack, Typography } from "@mui/material";
-import {
-    canonicalLanguage,
-    ClassifiedDisc,
-    DEFAULT_SUBTITLE_LANGUAGES,
-    DiscPlan,
-    DiscStream,
-    DiscTitle,
-    selectAudio,
-    toIso639_2,
-} from "@vid/common";
+import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, selectAudio, toIso639_2 } from "@vid/common";
 import React from "react";
 import { sendPlan } from "./ripActions";
 
 const languageNames = new Intl.DisplayNames(["en"], { type: "language", fallback: "code" });
 
 /** The name of a three-letter language code; the code itself when the browser does not know it. */
-const languageText = (code: string) => {
+export const languageText = (code: string) => {
     try {
         return languageNames.of(code) ?? code;
     } catch {
@@ -90,17 +81,11 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
     const wanted = new Set(plan.audioLanguages.map(canonicalLanguage));
     const wantedSubtitles = new Set(plan.subtitleLanguages.map(canonicalLanguage));
     const audioLanguages = unique(audio.map((stream) => stream.language));
-    const subtitleLanguages = unique([
-        ...subtitles.map((stream) => stream.language),
-        ...DEFAULT_SUBTITLE_LANGUAGES,
-        ...plan.subtitleLanguages,
-    ]);
+    // Only what the disc has: a language it lacks has no source until subtitles can be fetched.
+    const subtitleLanguages = unique(subtitles.map((stream) => stream.language));
 
     const subtitleKind = (language: string) => {
         const found = subtitles.filter((stream) => stream.language && canonicalLanguage(stream.language) === language);
-        if (found.length === 0) {
-            return "not on disc";
-        }
         return found.some(isTextSubtitle) ? "text" : "pictures";
     };
 
@@ -138,6 +123,11 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
                     Subtitles
                 </Typography>
                 <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                    {subtitleLanguages.length === 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                            No subtitles on this disc.
+                        </Typography>
+                    )}
                     {subtitleLanguages.map((language) => {
                         const on = wantedSubtitles.has(language);
                         const kind = subtitleKind(language);
@@ -148,7 +138,6 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
                                 color={on ? "primary" : "default"}
                                 variant={on ? "filled" : "outlined"}
                                 label={`${languageText(language)} · ${kind}`}
-                                sx={kind === "not on disc" ? { opacity: 0.6 } : undefined}
                                 onClick={() =>
                                     sendPlan(agentId, drive, { subtitleLanguages: toggled(plan.subtitleLanguages, language, !on) })
                                 }

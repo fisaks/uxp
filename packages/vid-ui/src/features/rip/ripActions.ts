@@ -23,16 +23,19 @@ export const sendChoose = (id: string, drive: string, tmdbId: number, kind: "mov
 
 /** Changes the plan: which titles are ripped and which episode each is, the languages that are kept, the kids' flag. What is left out stays. */
 export const sendPlan = (id: string, drive: string, change: Omit<DiscPlanParams, keyof AgentDriveParams>) =>
-    socket().sendMessage({ action: "disc_plan", payload: { id, drive, ...change } });
+    socket().sendMessage({
+        action: "disc_plan",
+        payload: { id, drive, ...change, titles: change.titles?.map(({ index, selected, episode }) => ({ index, selected, episode })) },
+    });
 
 export const sendConfirm = (id: string, drive: string) => socket().sendMessage({ action: "disc_confirm", payload: { id, drive } });
 
-export const sendRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip", payload: { id, drive } });
+export const sendRip = (id: string, drive: string) => socket().sendMessageAsync({ action: "disc_rip", payload: { id, drive } });
 
-export const sendCancelRip = (id: string, drive: string) => socket().sendMessage({ action: "disc_rip_cancel", payload: { id, drive } });
+export const sendCancelRip = (id: string, drive: string) => socket().sendMessageAsync({ action: "disc_rip_cancel", payload: { id, drive } });
 
 /** Tries the failed and stopped items of a job again. */
-export const sendRetryJob = (job: string) => socket().sendMessage({ action: "rip_job_retry", payload: { job } });
+export const sendRetryJob = (job: string) => socket().sendMessageAsync({ action: "rip_job_retry", payload: { job } });
 
 /** Takes an item off its job. */
-export const sendDiscardItem = (job: string, title: number) => socket().sendMessage({ action: "rip_item_discard", payload: { job, title } });
+export const sendDiscardItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_discard", payload: { job, title } });

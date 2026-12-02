@@ -37,6 +37,7 @@ import { movieConfig } from "../movie/movie.config";
 import { probe } from "../movie/ffmpeg";
 import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
+import { invalidState, notReady } from "./agent-errors";
 import { RipQueue, RipRequest } from "./rip-queue";
 import { buildPlan, checkPlan, EpisodeTaken } from "./plan-disc";
 import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
@@ -190,7 +191,7 @@ class AgentService {
     revoke(id: string): AgentInfo {
         const agent = this.require(id);
         if (agent.status === "revoked") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is already revoked" });
+            throw invalidState("revoked", "The agent is already revoked");
         }
         this.store.update(agent, { status: "revoked" });
         this.sockets.get(id)?.close(REVOKED_CLOSE_CODE, "revoked");
@@ -203,7 +204,7 @@ class AgentService {
     remove(id: string) {
         const agent = this.require(id);
         if (agent.status !== "revoked") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Only a revoked agent can be removed" });
+            throw invalidState("notRevoked", "Only a revoked agent can be removed");
         }
         this.store.remove(id);
         AppLogger.info(undefined, { message: `Agent ${agent.name} (${id}) was removed` });
@@ -264,10 +265,10 @@ class AgentService {
         const socket = this.sockets.get(id);
         const current = this.drives.get(id)?.find((d) => d.id === drive);
         if (!socket || !current?.hasDisc) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online or the drive has no disc" });
+            throw notReady("driveNotReady", "The agent is not online or the drive has no disc");
         }
         if (this.scanOf(id, drive)?.state === "scanning") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being scanned already" });
+            throw invalidState("scanning", "The disc is being scanned already");
         }
         this.freeRip(id, drive);
         this.identities.get(id)?.delete(drive);
@@ -304,7 +305,7 @@ class AgentService {
     async identifyAgain(id: string, drive: string, query: string | undefined): Promise<void> {
         const entry = this.scans.get(id)?.get(drive);
         if (entry?.scan.state !== "done") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
+            throw invalidState("notScanned", "The disc has not been scanned");
         }
         this.freeRip(id, drive);
         const disc = entry.scan.disc;
@@ -328,7 +329,7 @@ class AgentService {
         const agent = this.require(id);
         const entry = this.scans.get(id)?.get(drive);
         if (entry?.scan.state !== "done") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc has not been scanned" });
+            throw invalidState("notScanned", "The disc has not been scanned");
         }
         this.freeRip(id, drive);
         const disc = entry.scan.disc;
@@ -342,7 +343,7 @@ class AgentService {
                 identity?.state === "done" ? identity.matches.find((match) => match.tmdbId === tmdbId && match.kind === kind) : undefined;
             const match = known ?? (await fetchMatch(disc, kind, tmdbId));
             const episodes = chosenSeason === undefined ? [] : await this.seasonEpisodes(tmdbId, chosenSeason);
-            plan = buildPlan(disc, match, chosenSeason, episodes, this.taken(id, drive, tmdbId, chosenSeason), labelSeason);
+            plan = buildPlan(disc, match, chosenSeason, episodes, this.taken(id, drive, tmdbId, chosenSeason), labelSeason, this.ownItems(id, drive, tmdbId, chosenSeason));
         } catch (error) {
             AppLogger.warn(undefined, { message: "Could not plan the disc", error });
             throw new AppErrorV2({ code: ErrorCodes.UNREACHABLE, message: "TMDB could not be reached" });
@@ -362,7 +363,7 @@ class AgentService {
         const disc = this.doneDisc(id, drive);
         const plan = this.plans.get(id)?.get(drive);
         if (!disc || !plan || change.titles?.some((title) => !disc.titles.some((t) => t.index === title.index))) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no such plan or title" });
+            throw invalidState("noPlan", "There is no such plan or title");
         }
         const original = plan.match.originalLanguage;
         const audioLanguages = change.audioLanguages ?? plan.audioLanguages;
@@ -399,7 +400,7 @@ class AgentService {
             !episodes?.length ||
             episodes.some((episode) => episode === undefined)
         ) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no series plan with an episode for every title" });
+            throw invalidState("planIncomplete", "There is no series plan with an episode for every title");
         }
         this.store.update(agent, { lastSeries: { tmdbId: plan.match.tmdbId, title: plan.match.title, season: plan.season } });
         this.setPlan(id, drive, { ...plan, confirmed: true });
@@ -414,7 +415,7 @@ class AgentService {
         const disc = this.doneDisc(id, drive);
         const titles = plan?.titles.filter((title) => title.selected).map((title) => title.index);
         if (!this.sockets.has(id) || !disc || !plan?.confirmed || !titles?.length) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online or the disc has no confirmed plan" });
+            throw notReady("ripNotReady", "The agent is not online or the disc has no confirmed plan");
         }
         this.freeRip(id, drive);
         const job = this.queue.create(id, drive, this.drives.get(id)?.find((d) => d.id === drive)?.label, plan, disc);
@@ -443,7 +444,7 @@ class AgentService {
     private startRip(id: string, drive: string, job: string, titles: number[]) {
         const socket = this.sockets.get(id);
         if (!socket) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online" });
+            throw notReady("agentOffline", "The agent is not online");
         }
         this.ripRuns.set(`${id}|${drive}`, { job, titles });
         this.setRip(id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
@@ -465,7 +466,7 @@ class AgentService {
         const rip = this.rips.get(id)?.get(drive);
         const socket = this.sockets.get(id);
         if (rip?.state !== "ripping" || !socket) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is not being ripped" });
+            throw invalidState("notRipping", "The disc is not being ripped");
         }
         this.setRip(id, drive, { ...rip, canceling: true });
         const message: AgentRipCancelMessage = { type: "rip_cancel", drive };
@@ -527,7 +528,7 @@ class AgentService {
     eject(id: string, drive: string) {
         const socket = this.sockets.get(id);
         if (!socket) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The agent is not online" });
+            throw notReady("agentOffline", "The agent is not online");
         }
         const message: AgentEjectMessage = { type: "eject", drive };
         socket.send(JSON.stringify(message));
@@ -642,18 +643,23 @@ class AgentService {
 
     /**
      * Which episodes of the season the plan of this drive may not take: those of the library, those the jobs have not finished with, and
-     * those of the confirmed plans of the other drives (a plan that is confirmed but not ripped yet has no job).
+     * those of the confirmed plans of the other drives (a plan that is confirmed but not ripped yet has no job). For a film (no season) it is
+     * the whole film: in the library, or in a job that is not finished.
      */
     private taken(id: string, drive: string, tmdbId: number, season: number | undefined): EpisodeTaken {
         const claimed = new Set<number>();
-        if (season !== undefined) {
-            const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
-            this.queue.claimed(tmdbId, season, { agentId: id, drive, label }).forEach((episode) => claimed.add(episode));
-            for (const [agentId, plans] of this.plans) {
-                for (const [planDrive, plan] of plans) {
-                    if (plan.confirmed && plan.match.tmdbId === tmdbId && plan.season === season && !(agentId === id && planDrive === drive)) {
-                        plan.titles.forEach((title) => title.selected && title.episode !== undefined && claimed.add(title.episode));
-                    }
+        const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
+        if (season === undefined) {
+            // A film: the whole thing is taken or free.
+            const inLibrary = movieService.list().some((item) => item.kind === "movie" && item.tmdbId === tmdbId);
+            const claim = this.queue.filmClaimed(tmdbId, { agentId: id, drive, label });
+            return () => (inLibrary ? "library" : claim ? "claim" : undefined);
+        }
+        this.queue.claimed(tmdbId, season, { agentId: id, drive, label }).forEach((episode) => claimed.add(episode));
+        for (const [agentId, plans] of this.plans) {
+            for (const [planDrive, plan] of plans) {
+                if (plan.confirmed && plan.match.tmdbId === tmdbId && plan.season === season && !(agentId === id && planDrive === drive)) {
+                    plan.titles.forEach((title) => title.selected && title.episode !== undefined && claimed.add(title.episode));
                 }
             }
         }
@@ -663,7 +669,7 @@ class AgentService {
                 .filter((item) => item.kind === "episode" && item.tmdbId === tmdbId && item.season === season)
                 .map((item) => item.episode)
         );
-        return (episode) => (inLibrary.has(episode) ? "library" : claimed.has(episode) ? "claim" : undefined);
+        return (episode) => (episode === undefined ? undefined : inLibrary.has(episode) ? "library" : claimed.has(episode) ? "claim" : undefined);
     }
 
     private setRip(id: string, drive: string, rip: DriveRip) {
@@ -676,7 +682,7 @@ class AgentService {
     /** What changes the plan or the disc cannot happen while it is ripped. An earlier rip that ended is forgotten: it was of the old plan. */
     private freeRip(id: string, drive: string) {
         if (this.rips.get(id)?.get(drive)?.state === "ripping") {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The disc is being ripped" });
+            throw invalidState("ripping", "The disc is being ripped");
         }
         this.rips.get(id)?.delete(drive);
     }
@@ -695,6 +701,21 @@ class AgentService {
         this.pushState();
     }
 
+    /** The items this disc's own jobs have for a film or season, by title. */
+    private ownItems(id: string, drive: string, tmdbId: number, season: number | undefined) {
+        const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
+        return this.queue.ownItems({ agentId: id, drive, label }, tmdbId, season);
+    }
+
+    /** The plan as the page sees it: each title says where this disc's own earlier item of it is. */
+    private withExisting(id: string, drive: string, plan: DiscPlan | undefined): DiscPlan | undefined {
+        if (!plan) {
+            return plan;
+        }
+        const own = this.ownItems(id, drive, plan.match.tmdbId, plan.season);
+        return own.size === 0 ? plan : { ...plan, titles: plan.titles.map((title) => ({ ...title, existing: own.get(title.index)?.state })) };
+    }
+
     private driveInfos(id: string): AgentDriveInfo[] | undefined {
         return this.drives
             .get(id)
@@ -702,7 +723,7 @@ class AgentService {
                 ...drive,
                 scan: this.scanOf(id, drive.id),
                 identity: this.identities.get(id)?.get(drive.id),
-                plan: this.plans.get(id)?.get(drive.id),
+                plan: this.withExisting(id, drive.id, this.plans.get(id)?.get(drive.id)),
                 rip: this.rips.get(id)?.get(drive.id),
             }));
     }

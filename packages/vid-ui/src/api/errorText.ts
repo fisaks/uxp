@@ -1,13 +1,41 @@
 import { ErrorCodeMessageMap, mapApiErrorsToMessageString } from "@uxp/ui-lib";
+import { RipRefusal } from "@vid/common";
+
+/** What the rip page says when VID refuses a request, by the `reason` it sends (`params.name` is the file of `pending`). */
+const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefined) => string)> = {
+    revoked: "The agent is revoked already.",
+    notRevoked: "Only a revoked agent can be removed.",
+    driveNotReady: "The agent is offline or the drive has no disc.",
+    scanning: "The disc is being scanned already.",
+    notScanned: "The disc has not been scanned.",
+    noPlan: "There is no such plan or title.",
+    planIncomplete: "Every selected title needs an episode before the plan can be confirmed.",
+    ripNotReady: "The agent is offline, or the disc has no confirmed plan.",
+    agentOffline: "The agent is offline.",
+    notRipping: "The disc is not being ripped.",
+    ripping: "The disc is being ripped. Stop it first.",
+    oneTitle: "A film is one title: select only one.",
+    pending: (name) => `${name ?? "A title"} is on its way to the library already. Retry or discard it first, or untick that title.`,
+    noItem: "That title is not waiting for its file.",
+    nothingToRetry: "There is nothing to try again in this job.",
+    discMissing: "Put the disc back in the drive it was ripped in.",
+    notDiscardable: "Only a title that is done, failed, stopped or waiting can be discarded.",
+};
+
+/** The text of a refusal of the rip page, or the fallback when the reason is not one of them. */
+const refusalText = (params: Record<string, string | number> | undefined, fallback: string): string => {
+    const text = params?.reason === undefined ? undefined : RIP_REFUSALS[params.reason as RipRefusal];
+    return typeof text === "function" ? text(params?.name) : (text ?? fallback);
+};
 
 /** The wording of the errors VID answers with. What the BFF sends in `params` makes the text say what it is about. */
 const VID_ERROR_MESSAGES: ErrorCodeMessageMap = {
     NOT_FOUND: (params) => (params?.resource ? `There is no such ${params.resource}.` : "It could not be found."),
-    ALREADY_EXISTS: (params) => (params?.name ? `“${params.name}” already exists.` : "That already exists."),
+    ALREADY_EXISTS: (params) => refusalText(params, params?.name ? `“${params.name}” already exists.` : "That already exists."),
     CONFLICT: (params) => (params?.resource ? `That cannot be done while the ${params.resource} plays.` : "That cannot be done right now."),
     UNREACHABLE: (params) => (params?.resource ? `The ${params.resource} could not be reached.` : "It could not be reached."),
-    INVALID_STATE: "That cannot be done right now.",
-    NOT_READY: "That cannot be done right now.",
+    INVALID_STATE: (params) => refusalText(params, "That cannot be done right now."),
+    NOT_READY: (params) => refusalText(params, "That cannot be done right now."),
     INVALID_FILE_TYPE: "That is not a video that can be used.",
     SYSTEM_BUSY: "Too many uploads at once. Try again when one is done.",
     DISCONNECTED: "The connection broke. Resume when it is back.",

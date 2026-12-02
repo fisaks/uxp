@@ -4,6 +4,7 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import React from "react";
 import { KeptAudioText, PlanLanguages } from "./PlanLanguages";
 import { sendChoose, sendConfirm, sendPlan } from "./ripActions";
+import { STATE_TEXT } from "./RipJobs";
 
 const warningText = (warning: PlanWarning): string => {
     switch (warning.type) {
@@ -19,6 +20,8 @@ const warningText = (warning: PlanWarning): string => {
             return warning.by === "library"
                 ? `Title #${warning.title}: episode ${warning.episode} is in the library already.`
                 : `Title #${warning.title}: episode ${warning.episode} is claimed by another disc.`;
+        case "filmTaken":
+            return warning.by === "library" ? "This film is in the library already." : "Another disc is ripping this film.";
         case "labelSeason":
             return `The disc label says season ${warning.label}, the plan is for season ${warning.chosen}.`;
     }
@@ -75,12 +78,19 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
                         <Stack direction="row" spacing={1} alignItems="center">
                             <Checkbox
                                 size="small"
+                                disabled={title.existing !== undefined}
                                 checked={title.selected}
                                 onChange={(event) => change(title.index, { selected: event.target.checked })}
                             />
                             <Typography variant="body2" sx={{ flexGrow: 1 }}>
                                 #{title.index} · {Math.round((info?.durationSeconds ?? 0) / 60)} min
                             </Typography>
+                            {title.existing !== undefined && (
+                                <>
+                                    {title.episode !== undefined && <Typography variant="caption">{`Episode ${title.episode}`}</Typography>}
+                                    <Chip size="small" variant="outlined" label={`This disc: ${STATE_TEXT[title.existing].toLowerCase()}`} />
+                                </>
+                            )}
                             {isSeries && title.selected && (
                                 <Select
                                     size="small"

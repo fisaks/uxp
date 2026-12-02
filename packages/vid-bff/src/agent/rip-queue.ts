@@ -20,6 +20,7 @@ import { randomBytes } from "crypto";
 import fs from "fs";
 import { readFile } from "fs/promises";
 import path from "path";
+import { invalidState, notReady, refuse } from "./agent-errors";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
 
@@ -65,7 +66,6 @@ const KEEPS_FILES_ON_AGENT: RipItemState[] = ["ripping", "ripped", "converting"]
 
 const key = (job: string, title: number) => `${job}/${title}`;
 
-const invalid = (message: string) => new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message });
 
 /**
  * What is to become of the discs that are ripped: one job per confirmed plan, one item per title. It is saved, so it survives a restart of
@@ -139,12 +139,34 @@ export class RipQueue {
         );
     }
 
+    /**
+     * The items of the jobs of the disc that is in a drive (the same agent, drive and label) for this film or season, by title. A canceled item
+     * is not one: it has nothing left, and the title can be ripped again.
+     */
+    ownItems(disc: { agentId: string; drive: string; label?: string }, tmdbId: number, season: number | undefined): Map<number, RipItem> {
+        const own = new Map<number, RipItem>();
+        for (const job of this.jobs.filter((candidate) => candidate.agentId === disc.agentId && candidate.drive === disc.drive && candidate.label === disc.label)) {
+            if (job.match.tmdbId === tmdbId && job.season === season) {
+                job.items.filter((item) => item.state !== "canceled").forEach((item) => own.set(item.title, item));
+            }
+        }
+        return own;
+    }
+
+    /** Whether a job that is not finished is ripping the film. The jobs of the disc that is in the drive `except` are left out, as for `claimed`. */
+    filmClaimed(tmdbId: number, except?: { agentId: string; drive: string; label?: string }): boolean {
+        return this.jobs
+            .filter((job) => job.match.tmdbId === tmdbId && job.match.kind === "movie")
+            .filter((job) => !(except && job.agentId === except.agentId && job.drive === except.drive && job.label === except.label))
+            .some((job) => job.items.some((item) => !INACTIVE.includes(item.state)));
+    }
+
     /** Makes the job of a confirmed plan, its items ripping. Refused when a title is already on its way to the same file. */
     create(agentId: string, drive: string, label: string | undefined, plan: DiscPlan, disc: ClassifiedDisc): RipJob {
         const selected = plan.titles.filter((title) => title.selected);
         const { match } = plan;
         if (match.kind === "movie" && selected.length > 1) {
-            throw invalid("A film is one title: select one");
+            throw invalidState("oneTitle", "A film is one title: select one");
         }
         const category: MovieCategory = match.kind === "tv" ? "tv" : plan.kids ? "kids" : "movies";
         const items: RipItem[] = selected.map((title) => {
@@ -157,7 +179,7 @@ export class RipQueue {
         });
         for (const item of items) {
             if (this.pending(item.category, item.file)) {
-                throw invalid(`${item.file} is on its way to the library already: retry or discard it first`);
+                throw refuse(ErrorCodes.ALREADY_EXISTS, "pending", `${item.file} is on its way to the library already`, { name: item.file });
             }
         }
         const job: RipJob = {
@@ -243,7 +265,7 @@ export class RipQueue {
         const found = this.jobs.find((candidate) => candidate.id === job);
         const item = found?.items.find((candidate) => candidate.title === title);
         if (!found || item?.state !== "converting") {
-            throw invalid("There is no such item waiting for its file");
+            throw invalidState("noItem", "There is no such item waiting for its file");
         }
         this.ingested.set(key(job, title), { file, subtitles });
         await this.finish(found, item);
@@ -258,13 +280,13 @@ export class RipQueue {
         const found = this.jobs.find((candidate) => candidate.id === job);
         const items = found?.items.filter((candidate) => ["failed", "canceled"].includes(candidate.state)) ?? [];
         if (!found || items.length === 0) {
-            throw invalid("There is nothing in the job to try again");
+            throw invalidState("nothingToRetry", "There is nothing in the job to try again");
         }
         const reRip = items.filter((item) => !this.probes.has(key(job, item.title)) && !this.ingested.has(key(job, item.title)));
         if (reRip.length > 0) {
             const drive = this.deps.drive(found.agentId, found.drive);
             if (!drive?.hasDisc || drive.label !== found.label) {
-                throw invalid("Put the disc back in the drive it was ripped in");
+                throw notReady("discMissing", "The disc is not in the drive it was ripped in");
             }
         }
         for (const item of items.filter((candidate) => !reRip.includes(candidate))) {
@@ -293,7 +315,7 @@ export class RipQueue {
         const found = this.jobs.find((candidate) => candidate.id === job);
         const item = found?.items.find((candidate) => candidate.title === title);
         if (!found || !item || !["done", "failed", "canceled", "waiting-for-agent"].includes(item.state)) {
-            throw invalid("Only an item that is done, failed, canceled or waiting can be discarded");
+            throw invalidState("notDiscardable", "Only an item that is done, failed, canceled or waiting can be discarded");
         }
         const id = key(job, title);
         const staged = this.ingested.get(id);

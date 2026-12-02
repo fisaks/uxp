@@ -1,7 +1,7 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 type SaveErrorState = {
-    /** Why the last change of a clip was not saved. */
+    /** Why the last change of a clip was not saved, or an action of the rip page was refused. */
     message: string | undefined;
 };
 

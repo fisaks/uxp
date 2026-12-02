@@ -3,31 +3,42 @@ import {
 } from "@vid/common";
 import { runtimeFits } from "./identify-disc";
 
-/** The plan for a film: the feature (the main title, or else the longest) is ripped, nothing else. */
-const filmTitles = (disc: ClassifiedDisc): TitlePlan[] => {
+/** What this disc's own jobs already have of its titles, by title: they are not ripped again, and an episode keeps its number. */
+export type OwnItems = Map<number, { episode?: number }>;
+
+/** The plan for a film: the feature (the main title, or else the longest) is ripped, nothing else, unless this disc has ripped it already. */
+const filmTitles = (disc: ClassifiedDisc, own: OwnItems): TitlePlan[] => {
     const feature =
         disc.titles.find((title) => title.role === "main") ?? [...disc.titles].sort((a, b) => b.durationSeconds - a.durationSeconds)[0];
-    return disc.titles.map((title) => ({ index: title.index, selected: title.index === feature?.index }));
+    return disc.titles.map((title) => ({ index: title.index, selected: title.index === feature?.index && !own.has(title.index) }));
 };
 
-/** Why an episode is not free: another plan has claimed it, or the library has it. Undefined when it is free. */
-export type EpisodeTaken = (episode: number) => "claim" | "library" | undefined;
+/** Why an episode is not free: another plan has claimed it, or the library has it. Undefined when it is free. Without an episode it asks about a film. */
+export type EpisodeTaken = (episode?: number) => "claim" | "library" | undefined;
 
-/** The plan for a series: the titles that look like episodes, in disc order, get the lowest episodes of the season that are free. */
-const seriesTitles = (disc: ClassifiedDisc, taken: EpisodeTaken): TitlePlan[] => {
+/**
+ * The plan for a series: the titles that look like episodes, in disc order, get the lowest episodes of the season that are free. A title
+ * that this disc has an item for keeps its episode and is not ripped again; the episodes of those items are not given to another title.
+ */
+const seriesTitles = (disc: ClassifiedDisc, taken: EpisodeTaken, own: OwnItems): TitlePlan[] => {
     let next = 1;
+    const used = new Set([...own.values()].flatMap((item) => (item.episode === undefined ? [] : [item.episode])));
     return disc.titles.map((title) => {
+        const item = own.get(title.index);
+        if (item) {
+            return { index: title.index, selected: false, episode: item.episode };
+        }
         if (title.role !== "episode") {
             return { index: title.index, selected: false };
         }
-        while (taken(next)) {
+        while (taken(next) || used.has(next)) {
             next++;
         }
         return { index: title.index, selected: true, episode: next++ };
     });
 };
 
-/** What the user should look at in the titles of a plan. Only a series has any: a film is checked by its runtime when the candidates are listed. */
+/** What the user should look at in the titles of a plan. A film only has the warning that it is taken: it is checked by its runtime when the candidates are listed. */
 export const checkPlan = (
     disc: ClassifiedDisc,
     plan: Pick<DiscPlan, "match" | "season" | "episodes" | "titles">,
@@ -35,7 +46,8 @@ export const checkPlan = (
     taken: EpisodeTaken
 ): PlanWarning[] => {
     if (plan.match.kind !== "tv") {
-        return [];
+        const by = taken();
+        return by ? [{ type: "filmTaken", by }] : [];
     }
     const warnings: PlanWarning[] = [];
     const seen = new Set<number>();
@@ -87,9 +99,10 @@ export const buildPlan = (
     season: number | undefined,
     episodes: SeasonEpisode[],
     taken: EpisodeTaken,
-    labelSeason: number | undefined
+    labelSeason: number | undefined,
+    own: OwnItems
 ): DiscPlan => {
-    const titles = match.kind === "movie" ? filmTitles(disc) : seriesTitles(disc, taken);
+    const titles = match.kind === "movie" ? filmTitles(disc, own) : seriesTitles(disc, taken, own);
     const plan = {
         match,
         season: match.kind === "tv" ? season : undefined,
