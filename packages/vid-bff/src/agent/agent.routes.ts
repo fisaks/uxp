@@ -98,7 +98,7 @@ const isProbe = (probe: AgentRipTitleSavedMessage["probe"]) =>
 const isTitleSaved = ({ drive, job, title, sizeBytes, probe }: AgentRipTitleSavedMessage) =>
     isDriveId(drive) && isJob(job) && isCount(title) && isCount(sizeBytes) && isProbe(probe);
 
-const ITEM_STATES: AgentItem["state"][] = ["ripping", "ripped", "failed"];
+const ITEM_STATES: AgentItem["state"][] = ["ripping", "ripped", "converting", "converted", "failed"];
 const MAX_ITEMS = 500;
 
 const isItem = (item: AgentItem) =>

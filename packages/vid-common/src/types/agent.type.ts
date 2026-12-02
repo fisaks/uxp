@@ -409,8 +409,11 @@ export type AgentRipTitleSavedMessage = {
     probe: ProbeResult;
 };
 
-/** Where a title is on the agent's disk. `failed` keeps only the reason: nothing of the title is left. */
-export type AgentItemState = "ripping" | "ripped" | "failed";
+/**
+ * Where a title is on the agent's disk: `ripping`, `ripped` (the MKV waits for its conversion), `converting`, `converted` (the MP4 is made and
+ * waits to go to VID). `failed` keeps only the reason: nothing of the title is left.
+ */
+export type AgentItemState = "ripping" | "ripped" | "converting" | "converted" | "failed";
 
 /** One title the agent has, or had, on its disk. */
 export type AgentItem = {
@@ -419,7 +422,7 @@ export type AgentItem = {
     state: AgentItemState;
     sizeBytes?: number;
     error?: string;
-    /** ffprobe of the MKV, for `ripped`. */
+    /** ffprobe of the MKV, for every state but `ripping` and `failed`. */
     probe?: ProbeResult;
 };
 

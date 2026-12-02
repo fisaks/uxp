@@ -82,6 +82,8 @@ export class RipQueue {
     /** What the MP4 of an item must have. */
     private readonly expected = new Map<string, AgentConvertMessage["expected"]>();
     private readonly ingested = new Map<string, Ingested>();
+    /** The items the agent is running ffmpeg for now. An item can be `converting` after that, waiting for its MP4 to be uploaded. */
+    private readonly running = new Set<string>();
     /** How many audio tracks the plan kept, to tell when ffprobe of the file says something else. */
     private readonly plannedAudio = new Map<string, number>();
 
@@ -246,7 +248,9 @@ export class RipQueue {
     /** The agent made the MP4 (it is on its way) or failed to. Another conversion may start. */
     convertResult(agentId: string, message: AgentConvertResultMessage) {
         const item = this.item(agentId, message.job, message.title);
+        this.running.delete(key(message.job, message.title));
         if (item?.state !== "converting") {
+            this.pump(agentId);
             return;
         }
         if (message.error) {
@@ -326,6 +330,7 @@ export class RipQueue {
         for (const map of [this.probes, this.expected, this.ingested, this.plannedAudio]) {
             map.delete(id);
         }
+        this.running.delete(id);
         found.items = found.items.filter((candidate) => candidate !== item);
         if (found.items.length === 0) {
             this.jobs = this.jobs.filter((candidate) => candidate !== found);
@@ -335,6 +340,9 @@ export class RipQueue {
 
     /** The agent is gone. It goes on ripping and keeps its files, so what it had waits for the list it sends when it is back. */
     disconnected(agentId: string) {
+        for (const job of this.jobs.filter((candidate) => candidate.agentId === agentId)) {
+            job.items.forEach((item) => this.running.delete(key(job.id, item.title)));
+        }
         for (const item of this.itemsOf(agentId)) {
             if (KEEPS_FILES_ON_AGENT.includes(item.state)) {
                 this.set(item, { state: "waiting-for-agent", percent: undefined });
@@ -352,9 +360,13 @@ export class RipQueue {
                 const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
                 if (reported?.state === "ripping") {
                     this.set(item, { state: "ripping" });
-                } else if (reported?.state === "ripped" && reported.probe) {
+                } else if ((reported?.state === "ripped" || reported?.state === "converting" || reported?.state === "converted") && reported.probe) {
                     this.probes.set(key(job.id, item.title), reported.probe);
-                    this.set(item, { state: "ripped", sizeBytes: reported.sizeBytes });
+                    // A converted title waits on the agent for its upload: it counts as converting until it is filed.
+                    if (reported.state === "converting") {
+                        this.running.add(key(job.id, item.title));
+                    }
+                    this.set(item, reported.state === "ripped" ? { state: "ripped", sizeBytes: reported.sizeBytes } : { state: "converting", sizeBytes: reported.sizeBytes, percent: reported.state === "converted" ? 100 : 0 });
                 } else {
                     this.probes.delete(key(job.id, item.title));
                     this.set(item, { state: "failed", error: (reported?.state === "failed" && reported.error) || "The files on the agent's computer are gone" });
@@ -404,7 +416,7 @@ export class RipQueue {
 
     /** Starts the conversion of the oldest saved title, unless the agent is converting one: it does one at a time. */
     private pump(agentId: string) {
-        if (this.itemsOf(agentId).some((item) => item.state === "converting")) {
+        if (this.jobs.some((job) => job.agentId === agentId && job.items.some((item) => this.running.has(key(job.id, item.title))))) {
             return;
         }
         for (const job of this.jobs.filter((candidate) => candidate.agentId === agentId)) {
@@ -437,6 +449,7 @@ export class RipQueue {
                 return false;
             }
             this.expected.set(key(job.id, item.title), plan.expected);
+            this.running.add(key(job.id, item.title));
             this.set(item, { state: "converting", percent: 0 });
             return true;
         } catch (error) {

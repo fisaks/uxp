@@ -11,6 +11,9 @@ const HDR_TRANSFERS = new Set(["arib-std-b67", "smpte2084"]);
 /** HDR (BT.2020, HLG or PQ) to SDR BT.709: without it the picture is grey and flat in a browser. */
 const TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
 
+/** The chapters of a disc title become a text track in the mp4, which nothing here shows or plays. */
+const NO_CHAPTERS = ["-map_chapters", "-1"];
+
 /** A file the browser can play as it is: h264 video and aac audio (or no audio). Only the container may need changing. */
 export const isBrowserCompatible = (info: ProbeResult): boolean => {
     const video = info.streams.find((stream) => stream.codec_type === "video");
@@ -49,6 +52,9 @@ const keptAudio = (info: ProbeResult, options: KeepOptions): ProbeStream[] =>
 /** The most channels a track keeps (7.1). More is downmixed to this. */
 const MAX_AUDIO_CHANNELS = 8;
 
+/** The layout AAC gets for a channel count. A count alone (`-ac`) leaves the layout unknown, and some Windows players then play no sound. */
+const AAC_LAYOUTS: Record<number, string> = { 3: "3.0", 4: "4.0", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1" };
+
 /** The `-map` and codec arguments that make audio track `index` of the source output track `out`. Stereo stays stereo at 160k; surround
  * keeps its channels (at most 7.1), 5.1 at 384k and 7.1 at 512k, so it is not downmixed. */
 export const aacTrackArgs = (stream: ProbeStream, index: number, out: number): string[] => {
@@ -58,7 +64,7 @@ export const aacTrackArgs = (stream: ProbeStream, index: number, out: number): s
         "-c:a:" + out, "aac",
         "-disposition:a:" + out, out === 0 ? "default" : "0",
         "-b:a:" + out, channels > 6 ? "512k" : channels > 2 ? "384k" : "160k",
-        ...(channels > 2 ? ["-ac:" + out, String(Math.min(channels, MAX_AUDIO_CHANNELS))] : []),
+        ...(channels > 2 ? ["-filter:a:" + out, `aformat=channel_layouts=${AAC_LAYOUTS[Math.min(channels, MAX_AUDIO_CHANNELS)]}`] : []),
     ];
 };
 
@@ -113,7 +119,7 @@ export const planConversion = (probes: ProbeResult[], options: KeepOptions): Con
     if (mode === "copy") {
         // The kept tracks are copied, the original language first so that it is the default.
         const maps = kept.flatMap((stream, out) => ["-map", `0:a:${audio.indexOf(stream)}`, `-disposition:a:${out}`, out === 0 ? "default" : "0"]);
-        ffmpegArgs = ["-i", INPUT_PLACEHOLDER, "-map", "0:v:0", ...maps, "-c", "copy", "-movflags", "+faststart", OUTPUT_PLACEHOLDER];
+        ffmpegArgs = ["-i", INPUT_PLACEHOLDER, "-map", "0:v:0", ...maps, "-c", "copy", "-movflags", "+faststart", ...NO_CHAPTERS, OUTPUT_PLACEHOLDER];
     } else {
         ffmpegArgs = [
             ...(concat ? ["-f", "concat", "-safe", "0"] : []),
@@ -122,7 +128,7 @@ export const planConversion = (probes: ProbeResult[], options: KeepOptions): Con
             "-vf", videoFilter(first),
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             ...audioArgs(first, options),
-            "-movflags", "+faststart", OUTPUT_PLACEHOLDER,
+            "-movflags", "+faststart", ...NO_CHAPTERS, OUTPUT_PLACEHOLDER,
         ];
     }
 
