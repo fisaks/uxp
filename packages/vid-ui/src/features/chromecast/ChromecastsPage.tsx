@@ -17,6 +17,7 @@ import {
     TextField,
     Slider,
     Stack,
+    Switch,
     Typography,
 } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
@@ -33,6 +34,7 @@ import {
     useConfirmTvPairingMutation,
     useForgetTvPairingMutation,
     useSeekChromecastMutation,
+    useSetStereoOnlyMutation,
     useSetTvPowerMutation,
     useStartTvPairingMutation,
     useStopChromecastMutation,
@@ -166,6 +168,27 @@ const useRebootWait = (reachable: boolean) => {
         setWaiting(true);
     };
     return { waiting, timedOut, start };
+};
+
+/** Whether the device gets stereo: a TV that cannot play surround sound otherwise fails on a film that has it. */
+const StereoOnly: React.FC<{ device: ChromecastInfo }> = ({ device }) => {
+    const [setStereoOnly, { isLoading }] = useSetStereoOnlyMutation();
+    return (
+        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+            <Box>
+                <Typography color="text.secondary">Stereo only</Typography>
+                <Typography variant="caption" color="text.secondary">
+                    For TVs that cannot play surround sound. Applies from the next cast.
+                </Typography>
+            </Box>
+            <Switch
+                checked={device.stereoOnly}
+                disabled={isLoading}
+                onChange={(event) => void setStereoOnly({ deviceId: device.id, stereoOnly: event.target.checked })}
+                slotProps={{ input: { "aria-label": "Stereo only" } }}
+            />
+        </Stack>
+    );
 };
 
 /** Pairing with a Philips TV: the TV shows a PIN, which is typed here. Needs someone at the TV. */
@@ -319,6 +342,7 @@ const DeviceCard: React.FC<{ device: ChromecastInfo }> = ({ device }) => {
                             />
                         )}
                         {device.powerControl && device.powerControl !== "unavailable" && <TvPairing device={device} />}
+                        <StereoOnly device={device} />
                     </Box>
                     <Stack direction="row" spacing={1}>
                         <Button

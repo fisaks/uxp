@@ -136,7 +136,11 @@ const GroupCard: React.FC<{ group: CastGroup; playing: boolean }> = ({ group, pl
     const { state, stop } = useCast();
     const [editing, setEditing] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const names = group.deviceIds.map((id) => state?.devices.find((d) => d.id === id)?.name ?? "Not found");
+    const members = group.deviceIds.map((id) => state?.devices.find((d) => d.id === id));
+    const names = members.map((device) => device?.name ?? "Not found");
+    // One stream for the whole group, so a device that needs stereo makes it stereo for the others as well.
+    const stereoNames = members.flatMap((device) => (device?.stereoOnly ? [device.name] : []));
+    const mixed = stereoNames.length > 0 && stereoNames.length < members.length + (group.browser ? 1 : 0);
 
     return (
         <Card variant="outlined">
@@ -147,6 +151,11 @@ const GroupCard: React.FC<{ group: CastGroup; playing: boolean }> = ({ group, pl
                 <Typography variant="body2" color="text.secondary">
                     {[...names, ...(group.browser ? ["Player tab"] : [])].join(" · ")}
                 </Typography>
+                {mixed && (
+                    <Typography variant="body2" color="warning.main">
+                        {stereoNames.join(", ")} plays stereo only, so the whole group plays stereo.
+                    </Typography>
+                )}
                 <Stack direction="row" alignItems="center" sx={{ mt: 0.5, ml: -1 }}>
                     {playing ? (
                         <LabelledIconButton label="Stop the group, to change or delete it" onClick={() => stop(group.id)}>

@@ -11,6 +11,8 @@ export const castConfig = {
     /** The saved groups of Chromecasts that play in sync. */
     groupsFile: path.join(homeVideoConfig.cacheDir, "cast-groups.json"),
     /** The pairings with the TVs that can be switched on and off from here. */
+    /** What each Chromecast is set to, such as stereo only. */
+    deviceSettingsFile: path.join(homeVideoConfig.cacheDir, "cast-device-settings.json"),
     tvPairingsFile: path.join(homeVideoConfig.cacheDir, "tv-pairings.json"),
 };
 export type CastConfig = typeof castConfig;

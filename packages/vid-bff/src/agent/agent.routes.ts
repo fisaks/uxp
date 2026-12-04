@@ -12,6 +12,12 @@ import {
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentRegisterSchema,
+    RipUploadChunkSchema,
+    RipUploadParams,
+    UploadChunkQuery,
+    RipUploadRequest,
+    RipUploadSchema,
+    RipUploadSession,
     AgentConvertProgressMessage,
     AgentConvertResultMessage,
     AgentRipProgressMessage,
@@ -26,9 +32,11 @@ import {
 } from "@vid/common";
 import { randomBytes } from "crypto";
 import { FastifyInstance, FastifyRequest } from "fastify";
+import { Readable } from "stream";
 import { WebSocket } from "ws";
 import { AGENT_AUTH_TIMEOUT_MS, AGENT_PING_INTERVAL_MS, AGENT_TOKEN_REFRESH_MS } from "./agent.config";
 import { agentService } from "./agent.service";
+import { ripUploadService } from "./rip-upload.service";
 import { AgentRecord } from "./agent-store";
 
 const MAX_DRIVES = 16;
@@ -106,19 +114,22 @@ const isItem = (item: AgentItem) =>
     isCount(item.title) &&
     ITEM_STATES.includes(item.state) &&
     (item.sizeBytes === undefined || isCount(item.sizeBytes)) &&
+    (item.outputBytes === undefined || isCount(item.outputBytes)) &&
     isText(item.error, false) &&
     (item.state !== "ripped" || isProbe(item.probe as ProbeResult));
 
 const isItems = ({ items }: AgentItemsMessage) => Array.isArray(items) && items.length <= MAX_ITEMS && items.every(isItem);
 
-const isConvertProgress = ({ job, title, percent, stage, phase, phases }: AgentConvertProgressMessage) =>
+const isConvertProgress = ({ job, title, percent, stage, phase, phases, upload }: AgentConvertProgressMessage) =>
+    (upload === undefined || typeof upload === "boolean") &&
     isJob(job) &&
     isCount(title) &&
     isCount(percent) &&
     (stage === undefined || (typeof stage === "string" && stage.length <= 100)) &&
     (phase === undefined || (isCount(phase) && isCount(phases) && phase <= (phases as number)));
 
-const isConvertResult = ({ job, title, error }: AgentConvertResultMessage) => isJob(job) && isCount(title) && isText(error, false);
+const isConvertResult = ({ job, title, error, outputBytes }: AgentConvertResultMessage) =>
+    isJob(job) && isCount(title) && isText(error, false) && (outputBytes === undefined || isCount(outputBytes));
 
 /** What an agent may send once it is authenticated. */
 type AgentMessage =
@@ -221,6 +232,20 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
             const agent = agentService.authenticate(req.headers.authorization);
             return { id: agent.id, name: agent.name, fingerprint: agent.fingerprint, status: agent.status, version: agent.version, online: true, lastSeen: agent.lastSeen, drives: [] };
         });
+
+        /** Starts the upload of a file of an item, or says where the stopped one is. The agent sends the subtitle files first and the MP4 last. */
+        scope.post(`${AGENT_API_PATH}/uploads`, { schema: RipUploadSchema }, async (req: FastifyRequest<{ Body: RipUploadRequest }>): Promise<RipUploadSession> => {
+            return ripUploadService.create(agentService.authenticate(req.headers.authorization), req.body);
+        });
+
+        /** One chunk, as the raw body (`application/octet-stream`), written at `offset`. */
+        scope.put(
+            `${AGENT_API_PATH}/uploads/:id`,
+            { schema: RipUploadChunkSchema },
+            async (req: FastifyRequest<{ Params: RipUploadParams; Querystring: UploadChunkQuery }>): Promise<RipUploadSession> => {
+                return ripUploadService.append(agentService.authenticate(req.headers.authorization), req.params.id, req.query.offset, req.body as Readable);
+            }
+        );
 
         scope.get(AGENT_WS_PATH, { websocket: true }, (socket, request) => {
             const nonce = randomBytes(32);

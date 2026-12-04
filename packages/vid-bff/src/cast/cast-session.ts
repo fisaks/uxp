@@ -20,6 +20,9 @@ const HEARTBEAT_TIMEOUT_MS = 15000;
 const STATUS_POLL_MS = 5000;
 // From the connection until the media is loaded and answers: a device that never does has failed.
 const LOAD_TIMEOUT_MS = 20000;
+// A lost connection to a clip that plays is tried again this many times, this long apart, before the session fails.
+const RECONNECT_ATTEMPTS = 3;
+const RECONNECT_DELAY_MS = 5000;
 
 /** What the session knows: the snapshot without the queue, which the service adds. */
 export type SessionSnapshot = Omit<CastSessionSnapshot, "queue">;
@@ -93,6 +96,9 @@ export class CastSession {
     private loaded = false;
     private closed = false;
     private rejected = false;
+    private reconnects = 0;
+    /** True from a lost connection until the clip answers again: the connection only looks at what plays, it does not load. */
+    private reconnecting = false;
     private playedToEnd = false;
 
     constructor(
@@ -145,10 +151,18 @@ export class CastSession {
         }
         const client = new Client();
         this.client = client;
-        client.on("error", (error) => this.fail("Could not reach the Chromecast", error));
-        client.on("close", () => this.fail("The connection to the Chromecast closed"));
+        client.on("error", (error) => client === this.client && this.connectionLost("Could not reach the Chromecast", error));
+        client.on("close", () => client === this.client && this.connectionLost("The connection to the Chromecast closed"));
         client.connect({ host: this.device.host, port: CAST_PORT }, () => this.open(client));
         this.loadTimer = setTimeout(() => this.fail("The Chromecast did not start the video"), LOAD_TIMEOUT_MS);
+    }
+
+    /** Connects when what the clip needs is ready, e.g. a file that is made first. The session fails when it cannot be made. */
+    connectWhenReady(ready: Promise<unknown>, delayMs = 0) {
+        ready.then(
+            () => this.connect(delayMs),
+            (error) => this.fail("The video could not be prepared for the Chromecast", error)
+        );
     }
 
     play() {
@@ -207,6 +221,8 @@ export class CastSession {
     }
 
     private open(client: Client) {
+        // The clock starts now: the session can have waited for a file to be made before it connected.
+        this.lastPong = Date.now();
         const connection = client.createChannel(SENDER, RECEIVER, NS_CONNECTION, "JSON");
         const heartbeat = client.createChannel(SENDER, RECEIVER, NS_HEARTBEAT, "JSON");
         const receiver = client.createChannel(SENDER, RECEIVER, NS_RECEIVER, "JSON");
@@ -225,14 +241,14 @@ export class CastSession {
         this.timers.push(
             setInterval(() => {
                 if (Date.now() - this.lastPong > HEARTBEAT_TIMEOUT_MS) {
-                    this.fail("The Chromecast stopped answering");
+                    this.connectionLost("The Chromecast stopped answering");
                     return;
                 }
                 this.send(heartbeat, { type: "PING" });
             }, HEARTBEAT_INTERVAL_MS),
             setInterval(() => this.media && this.send(this.media, { type: "GET_STATUS" }), STATUS_POLL_MS)
         );
-        if (this.source.kind === "join") {
+        if (this.source.kind === "join" || this.reconnecting) {
             // Only asks what runs: a launch would start the receiver, and wake a TV, that has nothing to show.
             this.send(receiver, { type: "GET_STATUS" });
             return;
@@ -265,7 +281,7 @@ export class CastSession {
         connection.send({ type: "CONNECT" });
         media.on("message", (data) => this.onMediaMessage(data));
         const { source } = this;
-        if (source.kind === "join") {
+        if (this.reconnecting || source.kind === "join") {
             this.send(media, { type: "GET_STATUS" });
             return;
         }
@@ -324,6 +340,8 @@ export class CastSession {
             return;
         }
         this.loaded = true;
+        this.reconnects = 0;
+        this.reconnecting = false;
         clearTimeout(this.loadTimer);
         this.set({
             ...(status.activeTrackIds && { subtitle: status.activeTrackIds.length > 0 ? status.activeTrackIds[0] - 1 : null }),
@@ -377,6 +395,38 @@ export class CastSession {
         } catch (error) {
             this.fail("The Chromecast did not take the command", error);
         }
+    }
+
+    /**
+     * The connection is gone. A clip that plays goes on playing on the device, so the session connects again and looks at what plays,
+     * a few times, before it gives up. A clip that has not started has nothing to keep.
+     */
+    private connectionLost(error: string, cause?: unknown) {
+        if (this.finished || this.closed) {
+            return;
+        }
+        if (!this.loaded || this.reconnects >= RECONNECT_ATTEMPTS) {
+            this.fail(error, cause);
+            return;
+        }
+        this.reconnects++;
+        AppLogger.warn(undefined, {
+            message: `[Cast] ${this.device.name}: ${error}, connecting again (${this.reconnects} of ${RECONNECT_ATTEMPTS})`,
+            error: cause,
+        });
+        const dead = this.client;
+        this.client = undefined;
+        this.cleanup();
+        try {
+            dead?.close();
+        } catch {
+            // Already closed.
+        }
+        this.media = undefined;
+        this.receiver = undefined;
+        this.appSessionId = undefined;
+        this.reconnecting = true;
+        this.timers.push(setTimeout(() => this.connect(), RECONNECT_DELAY_MS));
     }
 
     private fail(error: string, cause?: unknown) {

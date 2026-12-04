@@ -246,7 +246,10 @@ export type RipItem = {
     step?: number;
     steps?: number;
     error?: string;
+    /** The MKV the rip saved. */
     sizeBytes?: number;
+    /** The MP4 the conversion made, from the moment it is made until the item is filed. */
+    outputBytes?: number;
 };
 
 /** What the plan of one disc turned into: it stays until its items are filed or discarded. A job belongs to the agent and the drive that ripped it. */
@@ -426,6 +429,8 @@ export type AgentItem = {
     title: number;
     state: AgentItemState;
     sizeBytes?: number;
+    /** Size of the MP4, for `converted`. */
+    outputBytes?: number;
     error?: string;
     /** ffprobe of the MKV, for every state but `ripping` and `failed`. */
     probe?: ProbeResult;
@@ -466,6 +471,8 @@ export type AgentConvertProgressMessage = {
     /** The phase of the conversion (1 is the MP4, then one per subtitle language that is read) and how many phases the agent will run. */
     phase?: number;
     phases?: number;
+    /** The agent is sending the files to VID: the last step of the item, the percent counts all its files. */
+    upload?: boolean;
 };
 
 /** Sent by the agent when a conversion it was asked for is over. The MP4 follows by upload, which is what `error` missing promises. */
@@ -474,6 +481,50 @@ export type AgentConvertResultMessage = {
     job: string;
     title: number;
     error?: string;
+    /** Size of the MP4 that was made. */
+    outputBytes?: number;
+};
+
+/** Sent to the agent when an item is in the library: it deletes its MKV and MP4. VID repeats it when the agent reports an item that is done. */
+export type AgentItemFiledMessage = {
+    type: "item_filed";
+    job: string;
+    title: number;
+};
+
+/** The largest file a rip upload takes: 100 GiB (107 374 182 400 bytes). A Blu-ray or UHD copy can pass 50; the free space of the library is the real limit. */
+export const RIP_UPLOAD_MAX_BYTES = 100 * 1024 * 1024 * 1024;
+
+/** The `stage` of the progress the agent sends while it sends the files (the Go agent uses the same text): the page shows the item as sending, not converting. */
+export const RIP_UPLOAD_STAGE = "Sending to VID";
+
+/** The MP4 of an item, or one of its WebVTT files. */
+export type RipUploadKind = "mp4" | "subtitle";
+
+/**
+ * Starts an upload of the agent, or finds the one that was stopped: the same job, title, kind and suffix always give the same upload. The
+ * agent sends the SHA-256 of the whole file; VID checks it when the last byte is in.
+ */
+export type RipUploadRequest = {
+    job: string;
+    title: number;
+    kind: RipUploadKind;
+    /** The end of the file name for a subtitle, after the base name of the MP4, as in the `convert` message. */
+    suffix?: string;
+    sizeBytes: number;
+    /** SHA-256 of the file, 64 hex digits. */
+    sha256: string;
+};
+
+/** Where an upload is: the next chunk starts at `offset`. `complete` means VID has all the bytes and they match the hash. */
+export type RipUploadSession = {
+    id: string;
+    offset: number;
+    complete: boolean;
+};
+
+export type RipUploadParams = {
+    id: string;
 };
 
 /** Prefix of what the agent signs, so a signature made for another purpose never passes. */

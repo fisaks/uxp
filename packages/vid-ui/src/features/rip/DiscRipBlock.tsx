@@ -3,8 +3,8 @@ import { DiscPlan, DriveRip } from "@vid/common";
 import React from "react";
 import { sendCancelRip, sendRip } from "./ripActions";
 import { useActionError } from "./useActionError";
+import { sizeText } from "./DiscIdentityBlock";
 
-const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 /** Ripping the confirmed plan: the button, how far it has come, and how it ended. */
 export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: DiscPlan; rip?: DriveRip }> = ({

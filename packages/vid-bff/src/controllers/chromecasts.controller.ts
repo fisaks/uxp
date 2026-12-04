@@ -4,6 +4,8 @@ import {
     CastDeviceParamsSchema,
     CastSeekRequest,
     CastSeekSchema,
+    CastStereoRequest,
+    CastStereoSchema,
     ChromecastsState,
     TvPairConfirmRequest,
     TvPairConfirmSchema,
@@ -63,5 +65,10 @@ export class ChromecastsController {
     @Route("post", "/chromecasts/:deviceId/tv-power", { authenticate: true, schema: TvPowerSchema })
     async setTvPower(req: FastifyRequest<{ Params: CastDeviceParams; Body: TvPowerRequest }>): Promise<ChromecastsState> {
         return castService.monitor.setTvPower(req.params.deviceId, req.body.state);
+    }
+
+    @Route("post", "/chromecasts/:deviceId/stereo", { authenticate: true, schema: CastStereoSchema })
+    async setStereoOnly(req: FastifyRequest<{ Params: CastDeviceParams; Body: CastStereoRequest }>): Promise<ChromecastsState> {
+        return castService.setStereoOnly(req.params.deviceId, req.body.stereoOnly);
     }
 }

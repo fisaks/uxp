@@ -24,7 +24,7 @@ const durationText = (seconds: number) => {
     return h > 0 ? `${h}:${m}:${s}` : `${Number(m)}:${s}`;
 };
 
-const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+export const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 const titleText = (title: ClassifiedTitle) =>
     [

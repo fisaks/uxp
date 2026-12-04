@@ -6,6 +6,7 @@ import { WebSocket } from "ws";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { FoundDevice } from "./cast-discovery";
 import { castConfig } from "./cast.config";
+import { CastDeviceSettings } from "./cast-device-settings";
 import { ChromecastWatcher } from "./chromecast-watcher";
 import { TvPower } from "./tv-power";
 
@@ -20,6 +21,7 @@ export class ChromecastMonitor {
     private readonly watchers = new Map<string, ChromecastWatcher>();
     private last = "";
     private readonly tvPower = new TvPower(castConfig.tvPairingsFile);
+    readonly settings = new CastDeviceSettings(castConfig.deviceSettingsFile);
     private tvPowerLoaded?: Promise<void>;
 
     constructor(
@@ -35,7 +37,7 @@ export class ChromecastMonitor {
     /** Starts watching the device, or again after it came back at another address. */
     async watch(device: FoundDevice) {
         this.watchers.get(device.id)?.stop();
-        this.tvPowerLoaded ??= this.tvPower.load();
+        this.tvPowerLoaded ??= Promise.all([this.tvPower.load(), this.settings.load()]).then(() => undefined);
         await this.tvPowerLoaded;
         const watcher = new ChromecastWatcher(device, this.clipOf, () => this.publish(), this.tvPower);
         this.watchers.set(device.id, watcher);
@@ -53,7 +55,10 @@ export class ChromecastMonitor {
     }
 
     getState(): ChromecastsState {
-        const devices = [...this.watchers.values()].map((watcher) => watcher.snapshot);
+        const devices = [...this.watchers.values()].map((watcher) => ({
+            ...watcher.snapshot,
+            stereoOnly: this.settings.stereoOnly(watcher.device.id),
+        }));
         return { devices: devices.sort((a, b) => a.name.localeCompare(b.name)) };
     }
 
@@ -123,6 +128,14 @@ export class ChromecastMonitor {
         await this.tvPower.forget(deviceId);
         AppLogger.info(undefined, { message: `[Cast] Forgot the power control pairing of "${watcher.device.name}"` });
         await watcher.refreshPower();
+        return this.getState();
+    }
+
+    async setStereoOnly(deviceId: string, stereoOnly: boolean): Promise<ChromecastsState> {
+        const watcher = this.watcher(deviceId);
+        await this.settings.setStereoOnly(deviceId, stereoOnly);
+        AppLogger.info(undefined, { message: `[Cast] "${watcher.device.name}" ${stereoOnly ? "plays stereo only" : "plays surround again"}` });
+        this.publish();
         return this.getState();
     }
 

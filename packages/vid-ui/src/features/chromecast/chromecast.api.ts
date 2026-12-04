@@ -38,6 +38,10 @@ export const chromecastApi = vidApi.injectEndpoints({
                 ...deviceUrl(deviceId, "tv-power"),
                 data: { state },
             })),
+            setStereoOnly: command<{ deviceId: string; stereoOnly: boolean }>(({ deviceId, stereoOnly }) => ({
+                ...deviceUrl(deviceId, "stereo"),
+                data: { stereoOnly },
+            })),
             seekChromecast: command<{ deviceId: string; positionSec: number }>(({ deviceId, positionSec }) => ({
                 ...deviceUrl(deviceId, "seek"),
                 data: { positionSec },
@@ -57,4 +61,5 @@ export const {
     useConfirmTvPairingMutation,
     useForgetTvPairingMutation,
     useSetTvPowerMutation,
+    useSetStereoOnlyMutation,
 } = chromecastApi;

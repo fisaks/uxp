@@ -181,7 +181,11 @@ export type MovieSubtitleUpdate = {
     subtitle: number | null;
 };
 
-/** The query of the movie stream route: the signature, and the audio track to play when it is not the first. */
+/**
+ * The query of the movie stream route: the signature, the audio track to play when it is not the first, and `stereo` for a device
+ * that cannot play surround sound, which gets the track as stereo.
+ */
 export type MovieStreamQuery = HomeVideoStreamQuery & {
     audio?: number;
+    stereo?: boolean;
 };

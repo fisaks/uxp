@@ -5,10 +5,11 @@ import { randomBytes } from "crypto";
 import { createWriteStream } from "fs";
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "fs/promises";
 import path from "path";
-import { Readable, Transform } from "stream";
+import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { homeVideoConfig, UPLOADS_FOLDER } from "../home-video/home-video.config";
 import { homeVideoService } from "../home-video/home-video.service";
+import { limitBytes } from "./limit-bytes";
 import { filmedDate, makeMp4, probeUpload } from "./upload-converter";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { ACTIVE_UPLOAD_MS, CLEANUP_INTERVAL_MS, MAX_SESSIONS_PER_USER, STALE_UPLOAD_MS, UPLOAD_FREE_SPACE_FACTOR, uploadConfig } from "./upload.config";
@@ -38,21 +39,6 @@ const OUTPUT_EXTENSION = ".out";
 const PROGRESS_PUSH_MS = 2000;
 
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such upload", params: { resource: "upload" } });
-
-/** Stops a chunk that is larger than it may be, so a client cannot write more than it announced. */
-const limitBytes = (max: number) => {
-    let seen = 0;
-    return new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
-            seen += chunk.length;
-            if (seen > max) {
-                callback(new AppErrorV2({ code: ErrorCodes.FILE_TOO_LARGE, message: "The chunk is larger than the upload allows" }));
-                return;
-            }
-            callback(null, chunk);
-        },
-    });
-};
 
 /**
  * Resumable uploads. An upload is a `<id>.part` file and a `<id>.json` with its owner and size. The size of the part file is

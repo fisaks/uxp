@@ -3,6 +3,7 @@ import { VIDEO_ID_PATTERN } from "../types/video-id";
 import {
     CAST_PLAYBACK_RATES,
     CastDeviceParams,
+    CastStereoRequest,
     CastQueueRequest,
     CastRateRequest,
     CastSeekRequest,
@@ -114,3 +115,13 @@ export const TvPowerSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<TvPowerRequest, undefined, CastDeviceParams>;
+
+export const CastStereoSchema = {
+    params: CastDeviceParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { stereoOnly: { type: "boolean" } },
+        required: ["stereoOnly"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<CastStereoRequest, undefined, CastDeviceParams>;

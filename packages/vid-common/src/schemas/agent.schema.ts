@@ -1,5 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
-import { AgentRegisterRequest } from "../types/agent.type";
+import { AgentRegisterRequest, RIP_UPLOAD_MAX_BYTES, RipUploadParams, RipUploadRequest } from "../types/agent.type";
+import { UploadChunkQuery } from "../types/upload.type";
 
 const ID_PATTERN = "^[0-9a-f]{16}$";
 
@@ -102,3 +103,35 @@ export const RipItemSchema = {
     required: ["job", "title"],
     additionalProperties: false,
 };
+
+/** The body of a rip upload. The size is checked against the limit by the service, so the agent gets FILE_TOO_LARGE and not a validation error. */
+export const RipUploadSchema = {
+    body: {
+        type: "object",
+        properties: {
+            job: { type: "string", pattern: "^[0-9a-f]{32}$" },
+            title: { type: "integer", minimum: 0 },
+            kind: { type: "string", enum: ["mp4", "subtitle"] },
+            suffix: { type: "string", pattern: "^\\.[A-Za-z0-9_-]{1,20}\\.vtt$" },
+            sizeBytes: { type: "integer", minimum: 1 },
+            sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+        },
+        required: ["job", "title", "kind", "sizeBytes", "sha256"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<RipUploadRequest, undefined, undefined>;
+
+export const RipUploadChunkSchema = {
+    params: {
+        type: "object",
+        properties: { id: { type: "string", pattern: "^[0-9a-f]{16}$" } },
+        required: ["id"],
+        additionalProperties: false,
+    },
+    querystring: {
+        type: "object",
+        properties: { offset: { type: "integer", minimum: 0, maximum: RIP_UPLOAD_MAX_BYTES } },
+        required: ["offset"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, UploadChunkQuery, RipUploadParams>;

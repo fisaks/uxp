@@ -5,6 +5,7 @@ import {
     AgentConvertProgressMessage,
     AgentConvertResultMessage,
     AgentItem,
+    AgentItemFiledMessage,
     AgentRipTitleSavedMessage,
     DiscPlan,
     MovieCategory,
@@ -48,7 +49,7 @@ export type RipLibrary = {
 export type RipQueueDeps = {
     library: RipLibrary;
     /** Sends to the agent; false when it is not online. */
-    send: (agentId: string, message: AgentConvertMessage) => boolean;
+    send: (agentId: string, message: AgentConvertMessage | AgentItemFiledMessage) => boolean;
     /** The drive as the agent last reported it. */
     drive: (agentId: string, drive: string) => { hasDisc: boolean; label?: string } | undefined;
     /** What is in a file: ffprobe. */
@@ -69,6 +70,8 @@ const KEEPS_FILES_ON_AGENT: RipItemState[] = ["ripping", "ripped", "converting"]
 
 /** Steps of an item before its conversion: preparing the title (opening the disc) and saving it. */
 const RIP_STEPS = 2;
+/** The step after the conversion: the agent sends the files to VID. */
+const UPLOAD_STEPS = 1;
 
 /** A disc in a drive: where it is and what it is. */
 export type DiscRef = { agentId: string; drive: string; label?: string; signature?: string };
@@ -257,7 +260,8 @@ export class RipQueue {
         const item = this.item(agentId, message.job, message.title);
         if (item?.state === "converting") {
             const phases = message.phases ?? 1;
-            this.set(item, { percent: Math.min(100, Math.round(message.percent)), stage: message.stage, step: RIP_STEPS + (message.phase ?? 1), steps: RIP_STEPS + phases }, false);
+            const steps = RIP_STEPS + phases + UPLOAD_STEPS;
+            this.set(item, { percent: Math.min(100, Math.round(message.percent)), stage: message.stage, step: message.upload ? steps : RIP_STEPS + (message.phase ?? 1), steps }, false);
         }
     }
 
@@ -272,7 +276,7 @@ export class RipQueue {
         if (message.error) {
             this.set(item, { state: "failed", error: message.error, percent: undefined, stage: undefined, step: undefined, steps: undefined });
         } else {
-            this.set(item, { percent: 100, stage: undefined, step: undefined, steps: undefined }, false);
+            this.set(item, { percent: 100, outputBytes: message.outputBytes, stage: undefined, step: undefined, steps: undefined });
         }
         this.pump(agentId);
     }
@@ -281,7 +285,7 @@ export class RipQueue {
      * The converted MP4 (and its subtitle files) have arrived on VID's side: they are checked against what was expected, and moved into the
      * library. The caller gives the files up: they are moved, or removed when the item fails for good.
      */
-    async ingest(job: string, title: number, file: string, subtitles: Ingested["subtitles"]): Promise<void> {
+    async ingest(job: string, title: number, file: string, subtitles: Ingested["subtitles"]): Promise<boolean> {
         const found = this.jobs.find((candidate) => candidate.id === job);
         const item = found?.items.find((candidate) => candidate.title === title);
         if (!found || item?.state !== "converting") {
@@ -289,6 +293,14 @@ export class RipQueue {
         }
         this.ingested.set(key(job, title), { file, subtitles });
         await this.finish(found, item);
+        return found.items.find((candidate) => candidate.title === title)?.state === "done";
+    }
+
+    /** Throws unless the item belongs to the agent and waits for its MP4 (and subtitle files): what an upload of the agent needs. */
+    awaitingFile(agentId: string, job: string, title: number) {
+        if (this.item(agentId, job, title)?.state !== "converting") {
+            throw invalidState("noItem", "There is no such item waiting for its file");
+        }
     }
 
     /**
@@ -372,6 +384,12 @@ export class RipQueue {
      */
     reconcile(agentId: string, items: AgentItem[]) {
         for (const job of this.jobs.filter((candidate) => candidate.agentId === agentId)) {
+            // An item that is in the library while the agent still has its files: the agent did not hear that it was filed.
+            for (const reported of items.filter((candidate) => candidate.job === job.id && candidate.state !== "failed")) {
+                if (job.items.some((item) => item.title === reported.title && item.state === "done")) {
+                    this.deps.send(agentId, { type: "item_filed", job: job.id, title: reported.title });
+                }
+            }
             for (const item of job.items.filter((candidate) => candidate.state === "waiting-for-agent")) {
                 const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
                 if (reported?.state === "ripping") {
@@ -382,7 +400,7 @@ export class RipQueue {
                     if (reported.state === "converting") {
                         this.running.add(key(job.id, item.title));
                     }
-                    this.set(item, reported.state === "ripped" ? { state: "ripped", sizeBytes: reported.sizeBytes } : { state: "converting", sizeBytes: reported.sizeBytes, percent: reported.state === "converted" ? 100 : 0 });
+                    this.set(item, reported.state === "ripped" ? { state: "ripped", sizeBytes: reported.sizeBytes } : { state: "converting", sizeBytes: reported.sizeBytes, outputBytes: reported.outputBytes, percent: reported.state === "converted" ? 100 : 0 });
                 } else {
                     this.probes.delete(key(job.id, item.title));
                     this.set(item, { state: "failed", error: (reported?.state === "failed" && reported.error) || "The files on the agent's computer are gone" });
@@ -426,7 +444,7 @@ export class RipQueue {
                     .map((stream) => canonicalLanguage(stream.language as string))
                     .filter((language) => wanted.has(language))
             );
-            item.steps = RIP_STEPS + 1 + pictures.size;
+            item.steps = RIP_STEPS + 1 + pictures.size + UPLOAD_STEPS;
         }
     }
 
@@ -482,7 +500,7 @@ export class RipQueue {
             }
             this.expected.set(key(job.id, item.title), plan.expected);
             this.running.add(key(job.id, item.title));
-            this.set(item, { state: "converting", percent: 0, stage: undefined, step: RIP_STEPS + 1, steps: RIP_STEPS + 1 + plan.pictureSubtitles.length });
+            this.set(item, { state: "converting", percent: 0, stage: undefined, step: RIP_STEPS + 1, steps: RIP_STEPS + 1 + plan.pictureSubtitles.length + UPLOAD_STEPS });
             return true;
         } catch (error) {
             this.probes.delete(key(job.id, item.title));
@@ -518,6 +536,7 @@ export class RipQueue {
                 map.delete(id);
             }
             this.set(item, { state: "done", error: undefined });
+            this.deps.send(job.agentId, { type: "item_filed", job: job.id, title: item.title });
         } catch (error) {
             AppLogger.warn(undefined, { message: `Could not put ${item.file} in the library`, error });
             this.set(item, { state: "failed", error: error instanceof Error ? error.message : String(error) });

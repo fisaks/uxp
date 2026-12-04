@@ -5,6 +5,7 @@ import {
     CastQueueRequest,
     CastSessionSnapshot,
     CastState,
+    ChromecastsState,
     editQueue,
     isMovieId,
     nextIndex,
@@ -13,6 +14,7 @@ import {
 import { AppErrorV2, AppLogger } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { WebSocket } from "ws";
+import { audioTrackFile } from "../movie/audio-remux";
 import { movieService } from "../movie/movie.service";
 import { signStreamQuery } from "../stream/signed-url";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
@@ -90,7 +92,7 @@ export class CastService {
     getState(): CastState {
         return {
             configured: this.config.baseUrl !== undefined,
-            devices: this.discovery.list().map(({ id, name, model }) => ({ id, name, model })),
+            devices: this.discovery.list().map(({ id, name, model }) => ({ id, name, model, stereoOnly: this.monitor.settings.stereoOnly(id) })),
             sessions: [
                 ...[...this.sessions.values()]
                     .filter((session) => session.visible && !this.inGroupRun(session))
@@ -349,7 +351,15 @@ export class CastService {
         const playable = this.playableClip(queue);
         if (playable) {
             this.queues.set(device.id, queue);
-            this.startClip(device, baseUrl, playable.clip, playable.skipped ? 0 : positionSec, connectDelayMs);
+            this.startClip(
+                device,
+                baseUrl,
+                playable.clip,
+                playable.skipped ? 0 : positionSec,
+                connectDelayMs,
+                true,
+                this.monitor.settings.stereoOnly(device.id)
+            );
             return true;
         }
         this.queues.delete(device.id);
@@ -362,11 +372,14 @@ export class CastService {
         clip: Playable,
         positionSec: number,
         connectDelayMs: number,
-        autoplay = true
+        autoplay = true,
+        stereoOnly = false
     ): CastSession {
         const { exp, sig } = signStreamQuery(clip.id);
         const query = `${clip.id}?exp=${exp}&sig=${sig}`;
-        const url = `${baseUrl}${clip.streamRoute}${query}${clip.audio > 0 ? `&audio=${clip.audio}` : ""}`;
+        // A surround track is streamed as stereo to a device that cannot play it. Only a film has such a track.
+        const downmix = stereoOnly && movieService.needsDownmix(clip.id, clip.audio);
+        const url = `${baseUrl}${clip.streamRoute}${query}${clip.audio > 0 ? `&audio=${clip.audio}` : ""}${downmix ? "&stereo=true" : ""}`;
         const posterUrl = clip.posterRoute && `${baseUrl}${clip.posterRoute}${query}`;
         const subtitles = clip.subtitles.map(({ index, label, language }) => ({
             index,
@@ -388,7 +401,14 @@ export class CastService {
         );
         this.sessions.set(device.id, session);
         AppLogger.info(undefined, { message: `[Cast] ${clip.file} on "${device.name}" from ${Math.round(positionSec)} s` });
-        session.connect(connectDelayMs);
+        const file = downmix ? movieService.filePath(clip.id) : undefined;
+        const info = downmix ? movieService.audioInfo(clip.id) : undefined;
+        if (file && info) {
+            // The first request would otherwise wait for the file to be made, longer than the TV waits for the video to start.
+            session.connectWhenReady(audioTrackFile(file, clip.id, clip.audio, info.sizeBytes, true), connectDelayMs);
+        } else {
+            session.connect(connectDelayMs);
+        }
         return session;
     }
 
@@ -427,6 +447,11 @@ export class CastService {
             return false;
         }
         this.queues.set(group.id, queue);
+        // One stream for the whole group: stereo when any device of it cannot play surround sound.
+        const stereoOnly = devices.some((device) => this.monitor.settings.stereoOnly(device.id));
+        if (stereoOnly && !devices.every((device) => this.monitor.settings.stereoOnly(device.id))) {
+            AppLogger.warn(undefined, { message: `[CastGroup] ${group.id} has devices that play stereo only: the whole group plays stereo` });
+        }
         devices.forEach((device) => this.leaveGroupOf(device.id, group.id));
         this.groupSessions.get(group.id)?.release();
         const members = devices.map((device) => {
@@ -435,7 +460,7 @@ export class CastService {
             return {
                 deviceId: device.id,
                 name: device.name,
-                session: this.startClip(device, baseUrl, playable.clip, playable.skipped ? 0 : positionSec, 0, false),
+                session: this.startClip(device, baseUrl, playable.clip, playable.skipped ? 0 : positionSec, 0, false, stereoOnly),
             };
         });
         const run: CastGroupSession = new CastGroupSession(
@@ -629,6 +654,13 @@ export class CastService {
         this.startQueued(device, position, RESTART_GAP_MS);
         this.publish();
         return this.getState();
+    }
+
+    /** Sets whether the device gets stereo, for the next cast. The cast page and the Chromecast page both show it. */
+    async setStereoOnly(deviceId: string, stereoOnly: boolean): Promise<ChromecastsState> {
+        const state = await this.monitor.setStereoOnly(deviceId, stereoOnly);
+        this.publish();
+        return state;
     }
 
     stopSession(deviceId: string): CastState {

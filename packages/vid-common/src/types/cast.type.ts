@@ -10,6 +10,8 @@ export type CastDevice = {
     id: string;
     name: string;
     model: string;
+    /** True when the device cannot play surround sound, so it gets stereo. */
+    stereoOnly: boolean;
 };
 
 export type CastPlayerState = "PLAYING" | "PAUSED" | "BUFFERING" | "LOADING" | "IDLE" | "ENDED" | "FAILED";
@@ -142,6 +144,8 @@ export type ChromecastInfo = {
     powerControl?: "unavailable" | "unpaired" | "paired";
     /** What a paired TV says about itself, read now and then. */
     powerState?: "On" | "Standby";
+    /** The device cannot play surround sound: a cast to it gets a stereo downmix of the film. */
+    stereoOnly: boolean;
     /** Name of the running app, null when only the backdrop shows. */
     app: string | null;
     playback: ChromecastPlayback | null;
@@ -153,6 +157,10 @@ export type TvPairConfirmRequest = {
 
 export type TvPowerRequest = {
     state: "On" | "Standby";
+};
+
+export type CastStereoRequest = {
+    stereoOnly: boolean;
 };
 
 export type ChromecastsState = {

@@ -102,6 +102,7 @@ export class ChromecastWatcher {
             model: device.model,
             ip: device.host,
             reachable: false,
+            stereoOnly: false,
             app: null,
             playback: null,
         };

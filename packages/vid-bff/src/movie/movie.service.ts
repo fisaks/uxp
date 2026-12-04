@@ -493,6 +493,11 @@ export class MovieService {
         return item && { sizeBytes: item.sizeBytes, trackCount: item.audioTracks.length };
     }
 
+    /** True when the audio track of the film has more than two channels, so a stereo-only device needs a downmix of it. */
+    needsDownmix(id: string, audio: number): boolean {
+        return (this.scanned.get(id)?.audioTracks[audio]?.channels ?? 0) > 2;
+    }
+
     /** The subtitle file with the number, undefined when the item has no such one. */
     subtitlePath(id: string, index: number): string | undefined {
         const item = this.scanned.get(id);

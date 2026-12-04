@@ -1,7 +1,8 @@
 import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Typography } from "@mui/material";
-import { MovieCategory, RipItem, RipItemState, RipJob } from "@vid/common";
+import { MovieCategory, RIP_UPLOAD_STAGE, RipItem, RipItemState, RipJob } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
+import { sizeText } from "./DiscIdentityBlock";
 import { languageText } from "./PlanLanguages";
 import { sendCancelRip, sendDiscardItem, sendRetryJob } from "./ripActions";
 import { useActionError } from "./useActionError";
@@ -62,7 +63,7 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
         <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
             <Stack direction="row" spacing={1} alignItems="center">
                 <Typography variant="body2">{itemTitle(job, item)}</Typography>
-                <Chip size="small" color={STATE_COLOR[item.state]} label={STATE_TEXT[item.state]} />
+                <Chip size="small" color={STATE_COLOR[item.state]} label={item.state === "converting" && item.stage === RIP_UPLOAD_STAGE ? "Sending to VID" : STATE_TEXT[item.state]} />
             </Stack>
             <Stack direction="row" spacing={1}>
                 {DISCARDABLE.includes(item.state) && (
@@ -90,6 +91,11 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                 {[item.step === undefined ? undefined : `Step ${item.step} of ${item.steps}`, item.stage ?? (item.state === "converting" ? "Making the MP4" : undefined)]
                     .filter(Boolean)
                     .join(" · ")}
+            </Typography>
+        )}
+        {(item.sizeBytes !== undefined || item.outputBytes !== undefined) && (
+            <Typography variant="caption" color="text.secondary">
+                {[item.sizeBytes !== undefined && `MKV ${sizeText(item.sizeBytes)}`, item.outputBytes !== undefined && `MP4 ${sizeText(item.outputBytes)}`].filter(Boolean).join(" · ")}
             </Typography>
         )}
         {item.error && (

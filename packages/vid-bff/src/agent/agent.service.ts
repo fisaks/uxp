@@ -10,6 +10,7 @@ import {
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentConvertMessage,
+    AgentItemFiledMessage,
     AgentConvertProgressMessage,
     AgentConvertResultMessage,
     AgentRipCancelMessage,
@@ -438,8 +439,13 @@ class AgentService {
     }
 
     /** The converted file of an item is here: it is checked and put in the library. The upload of the agent calls it. */
-    ingest(job: string, title: number, file: string, subtitles: Array<{ suffix: string; file: string }>): Promise<void> {
+    ingest(job: string, title: number, file: string, subtitles: Array<{ suffix: string; file: string }>): Promise<boolean> {
         return this.queue.ingest(job, title, file, subtitles);
+    }
+
+    /** Throws unless the agent has an item of the job that waits for its files. */
+    awaitingFile(agent: AgentRecord, job: string, title: number) {
+        this.queue.awaitingFile(agent.id, job, title);
     }
 
     private startRip(id: string, drive: string, job: string, titles: number[]) {
@@ -456,7 +462,7 @@ class AgentService {
     }
 
     /** Sends to an online agent; false when it is not. */
-    private sendTo(id: string, message: AgentConvertMessage): boolean {
+    private sendTo(id: string, message: AgentConvertMessage | AgentItemFiledMessage): boolean {
         const socket = this.sockets.get(id);
         socket?.send(JSON.stringify(message));
         return socket !== undefined;

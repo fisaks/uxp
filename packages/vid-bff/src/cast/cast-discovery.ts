@@ -6,7 +6,8 @@ const SERVICE_TYPE = "googlecast";
 // A device that did not hear the first question, or was asleep, would stay unlisted: ask again now and then.
 const REQUERY_MS = 30000;
 
-export type FoundDevice = CastDevice & { host: string };
+/** What the mDNS record says of a device; the settings are added when the state is made. */
+export type FoundDevice = Omit<CastDevice, "stereoOnly"> & { host: string };
 
 /** Keeps the list of the Chromecasts on the network, from the mDNS announcements. A device that says goodbye is dropped. */
 export class CastDiscovery {

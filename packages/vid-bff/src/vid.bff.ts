@@ -22,6 +22,7 @@ import { homeVideoService } from "./home-video/home-video.service";
 import { movieService } from "./movie/movie.service";
 import { playlistService } from "./playlist/playlist.service";
 import { uploadService } from "./upload/upload.service";
+import { ripUploadService } from "./agent/rip-upload.service";
 import { VideoServerWebSocketManager } from "./ws/VideoServerWebSocketManager";
 
 const fastify = Fastify({
@@ -59,6 +60,7 @@ void homeVideoService.load();
 void movieService.load();
 void playlistService.load();
 void uploadService.start();
+void ripUploadService.start().catch((error) => AppLogger.warn(undefined, { message: "[RipUpload] Could not start", error }));
 void castGroupService.load();
 void agentService.load();
 

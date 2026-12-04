@@ -85,7 +85,7 @@ export const MovieVideoStreamSchema = {
     params: MovieItemParamsSchema.params,
     querystring: {
         type: "object",
-        properties: { exp: { type: "integer" }, sig: { type: "string", pattern: "^[0-9a-f]{64}$" }, audio: { type: "integer", minimum: 0, maximum: 31 } },
+        properties: { exp: { type: "integer" }, sig: { type: "string", pattern: "^[0-9a-f]{64}$" }, audio: { type: "integer", minimum: 0, maximum: 31 }, stereo: { type: "boolean" } },
         required: ["exp", "sig"],
         additionalProperties: false,
     },
