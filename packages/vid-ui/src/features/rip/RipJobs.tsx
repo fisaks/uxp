@@ -85,9 +85,11 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
         <Typography variant="caption" color="text.secondary" sx={{ wordBreak: "break-all" }}>
             {item.file}
         </Typography>
-        {item.state === "ripping" && item.stage && (
+        {(item.state === "ripping" || item.state === "converting") && (
             <Typography variant="caption" color="text.secondary">
-                {item.stage}
+                {[item.step === undefined ? undefined : `Step ${item.step} of ${item.steps}`, item.stage ?? (item.state === "converting" ? "Making the MP4" : undefined)]
+                    .filter(Boolean)
+                    .join(" · ")}
             </Typography>
         )}
         {item.error && (

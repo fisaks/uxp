@@ -1,5 +1,5 @@
 import { Checkbox, Chip, FormControlLabel, Stack, Typography } from "@mui/material";
-import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, selectAudio, toIso639_2 } from "@vid/common";
+import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, isTextSubtitleCodec, selectAudio, toIso639_2 } from "@vid/common";
 import React from "react";
 import { sendPlan } from "./ripActions";
 
@@ -27,8 +27,7 @@ const channelsText = (channels?: number) => {
     }
 };
 
-/** MakeMKV names what it cannot read out as text by the picture format (PGS, VobSub); a disc rarely has text subtitles. */
-const isTextSubtitle = (stream: DiscStream) => /srt|text|utf|ass|ssa|vtt/i.test(stream.codec ?? "");
+const isTextSubtitle = (stream: DiscStream) => isTextSubtitleCodec(stream.codec);
 
 /** The titles the plan rips; all of them while none is chosen yet. */
 const plannedTitles = (disc: ClassifiedDisc, plan: DiscPlan): DiscTitle[] => {
@@ -147,7 +146,7 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
                 </Stack>
                 {subtitles.some((stream) => !isTextSubtitle(stream)) && (
                     <Typography variant="caption" color="text.secondary">
-                        Subtitles that are pictures on the disc are not converted yet.
+                        Picture subtitles on a DVD are read into text (about 20 seconds per language), for English, Swedish and Finnish; other languages and Blu-ray pictures are not converted yet.
                     </Typography>
                 )}
             </Stack>

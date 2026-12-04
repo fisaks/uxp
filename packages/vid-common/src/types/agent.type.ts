@@ -242,6 +242,9 @@ export type RipItem = {
     percent?: number;
     /** What the agent says it is doing while the item rips, e.g. `Opening disc`. Not saved. */
     stage?: string;
+    /** Which step of how many the item is in (opening the disc, saving, then the phases of the conversion). `steps` grows once the conversion says more. Not saved. */
+    step?: number;
+    steps?: number;
     error?: string;
     sizeBytes?: number;
 };
@@ -251,8 +254,10 @@ export type RipJob = {
     id: string;
     agentId: string;
     drive: string;
-    /** The volume label of the disc, to tell that it is the same disc again. */
+    /** The volume label of the disc. Together with `signature` it tells that it is the same disc again. */
     label?: string;
+    /** What the titles of the scan say about the disc (discs of a set often share the label). A job without one never counts as the disc in the drive. */
+    signature?: string;
     match: Pick<DiscMatch, "tmdbId" | "kind" | "title" | "year" | "originalLanguage">;
     season?: number;
     audioLanguages: string[];
@@ -386,8 +391,8 @@ export type AgentRipProgressMessage = {
     drive: string;
     /** The title that is being saved. */
     title: number;
-    /** 0 to 100, of that title. */
-    percent: number;
+    /** 0 to 100, of that title. Missing while the agent prepares the title (opens the disc, about 50 s): there is no way to tell how far that is. */
+    percent?: number;
     stage?: string;
 };
 
@@ -443,6 +448,8 @@ export type AgentConvertMessage = {
     ffmpegArgs: string[];
     /** Text subtitle tracks that become WebVTT files. `suffix` is the end of the file name, after the base name of the MP4. */
     subtitleTracks: Array<{ suffix: string; ffmpegArgs: string[] }>;
+    /** Picture subtitle tracks the agent reads with OCR into WebVTT files, named like the text ones. `stream` counts among the subtitle streams. */
+    pictureSubtitles: Array<{ suffix: string; language: string; stream: number }>;
     /** What the MP4 must have, for VID to check it. */
     expected: { durationSeconds: number; audioTracks: number };
 };
@@ -452,8 +459,13 @@ export type AgentConvertProgressMessage = {
     type: "convert_progress";
     job: string;
     title: number;
-    /** 0 to 100. */
+    /** 0 to 100 of the stage. */
     percent: number;
+    /** What the agent is doing when it is not making the MP4, e.g. `Reading subtitles (eng)`; the percent then counts that. */
+    stage?: string;
+    /** The phase of the conversion (1 is the MP4, then one per subtitle language that is read) and how many phases the agent will run. */
+    phase?: number;
+    phases?: number;
 };
 
 /** Sent by the agent when a conversion it was asked for is over. The MP4 follows by upload, which is what `error` missing promises. */

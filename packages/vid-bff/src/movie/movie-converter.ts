@@ -95,6 +95,9 @@ export const convertMovie = async (options: ConvertOptions): Promise<ConvertResu
     const plan = planConversion(probes, options);
     const base = output.slice(0, output.length - path.extname(output).length);
     const skippedSubtitles = plan.skippedSubtitles.map((reason) => `${inputs[0]}: ${reason}`);
+    for (const track of plan.pictureSubtitles) {
+        skippedSubtitles.push(`${inputs[0]}: ${track.language} pictures are read only by the rip agent`);
+    }
     const subtitles: SubtitleOutput[] = [];
 
     const jobs: Array<{ vtt: string; language: string | null; make: () => Promise<void> }> = [];

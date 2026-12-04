@@ -17,3 +17,6 @@ const ISO_639_2_OF_639_1: Record<string, string> = {
 
 /** The three-letter code of a TMDB language, or null when it is not known (TMDB also has `xx` for a film with no spoken language). */
 export const toIso639_2 = (code: string | null | undefined): string | null => (code ? (ISO_639_2_OF_639_1[code] ?? null) : null);
+
+/** MakeMKV names what it cannot read out as text by the picture format (PGS, VobSub); a disc rarely has text subtitles. */
+export const isTextSubtitleCodec = (codec: string | undefined): boolean => /srt|text|utf|ass|ssa|vtt/i.test(codec ?? "");

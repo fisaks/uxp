@@ -13,6 +13,8 @@ import {
     RipItemState,
     RipJob,
     RippedTitle,
+    canonicalLanguage,
+    isTextSubtitleCodec,
     selectAudio,
     ClassifiedDisc,
 } from "@vid/common";
@@ -21,6 +23,7 @@ import fs from "fs";
 import { readFile } from "fs/promises";
 import path from "path";
 import { invalidState, notReady, refuse } from "./agent-errors";
+import { discSignature } from "./disc-signature";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
 
@@ -63,6 +66,15 @@ type Ingested = { file: string; subtitles: Array<{ suffix: string; file: string 
 const INACTIVE: RipItemState[] = ["done", "canceled"];
 /** What the agent goes on with while it is offline, and tells about when it is back. */
 const KEEPS_FILES_ON_AGENT: RipItemState[] = ["ripping", "ripped", "converting"];
+
+/** Steps of an item before its conversion: preparing the title (opening the disc) and saving it. */
+const RIP_STEPS = 2;
+
+/** A disc in a drive: where it is and what it is. */
+export type DiscRef = { agentId: string; drive: string; label?: string; signature?: string };
+
+const isDisc = (job: RipJob, disc: DiscRef) =>
+    job.agentId === disc.agentId && job.drive === disc.drive && job.label === disc.label && job.signature !== undefined && job.signature === disc.signature;
 
 const key = (job: string, title: number) => `${job}/${title}`;
 
@@ -132,22 +144,22 @@ export class RipQueue {
      * The episodes of the season that the jobs have not finished with. The jobs of the disc that is in the drive `except` are left out:
      * they are the disc's own, and planning it again must give it the same episodes (ripping it again is refused, see `create`).
      */
-    claimed(tmdbId: number, season: number, except?: { agentId: string; drive: string; label?: string }): Set<number> {
+    claimed(tmdbId: number, season: number, except?: DiscRef): Set<number> {
         return new Set(
             this.jobs
                 .filter((job) => job.match.tmdbId === tmdbId && job.season === season)
-                .filter((job) => !(except && job.agentId === except.agentId && job.drive === except.drive && job.label === except.label))
+                .filter((job) => !(except && isDisc(job, except)))
                 .flatMap((job) => job.items.filter((item) => !INACTIVE.includes(item.state)).flatMap((item) => (item.episode === undefined ? [] : [item.episode])))
         );
     }
 
     /**
-     * The items of the jobs of the disc that is in a drive (the same agent, drive and label) for this film or season, by title. A canceled item
+     * The items of the jobs of the disc that is in a drive (the same agent, drive, label and signature) for this film or season, by title. A canceled item
      * is not one: it has nothing left, and the title can be ripped again.
      */
-    ownItems(disc: { agentId: string; drive: string; label?: string }, tmdbId: number, season: number | undefined): Map<number, RipItem> {
+    ownItems(disc: DiscRef, tmdbId: number, season: number | undefined): Map<number, RipItem> {
         const own = new Map<number, RipItem>();
-        for (const job of this.jobs.filter((candidate) => candidate.agentId === disc.agentId && candidate.drive === disc.drive && candidate.label === disc.label)) {
+        for (const job of this.jobs.filter((candidate) => isDisc(candidate, disc))) {
             if (job.match.tmdbId === tmdbId && job.season === season) {
                 job.items.filter((item) => item.state !== "canceled").forEach((item) => own.set(item.title, item));
             }
@@ -156,10 +168,10 @@ export class RipQueue {
     }
 
     /** Whether a job that is not finished is ripping the film. The jobs of the disc that is in the drive `except` are left out, as for `claimed`. */
-    filmClaimed(tmdbId: number, except?: { agentId: string; drive: string; label?: string }): boolean {
+    filmClaimed(tmdbId: number, except?: DiscRef): boolean {
         return this.jobs
             .filter((job) => job.match.tmdbId === tmdbId && job.match.kind === "movie")
-            .filter((job) => !(except && job.agentId === except.agentId && job.drive === except.drive && job.label === except.label))
+            .filter((job) => !(except && isDisc(job, except)))
             .some((job) => job.items.some((item) => !INACTIVE.includes(item.state)));
     }
 
@@ -189,6 +201,7 @@ export class RipQueue {
             agentId,
             drive,
             label,
+            signature: discSignature(disc),
             match: { tmdbId: match.tmdbId, kind: match.kind, title: match.title, year: match.year, originalLanguage: match.originalLanguage },
             season: plan.season,
             audioLanguages: plan.audioLanguages,
@@ -197,6 +210,7 @@ export class RipQueue {
             items,
         };
         this.expectedAudio(job, disc);
+        this.expectedSteps(job, disc);
         this.jobs.push(job);
         this.changed();
         return job;
@@ -231,17 +245,19 @@ export class RipQueue {
     }
 
     /** How far the title is ripped, for the item. */
-    ripProgress(agentId: string, job: string, title: number, percent: number, stage?: string) {
+    ripProgress(agentId: string, job: string, title: number, percent: number | undefined, stage?: string) {
         const item = this.item(agentId, job, title);
         if (item?.state === "ripping") {
-            this.set(item, { percent, stage }, false);
+            // No percent = the agent is preparing the title (step 1), then it saves it (step 2). The conversion has at least one more step.
+            this.set(item, { percent, stage, step: percent === undefined ? 1 : 2, steps: item.steps ?? RIP_STEPS + 1 }, false);
         }
     }
 
     convertProgress(agentId: string, message: AgentConvertProgressMessage) {
         const item = this.item(agentId, message.job, message.title);
         if (item?.state === "converting") {
-            this.set(item, { percent: Math.min(100, Math.round(message.percent)) }, false);
+            const phases = message.phases ?? 1;
+            this.set(item, { percent: Math.min(100, Math.round(message.percent)), stage: message.stage, step: RIP_STEPS + (message.phase ?? 1), steps: RIP_STEPS + phases }, false);
         }
     }
 
@@ -254,9 +270,9 @@ export class RipQueue {
             return;
         }
         if (message.error) {
-            this.set(item, { state: "failed", error: message.error, percent: undefined });
+            this.set(item, { state: "failed", error: message.error, percent: undefined, stage: undefined, step: undefined, steps: undefined });
         } else {
-            this.set(item, { percent: 100 }, false);
+            this.set(item, { percent: 100, stage: undefined, step: undefined, steps: undefined }, false);
         }
         this.pump(agentId);
     }
@@ -391,12 +407,27 @@ export class RipQueue {
         }
         clearTimeout(this.timer);
         this.timer = undefined;
-        await this.writer.write({ jobs: this.jobs.map((job) => ({ ...job, items: job.items.map((item) => ({ ...item, percent: undefined, stage: undefined })) })) } satisfies JobsFile);
+        await this.writer.write({ jobs: this.jobs.map((job) => ({ ...job, items: job.items.map((item) => ({ ...item, percent: undefined, stage: undefined, step: undefined, steps: undefined })) })) } satisfies JobsFile);
     }
 
     /** Whether a title is on its way to the file already: any item with the file that is not done or canceled. */
     private pending(category: MovieCategory, file: string): boolean {
         return this.jobs.some((job) => job.items.some((item) => item.category === category && item.file === file && !INACTIVE.includes(item.state)));
+    }
+
+    /** The steps of each item as far as the scan says: preparing, saving, the MP4, and one per wanted language of the picture subtitles (the conversion corrects it). */
+    private expectedSteps(job: RipJob, disc: ClassifiedDisc) {
+        const wanted = new Set(job.subtitleLanguages.map(canonicalLanguage));
+        for (const item of job.items) {
+            const streams = disc.titles.find((title) => title.index === item.title)?.streams ?? [];
+            const pictures = new Set(
+                streams
+                    .filter((stream) => stream.type === "subtitles" && stream.language && !isTextSubtitleCodec(stream.codec))
+                    .map((stream) => canonicalLanguage(stream.language as string))
+                    .filter((language) => wanted.has(language))
+            );
+            item.steps = RIP_STEPS + 1 + pictures.size;
+        }
     }
 
     private expectedAudio(job: RipJob, disc: ClassifiedDisc) {
@@ -443,6 +474,7 @@ export class RipQueue {
                 title: item.title,
                 ffmpegArgs: plan.ffmpegArgs,
                 subtitleTracks: plan.subtitleTracks.map(({ suffix, ffmpegArgs }) => ({ suffix, ffmpegArgs })),
+                pictureSubtitles: plan.pictureSubtitles,
                 expected: plan.expected,
             };
             if (!this.deps.send(job.agentId, message)) {
@@ -450,7 +482,7 @@ export class RipQueue {
             }
             this.expected.set(key(job.id, item.title), plan.expected);
             this.running.add(key(job.id, item.title));
-            this.set(item, { state: "converting", percent: 0 });
+            this.set(item, { state: "converting", percent: 0, stage: undefined, step: RIP_STEPS + 1, steps: RIP_STEPS + 1 + plan.pictureSubtitles.length });
             return true;
         } catch (error) {
             this.probes.delete(key(job.id, item.title));

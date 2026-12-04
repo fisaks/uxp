@@ -84,12 +84,20 @@ export const checkPlan = (
     return warnings;
 };
 
+/** The languages (ISO 639-2) of the audio or subtitle streams on the disc. */
+const languagesOnDisc = (disc: ClassifiedDisc, type: "audio" | "subtitles"): Set<string> =>
+    new Set(disc.titles.flatMap((title) => title.streams.filter((stream) => stream.type === type && stream.language).map((stream) => canonicalLanguage(stream.language as string))));
+
 /** The audio languages a plan starts with: the original language of the match and the default ones, as far as the disc has them. The original is always there. */
 const defaultAudioLanguages = (disc: ClassifiedDisc, match: DiscMatch): string[] => {
-    const onDisc = new Set(
-        disc.titles.flatMap((title) => title.streams.filter((stream) => stream.type === "audio" && stream.language).map((stream) => canonicalLanguage(stream.language as string)))
-    );
+    const onDisc = languagesOnDisc(disc, "audio");
     return [...new Set([...(match.originalLanguage ? [match.originalLanguage] : []), ...DEFAULT_AUDIO_LANGUAGES.filter((language) => onDisc.has(language))])];
+};
+
+/** The subtitle languages a plan starts with: the default ones the disc has. The others stay unticked in the plan (nothing can make them yet). */
+const defaultSubtitleLanguages = (disc: ClassifiedDisc): string[] => {
+    const onDisc = languagesOnDisc(disc, "subtitles");
+    return DEFAULT_SUBTITLE_LANGUAGES.filter((language) => onDisc.has(language));
 };
 
 /** The plan for a chosen match. A film is confirmed at once; a series waits for the user. */
@@ -109,7 +117,7 @@ export const buildPlan = (
         episodes,
         titles,
         audioLanguages: defaultAudioLanguages(disc, match),
-        subtitleLanguages: DEFAULT_SUBTITLE_LANGUAGES,
+        subtitleLanguages: defaultSubtitleLanguages(disc),
     };
     return { ...plan, warnings: checkPlan(disc, plan, labelSeason, taken), confirmed: match.kind === "movie" };
 };

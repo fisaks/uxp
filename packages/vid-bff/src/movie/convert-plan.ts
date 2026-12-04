@@ -3,7 +3,9 @@ import { ProbeResult, ProbeStream } from "./ffmpeg";
 
 const BROWSER_VIDEO_CODEC = "h264";
 const BROWSER_AUDIO_CODEC = "aac";
-/** Subtitle tracks inside a file that are text and can become WebVTT. Bitmap tracks (dvd_subtitle) cannot be shown by a browser or a Chromecast. */
+/** Subtitle tracks inside a file that are text and can become WebVTT. Bitmap tracks cannot be shown by a browser or a Chromecast. */
+/** Picture tracks the agent can read with OCR (a Blu-ray track, hdmv_pgs_subtitle, is not supported yet). */
+export const PICTURE_SUBTITLE_CODECS = new Set(["dvd_subtitle"]);
 export const TEXT_SUBTITLE_CODECS = new Set(["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]);
 /** A TV or a Chromecast shows 60 frames a second at most, so more (phone slow motion is 120 or 240) is only cost. */
 const MAX_FPS = 60;
@@ -92,6 +94,16 @@ export type SubtitleTrackJob = {
     ffmpegArgs: string[];
 };
 
+/** A picture (DVD) subtitle track of the source that the agent reads into a WebVTT file with OCR. */
+export type PictureSubtitleJob = {
+    /** The end of the file name, after the base name of the output: `.eng.vtt`. */
+    suffix: string;
+    /** ISO 639-2, the language OCR reads it in. */
+    language: string;
+    /** The place among the subtitle streams of the source (0 is the first), not the stream index of the file. */
+    stream: number;
+};
+
 /** Everything that is decided about a conversion, as data: a runner needs no knowledge of the rules, only ffmpeg. */
 export type ConvertPlan = {
     mode: ConvertMode;
@@ -101,6 +113,8 @@ export type ConvertPlan = {
     ffmpegArgs: string[];
     /** Only for a single part, merged parts carry no subtitles. */
     subtitleTracks: SubtitleTrackJob[];
+    /** Only for a single part. One track per wanted language, the first of it. */
+    pictureSubtitles: PictureSubtitleJob[];
     /** Subtitle tracks that were left out, with the reason. */
     skippedSubtitles: string[];
     /** What the output must have, for the caller to check it. */
@@ -134,14 +148,29 @@ export const planConversion = (probes: ProbeResult[], options: KeepOptions): Con
 
     const wantedSubtitles = new Set(options.subtitleLanguages.map(canonicalLanguage));
     const subtitleTracks: SubtitleTrackJob[] = [];
+    const pictureSubtitles: PictureSubtitleJob[] = [];
     const skippedSubtitles: string[] = [];
     if (!concat) {
-        for (const stream of first.streams.filter((s) => s.codec_type === "subtitle")) {
-            if (!TEXT_SUBTITLE_CODECS.has(stream.codec_name ?? "")) {
-                skippedSubtitles.push(`track ${stream.index} is ${stream.codec_name} (pictures)`);
+        const subtitleStreams = first.streams.filter((s) => s.codec_type === "subtitle");
+        for (const [ordinal, stream] of subtitleStreams.entries()) {
+            const language = stream.tags?.language ?? null;
+            if (PICTURE_SUBTITLE_CODECS.has(stream.codec_name ?? "")) {
+                const canonical = language && language !== "und" ? canonicalLanguage(language) : null;
+                if (!canonical) {
+                    skippedSubtitles.push(`track ${stream.index} is pictures with no language`);
+                } else if (!wantedSubtitles.has(canonical)) {
+                    skippedSubtitles.push(`track ${stream.index} is ${language}, not wanted`);
+                } else if (pictureSubtitles.some((job) => job.language === canonical)) {
+                    skippedSubtitles.push(`track ${stream.index} is a second ${language} track`);
+                } else {
+                    pictureSubtitles.push({ suffix: `.${language}.vtt`, language: canonical, stream: ordinal });
+                }
                 continue;
             }
-            const language = stream.tags?.language ?? null;
+            if (!TEXT_SUBTITLE_CODECS.has(stream.codec_name ?? "")) {
+                skippedSubtitles.push(`track ${stream.index} is ${stream.codec_name} (pictures, cannot be read)`);
+                continue;
+            }
             // A track with no language may be any of them, so it stays.
             if (language && language !== "und" && !wantedSubtitles.has(canonicalLanguage(language))) {
                 skippedSubtitles.push(`track ${stream.index} is ${language}, not wanted`);
@@ -160,6 +189,7 @@ export const planConversion = (probes: ProbeResult[], options: KeepOptions): Con
         concat,
         ffmpegArgs,
         subtitleTracks,
+        pictureSubtitles,
         skippedSubtitles,
         expected: { durationSeconds: probes.reduce((sum, info) => sum + (Number(info.format.duration) || 0), 0), audioTracks: kept.length },
     };

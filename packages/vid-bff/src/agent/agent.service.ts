@@ -38,8 +38,9 @@ import { probe } from "../movie/ffmpeg";
 import { tmdbClient } from "../movie/tmdb-client";
 import { classifyTitles } from "./classify-titles";
 import { invalidState, notReady } from "./agent-errors";
-import { RipQueue, RipRequest } from "./rip-queue";
+import { DiscRef, RipQueue, RipRequest } from "./rip-queue";
 import { buildPlan, checkPlan, EpisodeTaken } from "./plan-disc";
+import { discSignature } from "./disc-signature";
 import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
@@ -474,13 +475,14 @@ class AgentService {
     }
 
     /** How far the rip has come. Ignored unless that drive is ripping. */
-    setRipProgress(agent: AgentRecord, drive: string, title: number, percent: number, stage: string | undefined) {
+    setRipProgress(agent: AgentRecord, drive: string, title: number, percent: number | undefined, stage: string | undefined) {
         const rip = this.rips.get(agent.id)?.get(drive);
         const run = this.ripRuns.get(`${agent.id}|${drive}`);
         const position = run ? run.titles.indexOf(title) + 1 : 0;
         if (run && rip?.state === "ripping" && !rip.canceling && position > 0) {
-            this.queue.ripProgress(agent.id, run.job, title, Math.min(100, Math.round(percent)), stage);
-            this.setRip(agent.id, drive, { ...rip, title, position, percent: Math.min(100, Math.round(percent)), stage });
+            const rounded = percent === undefined ? undefined : Math.min(100, Math.round(percent));
+            this.queue.ripProgress(agent.id, run.job, title, rounded, stage);
+            this.setRip(agent.id, drive, { ...rip, title, position, percent: rounded, stage });
         }
     }
 
@@ -648,14 +650,14 @@ class AgentService {
      */
     private taken(id: string, drive: string, tmdbId: number, season: number | undefined): EpisodeTaken {
         const claimed = new Set<number>();
-        const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
+        const disc = this.discRef(id, drive);
         if (season === undefined) {
             // A film: the whole thing is taken or free.
             const inLibrary = movieService.list().some((item) => item.kind === "movie" && item.tmdbId === tmdbId);
-            const claim = this.queue.filmClaimed(tmdbId, { agentId: id, drive, label });
+            const claim = this.queue.filmClaimed(tmdbId, disc);
             return () => (inLibrary ? "library" : claim ? "claim" : undefined);
         }
-        this.queue.claimed(tmdbId, season, { agentId: id, drive, label }).forEach((episode) => claimed.add(episode));
+        this.queue.claimed(tmdbId, season, disc).forEach((episode) => claimed.add(episode));
         for (const [agentId, plans] of this.plans) {
             for (const [planDrive, plan] of plans) {
                 if (plan.confirmed && plan.match.tmdbId === tmdbId && plan.season === season && !(agentId === id && planDrive === drive)) {
@@ -703,8 +705,13 @@ class AgentService {
 
     /** The items this disc's own jobs have for a film or season, by title. */
     private ownItems(id: string, drive: string, tmdbId: number, season: number | undefined) {
-        const label = this.drives.get(id)?.find((d) => d.id === drive)?.label;
-        return this.queue.ownItems({ agentId: id, drive, label }, tmdbId, season);
+        return this.queue.ownItems(this.discRef(id, drive), tmdbId, season);
+    }
+
+    /** The disc in a drive for the queue: its label, and its signature once it is scanned. */
+    private discRef(id: string, drive: string): DiscRef {
+        const disc = this.doneDisc(id, drive);
+        return { agentId: id, drive, label: this.drives.get(id)?.find((d) => d.id === drive)?.label, signature: disc ? discSignature(disc) : undefined };
     }
 
     /** The plan as the page sees it: each title says where this disc's own earlier item of it is. */

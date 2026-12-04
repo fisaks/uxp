@@ -76,7 +76,7 @@ const isScanResult = ({ drive, error, disc }: AgentScanResultMessage) =>
 const isScanProgress = ({ drive, percent, stage }: AgentScanProgressMessage) => isDriveId(drive) && isCount(percent) && isText(stage, false);
 
 const isRipProgress = ({ drive, title, percent, stage }: AgentRipProgressMessage) =>
-    isDriveId(drive) && isCount(title) && isCount(percent) && isText(stage, false);
+    isDriveId(drive) && isCount(title) && (percent === undefined || isCount(percent)) && isText(stage, false);
 
 const isRipResult = ({ drive, files, error }: AgentRipResultMessage) =>
     isDriveId(drive) &&
@@ -111,7 +111,12 @@ const isItem = (item: AgentItem) =>
 
 const isItems = ({ items }: AgentItemsMessage) => Array.isArray(items) && items.length <= MAX_ITEMS && items.every(isItem);
 
-const isConvertProgress = ({ job, title, percent }: AgentConvertProgressMessage) => isJob(job) && isCount(title) && isCount(percent);
+const isConvertProgress = ({ job, title, percent, stage, phase, phases }: AgentConvertProgressMessage) =>
+    isJob(job) &&
+    isCount(title) &&
+    isCount(percent) &&
+    (stage === undefined || (typeof stage === "string" && stage.length <= 100)) &&
+    (phase === undefined || (isCount(phase) && isCount(phases) && phase <= (phases as number)));
 
 const isConvertResult = ({ job, title, error }: AgentConvertResultMessage) => isJob(job) && isCount(title) && isText(error, false);
 
