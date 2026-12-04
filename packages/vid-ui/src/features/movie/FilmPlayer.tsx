@@ -7,7 +7,7 @@ import { SubtitleTracks } from "../video/SubtitleTracks";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useSubtitleTracks } from "../video/useSubtitleTracks";
 import { AudioButton } from "./AudioButton";
-import { posterUrl } from "./movieUrls";
+import { filmStreamUrl, posterUrl } from "./movieUrls";
 import { useSetMovieAudioMutation } from "./movie.api";
 
 /** Where to go on and whether to play when the video is loaded again after another audio track was picked. */
@@ -21,7 +21,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
     const [setMovieAudio] = useSetMovieAudioMutation();
     const [resume, setResume] = useState<Resume>();
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the picked track.
-    const url = streamLink && (audio ? `${streamLink}&audio=${audio}` : streamLink);
+    const url = streamLink && filmStreamUrl(streamLink, audio);
     const videoRef = video as React.RefObject<HTMLVideoElement>;
     // The film starts with the subtitle it keeps, and a pick here, in the buttons or the menu of the video, is kept for the next time.
     const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, url);

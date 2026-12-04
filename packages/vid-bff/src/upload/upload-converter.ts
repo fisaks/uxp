@@ -1,6 +1,6 @@
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { aacTrackArgs, videoFilter } from "../movie/convert-plan";
+import { audioTrackArgs, videoFilter } from "../movie/convert-plan";
 import { ProbeResult, probe, runFfmpeg } from "../movie/ffmpeg";
 
 const VIDEO_CODEC = "h264";
@@ -39,7 +39,7 @@ export const makeMp4 = async (input: string, output: string, info: ProbeResult, 
     // A converted clip keeps every audio track and its channels (cameras record 4 or 5.1 channels), like a film does.
     const audio = info.streams.filter((stream) => stream.codec_type === "audio");
     const video = ["-vf", videoFilter(info), "-c:v", "libx264", "-preset", "medium", "-crf", "20"];
-    const codec = copy ? ["-map", "0:v:0", "-map", "0:a?", "-c", "copy"] : ["-map", "0:v:0", ...video, ...audio.flatMap((stream, index) => aacTrackArgs(stream, index, index))];
+    const codec = copy ? ["-map", "0:v:0", "-map", "0:a?", "-c", "copy"] : ["-map", "0:v:0", ...video, ...audio.flatMap((stream, index) => audioTrackArgs(stream, index, index))];
     const duration = Number(info.format.duration);
     const args = ["-i", input, ...codec, "-movflags", "+faststart", "-f", "mp4", output];
     try {

@@ -15,6 +15,7 @@ import {
     CastQueueRequest,
     CastSessionSnapshot,
     editQueue,
+    isMovieId,
     nextIndex,
     QueueEditError,
 } from "@vid/common";
@@ -37,6 +38,7 @@ import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
 import { AudioButton } from "../movie/AudioButton";
 import { useSetMovieAudioMutation } from "../movie/movie.api";
+import { filmStreamUrl } from "../movie/movieUrls";
 import { ToggleIconButton } from "../shared/ToggleIconButton";
 import { BrowserPlayerCommand, FromPlayerMessage, openChannel, showMainWindow, ToPlayerMessage } from "./browserPlayerLink";
 import { followAction } from "./followSkew";
@@ -132,7 +134,7 @@ export const BrowserPlayerPage: React.FC = () => {
     const info = findVideo(clipId);
     const [setMovieAudio] = useSetMovieAudioMutation();
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the chosen track.
-    const src = url && info && info.audio > 0 ? `${url}&audio=${info.audio}` : url;
+    const src = url && info && clipId && isMovieId(clipId) ? filmStreamUrl(url, info.audio) : url;
     // What shows is decided by the video, which the app is told of: a subtitle picked in its menu is as good as one picked in the app.
     const subtitles = useSubtitleTracks(video, clipId, info?.subtitle, src, () => latest.current.report());
     const next = nextIndex(queue);

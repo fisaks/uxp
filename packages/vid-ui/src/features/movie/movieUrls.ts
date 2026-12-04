@@ -18,3 +18,6 @@ export const tmdbPosterUrl = (posterPath: string) => `https://image.tmdb.org/t/p
 
 /** A subtitle as WebVTT. The route takes the cookie, which the browser sends to the same address as the rest of the API. */
 export const subtitleUrl = (id: string, index: number) => moviesUrl(`items/${id}/subtitles/${index}`);
+
+/** The film as a browser plays it: the picked audio track, and a surround track as stereo, since a browser cannot play its Dolby (AC-3). */
+export const filmStreamUrl = (streamLink: string, audio: number) => `${streamLink}${audio > 0 ? `&audio=${audio}` : ""}&stereo=true`;

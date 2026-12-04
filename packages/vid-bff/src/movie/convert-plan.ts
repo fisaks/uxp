@@ -2,7 +2,6 @@ import { canonicalLanguage, selectAudio } from "@vid/common";
 import { ProbeResult, ProbeStream } from "./ffmpeg";
 
 const BROWSER_VIDEO_CODEC = "h264";
-const BROWSER_AUDIO_CODEC = "aac";
 /** Subtitle tracks inside a file that are text and can become WebVTT. Bitmap tracks cannot be shown by a browser or a Chromecast. */
 /** Picture tracks the agent can read with OCR (a Blu-ray track, hdmv_pgs_subtitle, is not supported yet). */
 export const PICTURE_SUBTITLE_CODECS = new Set(["dvd_subtitle"]);
@@ -16,12 +15,9 @@ const TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonema
 /** The chapters of a disc title become a text track in the mp4, which nothing here shows or plays. */
 const NO_CHAPTERS = ["-map_chapters", "-1"];
 
-/** A file the browser can play as it is: h264 video and aac audio (or no audio). Only the container may need changing. */
-export const isBrowserCompatible = (info: ProbeResult): boolean => {
-    const video = info.streams.find((stream) => stream.codec_type === "video");
-    const audio = info.streams.filter((stream) => stream.codec_type === "audio");
-    return video?.codec_name === BROWSER_VIDEO_CODEC && audio.length > 0 && audio.every((stream) => stream.codec_name === BROWSER_AUDIO_CODEC);
-};
+/** A file whose video the browser can play as it is: h264. Only the container and the audio may need changing. */
+export const isVideoCopyable = (info: ProbeResult): boolean =>
+    info.streams.find((stream) => stream.codec_type === "video")?.codec_name === BROWSER_VIDEO_CODEC;
 
 /** The video filters of a converted video: frame rate cap first (fewer frames to tone map), then HDR to SDR, then even size and 8 bit. */
 export const videoFilter = (info: ProbeResult): string => {
@@ -52,28 +48,37 @@ const keptAudio = (info: ProbeResult, options: KeepOptions): ProbeStream[] =>
     ).map((track) => track.stream);
 
 /** The most channels a track keeps (7.1). More is downmixed to this. */
-const MAX_AUDIO_CHANNELS = 8;
+/** Dolby tracks go to the amplifier as they are: a Chromecast decodes AAC itself and plays it as stereo, but passes AC-3 and E-AC-3 on. */
+const DOLBY_CODECS = new Set(["ac3", "eac3"]);
+const MAX_DOLBY_CHANNELS = 6;
 
-/** The layout AAC gets for a channel count. A count alone (`-ac`) leaves the layout unknown, and some Windows players then play no sound. */
-const AAC_LAYOUTS: Record<number, string> = { 3: "3.0", 4: "4.0", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1" };
+/** The layout AC-3 gets for a channel count. A count alone (`-ac`) leaves the layout unknown, and some Windows players then play no sound. */
+const DOLBY_LAYOUTS: Record<number, string> = { 3: "3.0", 4: "4.0", 5: "5.0", 6: "5.1" };
 
-/** The `-map` and codec arguments that make audio track `index` of the source output track `out`. Stereo stays stereo at 160k; surround
- * keeps its channels (at most 7.1), 5.1 at 384k and 7.1 at 512k, so it is not downmixed. */
-export const aacTrackArgs = (stream: ProbeStream, index: number, out: number): string[] => {
+/** The `-map` and codec arguments that make audio track `index` of the source output track `out`. Dolby (AC-3, E-AC-3) and stereo AAC are
+ * copied. Other surround (DTS, TrueHD, PCM, FLAC, AAC) becomes AC-3 at 640k, 5.1 at most (7.1 is mixed down), and other stereo AAC at 160k. */
+export const audioTrackArgs = (stream: ProbeStream, index: number, out: number): string[] => {
     const channels = stream.channels ?? 2;
+    const codec = stream.codec_name ?? "";
+    const common = ["-map", `0:a:${index}`, "-disposition:a:" + out, out === 0 ? "default" : "0"];
+    if (DOLBY_CODECS.has(codec) || (channels <= 2 && codec === "aac")) {
+        return [...common, "-c:a:" + out, "copy"];
+    }
+    if (channels <= 2) {
+        return [...common, "-c:a:" + out, "aac", "-b:a:" + out, "160k"];
+    }
     return [
-        "-map", `0:a:${index}`,
-        "-c:a:" + out, "aac",
-        "-disposition:a:" + out, out === 0 ? "default" : "0",
-        "-b:a:" + out, channels > 6 ? "512k" : channels > 2 ? "384k" : "160k",
-        ...(channels > 2 ? ["-filter:a:" + out, `aformat=channel_layouts=${AAC_LAYOUTS[Math.min(channels, MAX_AUDIO_CHANNELS)]}`] : []),
+        ...common,
+        "-c:a:" + out, "ac3",
+        "-b:a:" + out, "640k",
+        "-filter:a:" + out, `aformat=channel_layouts=${DOLBY_LAYOUTS[Math.min(channels, MAX_DOLBY_CHANNELS)]}`,
     ];
 };
 
 /** The audio arguments of the kept tracks. */
 const audioArgs = (info: ProbeResult, options: KeepOptions): string[] => {
     const audio = info.streams.filter((stream) => stream.codec_type === "audio");
-    return keptAudio(info, options).flatMap((stream, out) => aacTrackArgs(stream, audio.indexOf(stream), out));
+    return keptAudio(info, options).flatMap((stream, out) => audioTrackArgs(stream, audio.indexOf(stream), out));
 };
 
 /** In the arguments of a plan, replaced by the input file (for several parts: the concat list file) and the output file. */
@@ -121,19 +126,17 @@ export type ConvertPlan = {
     expected: { durationSeconds: number; audioTracks: number };
 };
 
-/** Decides how to make one film (one or several parts) a browser-playable mp4 with faststart, and which subtitle tracks become WebVTT. */
+/** Decides how to make one film (one or several parts) a Chromecast-playable mp4 with faststart, and which subtitle tracks become WebVTT. */
 export const planConversion = (probes: ProbeResult[], options: KeepOptions): ConvertPlan => {
     const first = probes[0];
     const concat = probes.length > 1;
-    const mode: ConvertMode = !concat && isBrowserCompatible(first) ? "copy" : "transcode";
-    const audio = first.streams.filter((stream) => stream.codec_type === "audio");
+    const mode: ConvertMode = !concat && isVideoCopyable(first) ? "copy" : "transcode";
     const kept = keptAudio(first, options);
 
     let ffmpegArgs: string[];
     if (mode === "copy") {
-        // The kept tracks are copied, the original language first so that it is the default.
-        const maps = kept.flatMap((stream, out) => ["-map", `0:a:${audio.indexOf(stream)}`, `-disposition:a:${out}`, out === 0 ? "default" : "0"]);
-        ffmpegArgs = ["-i", INPUT_PLACEHOLDER, "-map", "0:v:0", ...maps, "-c", "copy", "-movflags", "+faststart", ...NO_CHAPTERS, OUTPUT_PLACEHOLDER];
+        // The video is copied; the kept tracks come with the original language first so that it is the default.
+        ffmpegArgs = ["-i", INPUT_PLACEHOLDER, "-map", "0:v:0", "-c:v", "copy", ...audioArgs(first, options), "-movflags", "+faststart", ...NO_CHAPTERS, OUTPUT_PLACEHOLDER];
     } else {
         ffmpegArgs = [
             ...(concat ? ["-f", "concat", "-safe", "0"] : []),
