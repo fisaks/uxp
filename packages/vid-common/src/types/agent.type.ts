@@ -583,6 +583,14 @@ export type RipUploadParams = {
     id: string;
 };
 
+/** The current build of the agent, which a running agent replaces itself with when `version` is not its own. */
+export type AgentUpdate = {
+    version: string;
+    /** SHA-256 of the program file, in hex. */
+    sha256: string;
+    sizeBytes: number;
+};
+
 /** Prefix of what the agent signs, so a signature made for another purpose never passes. */
 export const AGENT_AUTH_CONTEXT = "vid-agent-auth\n";
 /** Where the agent endpoints live. They are not under `/api` and `/ws-api`, as the proxy that exposes VID to the internet only passes those on. */

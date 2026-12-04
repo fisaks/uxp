@@ -27,6 +27,7 @@ import {
     AgentScanProgressMessage,
     AgentScanResultMessage,
     AgentTokenMessage,
+    AgentUpdate,
     DiscStream,
     DiscTitle,
     ProbeResult,
@@ -37,6 +38,7 @@ import { Readable } from "stream";
 import { WebSocket } from "ws";
 import { AGENT_AUTH_TIMEOUT_MS, AGENT_PING_INTERVAL_MS, AGENT_TOKEN_REFRESH_MS } from "./agent.config";
 import { agentService } from "./agent.service";
+import { agentBuildFile, currentAgentBuild } from "./agent-update";
 import { ripUploadService } from "./rip-upload.service";
 import { AgentRecord } from "./agent-store";
 
@@ -240,6 +242,17 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
         scope.get(`${AGENT_API_PATH}/me`, async (req): Promise<AgentInfo> => {
             const agent = agentService.authenticate(req.headers.authorization);
             return { id: agent.id, name: agent.name, fingerprint: agent.fingerprint, status: agent.status, version: agent.version, online: true, lastSeen: agent.lastSeen, drives: [] };
+        });
+
+        /** The current build of the agent: an agent whose version differs fetches the file and replaces itself with it. */
+        scope.get(`${AGENT_API_PATH}/update`, async (req): Promise<AgentUpdate> => {
+            agentService.authenticate(req.headers.authorization);
+            return currentAgentBuild();
+        });
+
+        scope.get(`${AGENT_API_PATH}/update/file`, async (req, reply) => {
+            agentService.authenticate(req.headers.authorization);
+            return reply.type("application/octet-stream").send(await agentBuildFile());
         });
 
         /** Starts the upload of a file of an item, or says where the stopped one is. The agent sends the subtitle files first and the MP4 last. */

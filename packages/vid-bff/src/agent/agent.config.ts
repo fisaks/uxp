@@ -2,12 +2,15 @@ import path from "path";
 
 const dataDir = process.env.VID_DATA_DIR || undefined;
 const mediaRoot = process.env.VID_MEDIA_ROOT || undefined;
+const buildFolder = process.env.VID_AGENT_BUILD_DIR || undefined;
 
 export const agentConfig = {
     /** The registered agents. Without VID_DATA_DIR they are kept in memory only, so an agent has to be accepted again after a restart. */
     file: dataDir ? path.join(dataDir, "agents.json") : undefined,
     /** The rip jobs: what is ripped, converted and filed. They also hold the episodes that are spoken for. */
     jobsFile: dataDir ? path.join(dataDir, "rip-jobs.json") : undefined,
+    /** The folder with the current build of the agent: `disc-rip-agent.exe` and `disc-rip-agent.version` (its version, one line), and the installer `setup-vid-disc-agent.exe`. Without it agents are not updated and there is nothing to install from. */
+    buildFolder,
     /** Where the files an agent sends are kept until they are checked: in the media root, next to the library folders, so filing is a rename. The scanners do not look there. */
     uploadFolder: mediaRoot ? path.join(mediaRoot, "_rip-incoming") : undefined,
 };

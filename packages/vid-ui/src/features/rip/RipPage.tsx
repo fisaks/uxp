@@ -16,6 +16,7 @@ import { selectCurrentUser, usePortalContainerRef } from "@uxp/ui-lib";
 import { AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
+import { apiUrl } from "../../api/home-video-api";
 import { DriveSection } from "./DriveSection";
 import { RipJobs } from "./RipJobs";
 import { TempSpace } from "./TempSpace";
@@ -121,11 +122,16 @@ export const RipPage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <Stack spacing={1.5}>
-                {sorted && sorted.length === 0 && (
+                <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
                     <Typography color="text.secondary">
-                        No computer has linked yet. Start the rip agent on a computer: it shows up here and waits for you to accept it.
+                        {sorted && sorted.length === 0
+                            ? "No computer has linked yet. Install the rip agent on a Windows computer: it shows up here and waits for you to accept it."
+                            : "To add a computer, install the rip agent on it."}
                     </Typography>
-                )}
+                    <Button size="small" variant="outlined" component="a" href={apiUrl("agent-installer")} download>
+                        Download installer
+                    </Button>
+                </Stack>
                 {sorted?.map((agent) => <AgentCard key={agent.id} agent={agent} isAdmin={isAdmin} />)}
                 <RipJobs />
             </Stack>
