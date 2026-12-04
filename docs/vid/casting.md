@@ -9,7 +9,8 @@ control of a Philips TV.
 A Chromecast fetches the video itself and has no login cookie. The BFF therefore signs the address. Films and
 episodes work the same way below `/api/movies` (`POST /api/movies/items/:id/stream-link`, `GET /api/movies/stream/:id`,
 `GET /api/movies/poster/:id`, `GET /api/movies/subtitle/:id/:index`, see `movies.md`). The stream takes `&audio=N`
-for another audio track, which the BFF adds to the cast address from the kept audio track of the film. The
+for another audio track, which the BFF adds to the cast address from the kept audio track of the film, and `&stereo=true`
+for a device that is set to Stereo only (see The Chromecasts page). The
 signature covers the id only, so the same one fits the stream, the poster and the subtitles of that film. For home videos:
 
 - `POST /api/home-videos/clips/:id/stream-link` (logged in) returns `{path, expiresAt}`.
@@ -73,6 +74,7 @@ device supports it.
 | `GET /chromecasts` | Every device with its details and what plays |
 | `POST /chromecasts/:id/play\|pause\|seek\|stop\|reboot` | Control of any device |
 | `POST /chromecasts/:id/tv-pairing/start\|confirm\|forget`, `POST .../tv-power` | Philips TV, see below |
+| `POST /chromecasts/:id/stereo {stereoOnly}` | Whether the device gets surround sound as stereo, for the next cast |
 
 POST routes without a body must be sent without a `Content-Type: application/json` header.
 
@@ -81,6 +83,13 @@ POST routes without a body must be sent without a `Content-Type: application/jso
 One card per device: name, model, address, firmware, uptime, Wi-Fi signal, what plays, and the VID session.
 **Stop casting** stops the running app, also one started from a phone. **Reboot** is offered only for a
 device that reports a Wi-Fi signal and asks for confirmation; the device is gone for about 40 s.
+
+**Stereo only** is a switch per device, off by default, kept in `cast-device-settings.json` in the data folder.
+Surround sound in a film is Dolby (AC-3, see `movies.md`, Surround audio), which most devices play. For a device that
+cannot, a cast of a film with a surround track streams the stereo copy (`&stereo=true`). A group is one stream, so the
+whole group plays stereo when one of its devices is set to Stereo only; the cast groups page warns about it when the
+devices of a group differ. The setting counts from the next cast, a cast that is playing is not restarted. The first cast
+of a film waits for the copy to be made.
 
 ## Philips TV power control
 

@@ -21,7 +21,7 @@ after each time the temporary folder is cleared.
 ## The folders
 
 Below `VID_MEDIA_ROOT` there is one folder for each category. The BFF lists only what is in them, and expects
-files a browser and a Chromecast can play (h264 and aac in `.mp4` or `.m4v`). The converter below makes them.
+files a browser and a Chromecast can play (h264 video with aac or Dolby audio in `.mp4` or `.m4v`). The converter below makes them.
 
 | Folder | Category | Layout |
 |---|---|---|
@@ -86,6 +86,29 @@ an MP4 and cannot switch, and neither can a Chromecast, so the track is chosen i
 The converter keeps the tracks it keeps (see Converting), so a film made from a source with several languages has
 them here.
 
+### Surround audio
+
+A Chromecast decodes AAC itself and plays it as stereo, also when the film has 5.1, so an amplifier shows two channels.
+Dolby (AC-3 and E-AC-3) it passes on as it is, and the amplifier shows the surround. The converter therefore
+keeps surround as Dolby (`audioTrackArgs` in `convert-plan.ts`, also used by the upload converter). For each kept track:
+
+| Source track | In the file |
+|---|---|
+| AC-3, E-AC-3 | Copied as it is |
+| aac with 2 channels or fewer | Copied as it is |
+| Other stereo or mono | aac, 160k |
+| More than 2 channels (DTS, DTS-HD, TrueHD, PCM, FLAC, aac) | AC-3 at 640k, 5.1 at most: 7.1 is mixed down to 5.1 |
+
+A Chromecast cannot pass on TrueHD, DTS or DTS-HD, so Dolby 5.1 is the best this device can play. Lossless audio,
+7.1 and Atmos are not kept: the disc is the master, and a better player is needed for them.
+
+**Browser.** A browser plays AC-3 only when the system has a decoder, which many do not (Chrome on Linux, for one).
+The player asks `canPlayType` and, when AC-3 is not supported, adds `&stereo=true` to the stream address.
+The BFF then streams a copy made for it with the surround track as stereo aac (`-c:v copy -c:a aac -ac 2`, 160k, kept as `<id>.<track>.<size of the file>.st.mp4` in the same `audio-remux` folder). The first play waits until
+the copy is made (about 30 to 80 s for a film), and the copy costs about the size of the film. A track with two
+channels or fewer is streamed as it is, also with `stereo`. A Chromecast gets the same copy when its device is set
+to **Stereo only** (see `casting.md`).
+
 ### Series choice
 
 The kept audio track and subtitle of an episode are stored with its **series**, as a language, not an index
@@ -112,9 +135,8 @@ pnpm tsx src/movie/convert-movies.ts --category movies|kids|tv --source <folder>
     [--only "Mad Max"] [--original-language kor] [--dry-run]
 ```
 
-- A file that is already h264 and aac is copied with `-movflags +faststart` (several audio tracks are kept).
-  Everything else is encoded to h264 (CRF 20, medium) and aac. Cut films are merged into one file.
-- Audio: stereo is aac at 160k, surround at 384k (up to 6 channels), 7.1 at 512k, so surround is not mixed down.
+- A file whose video is already h264 keeps it (`-c:v copy`, with `-movflags +faststart`); everything else is encoded to
+  h264 (CRF 20, medium). Cut films are merged into one file. The audio is decided per track, see Surround audio.
   A film with several tracks keeps the first one (taken as the original), and every track in English,
   Swedish or Finnish or with no language. `--original-language` (three letters) names the original instead, and
   makes it the default track. Use it with `--only`, as it counts for every film of the run.
@@ -228,5 +250,5 @@ All routes need the login cookie unless noted. Everything is below `/api`.
 | `PUT /movies/items/:id/subtitle` | `{subtitle}`: the kept subtitle, an index or `null` |
 | `GET /movies/search?q=&person=&genre=` | See Search |
 | `POST /movies/items/:id/stream-link` | A signed link for playing the item, see `casting.md` |
-| `GET /movies/stream/:id?audio=` | No login, signed link, see `casting.md`. `audio` picks the track, see Audio tracks |
+| `GET /movies/stream/:id?audio=&stereo=` | No login, signed link, see `casting.md`. `audio` picks the track, `stereo=true` streams a surround track as stereo, see Audio tracks and Surround audio |
 | `GET /movies/poster/:id`, `GET /movies/subtitle/:id/:index` | No login, signed link, see `casting.md` |

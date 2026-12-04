@@ -25,7 +25,7 @@ uploaded.
 - An open upload is `HomeVideos/_incoming/<id>.part` and `<id>.json` (owner, size, original name, date,
   fingerprint). The scanner ignores folders that start with `_`.
 - The last chunk starts the processing. A clip that is H.264 with AAC (or without audio) is only remuxed
-  (`-c copy +faststart`); anything else (phone HEVC) is converted to H.264 CRF 20 and AAC 160 kbit/s. Conversions run one at a time,
+  (`-c copy +faststart`); anything else (phone HEVC) is converted to H.264 CRF 20 and AAC 160 kbit/s (a track with more than two channels becomes AC-3 5.1, see `movies.md`, Surround audio). Conversions run one at a time,
   the rest wait in a queue. Subtitles and extra video tracks are dropped.
 - The result is `HomeVideos/uploads/<id>.mp4`. The path is chosen once and never changes, because the clip id is
   made from it. The date is not in the path, it is label data.
