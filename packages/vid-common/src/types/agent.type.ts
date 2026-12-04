@@ -204,6 +204,12 @@ export type RippedTitle = {
     sizeBytes: number;
 };
 
+/** How fast a rip reads: bytes per second, and the seconds that are left at that speed. Not saved. */
+export type RipSpeed = {
+    bytesPerSecond: number;
+    remainingSeconds: number;
+};
+
 /** The rip of the confirmed plan of the disc in a drive. Dropped with the plan when the disc leaves. */
 export type DriveRip =
     | {
@@ -215,6 +221,8 @@ export type DriveRip =
           total: number;
           percent?: number;
           stage?: string;
+          /** Of the whole rip: what is left of this title and the titles after it. */
+          speed?: RipSpeed;
           /** The user stopped it: the agent has not said that it has yet. */
           canceling?: boolean;
       }
@@ -224,9 +232,10 @@ export type DriveRip =
 /**
  * Where an item is on its way to the library. `ripping` > `ripped` (the MKV is on the agent's computer) > `converting` (on the agent, until
  * the MP4 has arrived) > `verifying` > `filing` > `done`. `waiting-for-agent`: the agent is offline. `failed` and `canceled` keep the item
- * (and, for `failed`, the episode it claimed) until the user retries or discards it.
+ * (and, for `failed`, the episode it claimed) until the user retries or discards it. `stopped`: the user stopped its conversion; the MKV is on the agent
+ * and the item waits, keeping its episode, until the user converts it again or discards it.
  */
-export type RipItemState = "ripping" | "ripped" | "converting" | "verifying" | "filing" | "done" | "failed" | "canceled" | "waiting-for-agent";
+export type RipItemState = "ripping" | "ripped" | "converting" | "stopped" | "verifying" | "filing" | "done" | "failed" | "canceled" | "waiting-for-agent";
 
 /** One title of a job: one film or one episode. */
 export type RipItem = {
@@ -245,6 +254,8 @@ export type RipItem = {
     /** Which step of how many the item is in (opening the disc, saving, then the phases of the conversion). `steps` grows once the conversion says more. Not saved. */
     step?: number;
     steps?: number;
+    /** While the title is being saved: how fast, and how long what is left of it takes. Not saved. */
+    speed?: RipSpeed;
     error?: string;
     /** The MKV the rip saved. */
     sizeBytes?: number;
@@ -297,6 +308,15 @@ export type AgentInfo = {
     drives: AgentDriveInfo[];
     /** The season of a series the agent confirmed a plan for last. */
     lastSeries?: LastSeries;
+    /** The temp folder of an online agent that has reported it. */
+    temp?: AgentTempInfo;
+};
+
+/** The disk the agent rips to. `leftovers` are files the agent still has for titles that VID has no item for (discarded while it was offline). */
+export type AgentTempInfo = {
+    usedBytes: number;
+    freeBytes: number;
+    leftovers: { count: number; bytes: number };
 };
 
 export type AgentsState = {
@@ -445,6 +465,13 @@ export type AgentItemsMessage = {
     items: AgentItem[];
 };
 
+/** Sent by the agent when it connects and when it changes: what its temp folder takes and what is free on that disk. */
+export type AgentSpaceMessage = {
+    type: "space";
+    usedBytes: number;
+    freeBytes: number;
+};
+
 /** Sent to the agent to make the MP4 of a saved title. `{input}` and `{output}` in the arguments are the files; nothing else is a placeholder. */
 export type AgentConvertMessage = {
     type: "convert";
@@ -491,6 +518,35 @@ export type AgentItemFiledMessage = {
     job: string;
     title: number;
 };
+
+/** Sent to the agent when an item is discarded: it deletes its MKV, MP4 and subtitle files, unless it is ripping or converting them. */
+export type AgentItemRemoveMessage = {
+    type: "item_remove";
+    job: string;
+    title: number;
+};
+
+/** Sent to the agent to end the conversion of a title that it runs now. The MKV is kept; what was made of the MP4 is deleted. */
+export type AgentConvertCancelMessage = {
+    type: "convert_cancel";
+    job: string;
+    title: number;
+};
+
+/** Sent to the agent to throw away the MP4 of a title and keep its MKV: VID converts it again after this. */
+export type AgentItemReconvertMessage = {
+    type: "item_reconvert";
+    job: string;
+    title: number;
+};
+
+/** What VID sends to an agent besides the answers to its requests of the first steps (`token`, `eject`, `scan`, `rip`). */
+export type AgentWorkMessage =
+    | AgentConvertMessage
+    | AgentConvertCancelMessage
+    | AgentItemFiledMessage
+    | AgentItemRemoveMessage
+    | AgentItemReconvertMessage;
 
 /** The largest file a rip upload takes: 100 GiB (107 374 182 400 bytes). A Blu-ray or UHD copy can pass 50; the free space of the library is the real limit. */
 export const RIP_UPLOAD_MAX_BYTES = 100 * 1024 * 1024 * 1024;
@@ -564,6 +620,8 @@ export type RipRefusal =
     | "oneTitle"
     | "pending"
     | "noItem"
+    | "notReconvertable"
+    | "notStoppable"
     | "nothingToRetry"
     | "discMissing"
     | "notDiscardable";

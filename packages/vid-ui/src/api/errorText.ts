@@ -17,6 +17,8 @@ const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefi
     oneTitle: "A film is one title: select only one.",
     pending: (name) => `${name ?? "A title"} is on its way to the library already. Retry or discard it first, or untick that title.`,
     noItem: "That title is not waiting for its file.",
+    notStoppable: "Only a conversion that is running can be stopped.",
+    notReconvertable: "Only an item whose MKV is on the agent and that is not being converted can be converted again.",
     nothingToRetry: "There is nothing to try again in this job.",
     discMissing: "Put the disc back in the drive it was ripped in.",
     notDiscardable: "Only a title that is done, failed, stopped or waiting can be discarded.",

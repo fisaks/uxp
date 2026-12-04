@@ -3,7 +3,7 @@ import { DiscPlan, DriveRip } from "@vid/common";
 import React from "react";
 import { sendCancelRip, sendRip } from "./ripActions";
 import { useActionError } from "./useActionError";
-import { sizeText } from "./DiscIdentityBlock";
+import { sizeText, speedText } from "./DiscIdentityBlock";
 
 
 /** Ripping the confirmed plan: the button, how far it has come, and how it ended. */
@@ -26,6 +26,7 @@ export const DiscRipBlock: React.FC<{ agentId: string; drive: string; plan: Disc
                         {[
                             `Title #${rip.title} (${rip.position} of ${rip.total})`,
                             rip.percent === undefined ? undefined : `${rip.percent} %`,
+                            rip.speed && speedText(rip.speed),
                             rip.canceling ? "Stopping" : rip.stage,
                         ]
                             .filter(Boolean)

@@ -18,6 +18,7 @@ import React from "react";
 import { useAppSelector } from "../../hooks";
 import { DriveSection } from "./DriveSection";
 import { RipJobs } from "./RipJobs";
+import { TempSpace } from "./TempSpace";
 import { sendAgentAction } from "./ripActions";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { selectAgents } from "./ripSelectors";
@@ -28,7 +29,7 @@ const fingerprintText = (fingerprint: string) => fingerprint.slice(0, 20).toUppe
 const lastSeenText = (lastSeen: number) => new Date(lastSeen).toLocaleString();
 
 const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, isAdmin }) => {
-    const { id, name, fingerprint, status, version, online, lastSeen, drives, lastSeries } = agent;
+    const { id, name, fingerprint, status, version, online, lastSeen, drives, lastSeries, temp } = agent;
     const portalContainer = usePortalContainerRef();
     const [confirmRevoke, setConfirmRevoke] = React.useState(false);
     return (
@@ -80,6 +81,7 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             )}
                         </>
                     )}
+                    {online && temp && <TempSpace agentId={id} temp={temp} />}
                     {online && drives.map((drive) => <DriveSection key={drive.id} agentId={id} drive={drive} lastSeries={lastSeries} />)}
                 </Stack>
             </CardContent>

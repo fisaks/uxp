@@ -10,6 +10,7 @@ import {
     VideoAppRequestMessage,
 } from "@vid/common";
 import { agentService } from "../agent/agent.service";
+import { ripUploadService } from "../agent/rip-upload.service";
 
 export class AgentHandler {
     @WebSocketAction("agents_subscribe", { authenticate: true })
@@ -30,6 +31,12 @@ export class AgentHandler {
     @WebSocketAction("agent_remove", { authenticate: true, roles: ["admin"], schema: AgentParamsSchema })
     public remove(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_remove">) {
         agentService.remove(message.payload.id);
+        return {};
+    }
+
+    @WebSocketAction("agent_clear_temp", { authenticate: true, schema: AgentParamsSchema })
+    public clearTemp(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_clear_temp">) {
+        agentService.clearTemp(message.payload.id);
         return {};
     }
 
@@ -90,8 +97,22 @@ export class AgentHandler {
     }
 
     @WebSocketAction("rip_item_discard", { authenticate: true, schema: RipItemSchema })
-    public discardItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_discard">) {
+    public async discardItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_discard">) {
         agentService.discardItem(message.payload.job, message.payload.title);
+        await ripUploadService.removeItem(message.payload.job, message.payload.title);
+        return {};
+    }
+
+    @WebSocketAction("rip_item_stop_convert", { authenticate: true, schema: RipItemSchema })
+    public stopConvertItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_stop_convert">) {
+        agentService.stopConvertItem(message.payload.job, message.payload.title);
+        return {};
+    }
+
+    @WebSocketAction("rip_item_reconvert", { authenticate: true, schema: RipItemSchema })
+    public async reconvertItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_reconvert">) {
+        agentService.reconvertItem(message.payload.job, message.payload.title);
+        await ripUploadService.removeItem(message.payload.job, message.payload.title);
         return {};
     }
 }

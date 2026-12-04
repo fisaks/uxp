@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Chip, LinearProgress, Stack, TextField, Typography } from "@mui/material";
-import { ClassifiedDisc, ClassifiedTitle, DiscIdentity, DiscMatch, LastSeries, TitleRole } from "@vid/common";
+import { ClassifiedDisc, ClassifiedTitle, DiscIdentity, DiscMatch, LastSeries, RipSpeed, TitleRole } from "@vid/common";
 import React from "react";
 import { sendChoose, sendIdentify } from "./ripActions";
 import { tmdbPosterUrl } from "../movie/movieUrls";
@@ -25,6 +25,15 @@ const durationText = (seconds: number) => {
 };
 
 export const sizeText = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+const timeLeftText = (seconds: number) => {
+    const minutes = Math.ceil(seconds / 60);
+    return minutes < 60 ? `${Math.max(1, minutes)} min left` : `${Math.floor(minutes / 60)} h ${minutes % 60} min left`;
+};
+
+/** How fast a rip reads and how long it takes to finish, e.g. `34 MB/s · 12 min left`. */
+export const speedText = ({ bytesPerSecond, remainingSeconds }: RipSpeed) =>
+    `${Math.round(bytesPerSecond / 1024 ** 2)} MB/s · ${timeLeftText(remainingSeconds)}`;
 
 const titleText = (title: ClassifiedTitle) =>
     [

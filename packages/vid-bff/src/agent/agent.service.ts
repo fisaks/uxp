@@ -7,10 +7,11 @@ import {
     AgentEjectMessage,
     AgentItem,
     AgentInfo,
+    AgentTempInfo,
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentConvertMessage,
-    AgentItemFiledMessage,
+    AgentWorkMessage,
     AgentConvertProgressMessage,
     AgentConvertResultMessage,
     AgentRipCancelMessage,
@@ -58,7 +59,8 @@ const signer = createStreamSigner("vid-agent");
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such agent", params: { resource: "agent" } });
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
-const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = []): AgentInfo => ({
+const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = [], temp?: AgentTempInfo): AgentInfo => ({
+    temp,
     lastSeries: agent.lastSeries,
     id: agent.id,
     name: agent.name,
@@ -97,6 +99,10 @@ class AgentService {
     private readonly sockets = new Map<string, WebSocket>();
     /** What each online agent last reported. Not saved: an agent reports again on every connection. */
     private readonly drives = new Map<string, AgentDrive[]>();
+    /** What the temp folder of an online agent takes and has free, as it last said. */
+    private readonly spaces = new Map<string, { usedBytes: number; freeBytes: number }>();
+    /** The items an online agent last reported: what is on its disk. */
+    private readonly reported = new Map<string, AgentItem[]>();
     /** The scan of the disc in each drive, by agent id and drive. Dropped when the disc leaves the drive. */
     private readonly scans = new Map<string, Map<string, { label?: string; scan: DriveScan }>>();
     /** Who the disc in each drive is, by agent id and drive. Dropped together with the scan. */
@@ -165,7 +171,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id))), jobs: this.queue.list() };
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id), this.tempInfo(agent.id))), jobs: this.queue.list() };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
@@ -237,6 +243,7 @@ class AgentService {
 
     /** What the agent has on its disk, as it says on connecting and after every change. */
     setItems(agent: AgentRecord, items: AgentItem[]) {
+        this.reported.set(agent.id, items);
         this.queue.reconcile(agent.id, items);
         // A rip that went on while the agent was offline is still a rip: the drive shows it, it can be stopped, and its end is heard.
         for (const { job, drive, titles } of this.queue.ripsOf(agent.id)) {
@@ -244,6 +251,49 @@ class AgentService {
                 this.ripRuns.set(`${agent.id}|${drive}`, { job, titles });
                 this.setRip(agent.id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
             }
+        }
+        this.pushState();
+    }
+
+    setSpace(agent: AgentRecord, usedBytes: number, freeBytes: number) {
+        this.spaces.set(agent.id, { usedBytes, freeBytes });
+        this.pushState();
+    }
+
+    /**
+     * The files the agent has for titles that no job of VID has an item for: an item discarded while the agent was offline. They are of no
+     * use to VID, and nothing is working on them.
+     */
+    private leftovers(id: string): AgentItem[] {
+        const known = new Set(this.queue.list().flatMap((job) => job.items.map((item) => `${job.id}|${item.title}`)));
+        return (this.reported.get(id) ?? []).filter(
+            (item) => item.state !== "ripping" && item.state !== "converting" && !known.has(`${item.job}|${item.title}`)
+        );
+    }
+
+    private tempInfo(id: string): AgentTempInfo | undefined {
+        const space = this.spaces.get(id);
+        if (!space || !this.sockets.has(id)) {
+            return undefined;
+        }
+        const leftovers = this.leftovers(id);
+        return {
+            ...space,
+            leftovers: {
+                count: leftovers.length,
+                bytes: leftovers.reduce((sum, item) => sum + (item.sizeBytes ?? 0) + (item.outputBytes ?? 0), 0),
+            },
+        };
+    }
+
+    /** Has the agent delete the files of its leftovers. */
+    clearTemp(id: string) {
+        this.require(id);
+        if (!this.sockets.has(id)) {
+            throw notReady("agentOffline", "The agent is offline");
+        }
+        for (const { job, title } of this.leftovers(id)) {
+            this.sendTo(id, { type: "item_remove", job, title });
         }
     }
 
@@ -438,6 +488,16 @@ class AgentService {
         this.queue.discard(job, title);
     }
 
+    /** Stops the conversion of the item: see `RipQueue.stopConvert`. */
+    stopConvertItem(job: string, title: number) {
+        this.queue.stopConvert(job, title);
+    }
+
+    /** Makes the MP4 of the item again: see `RipQueue.reconvert`. */
+    reconvertItem(job: string, title: number) {
+        this.queue.reconvert(job, title);
+    }
+
     /** The converted file of an item is here: it is checked and put in the library. The upload of the agent calls it. */
     ingest(job: string, title: number, file: string, subtitles: Array<{ suffix: string; file: string }>): Promise<boolean> {
         return this.queue.ingest(job, title, file, subtitles);
@@ -462,7 +522,7 @@ class AgentService {
     }
 
     /** Sends to an online agent; false when it is not. */
-    private sendTo(id: string, message: AgentConvertMessage | AgentItemFiledMessage): boolean {
+    private sendTo(id: string, message: AgentWorkMessage): boolean {
         const socket = this.sockets.get(id);
         socket?.send(JSON.stringify(message));
         return socket !== undefined;
@@ -487,8 +547,17 @@ class AgentService {
         const position = run ? run.titles.indexOf(title) + 1 : 0;
         if (run && rip?.state === "ripping" && !rip.canceling && position > 0) {
             const rounded = percent === undefined ? undefined : Math.min(100, Math.round(percent));
-            this.queue.ripProgress(agent.id, run.job, title, rounded, stage);
-            this.setRip(agent.id, drive, { ...rip, title, position, percent: rounded, stage });
+            const speed = this.queue.ripProgress(agent.id, run.job, title, percent, stage);
+            // The time left is for the whole run: this title at this speed, and the titles after it.
+            const rest = speed && this.queue.bytesAfter(run.job, run.titles, title) / speed.bytesPerSecond;
+            this.setRip(agent.id, drive, {
+                ...rip,
+                title,
+                position,
+                percent: rounded,
+                stage,
+                speed: speed && { bytesPerSecond: speed.bytesPerSecond, remainingSeconds: speed.remainingSeconds + (rest ?? 0) },
+            });
         }
     }
 
@@ -548,6 +617,8 @@ class AgentService {
         }
         this.sockets.delete(agent.id);
         this.drives.delete(agent.id);
+        this.spaces.delete(agent.id);
+        this.reported.delete(agent.id);
         this.scans.delete(agent.id);
         this.identities.delete(agent.id);
         this.plans.delete(agent.id);

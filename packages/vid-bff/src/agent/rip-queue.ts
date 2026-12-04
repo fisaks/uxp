@@ -5,12 +5,13 @@ import {
     AgentConvertProgressMessage,
     AgentConvertResultMessage,
     AgentItem,
-    AgentItemFiledMessage,
+    AgentWorkMessage,
     AgentRipTitleSavedMessage,
     DiscPlan,
     MovieCategory,
     ProbeResult,
     RipItem,
+    RipSpeed,
     RipItemState,
     RipJob,
     RippedTitle,
@@ -24,6 +25,7 @@ import fs from "fs";
 import { readFile } from "fs/promises";
 import path from "path";
 import { invalidState, notReady, refuse } from "./agent-errors";
+import { RipSpeedMeter } from "./rip-speed";
 import { discSignature } from "./disc-signature";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
@@ -49,7 +51,7 @@ export type RipLibrary = {
 export type RipQueueDeps = {
     library: RipLibrary;
     /** Sends to the agent; false when it is not online. */
-    send: (agentId: string, message: AgentConvertMessage | AgentItemFiledMessage) => boolean;
+    send: (agentId: string, message: AgentWorkMessage) => boolean;
     /** The drive as the agent last reported it. */
     drive: (agentId: string, drive: string) => { hasDisc: boolean; label?: string } | undefined;
     /** What is in a file: ffprobe. */
@@ -101,6 +103,9 @@ export class RipQueue {
     private readonly running = new Set<string>();
     /** How many audio tracks the plan kept, to tell when ffprobe of the file says something else. */
     private readonly plannedAudio = new Map<string, number>();
+    /** The size of each title the scan said, and the speed meter of each title that is being saved. Not saved: after a restart there is no speed. */
+    private readonly titleBytes = new Map<string, number>();
+    private readonly meters = new Map<string, RipSpeedMeter>();
 
     constructor(
         private readonly file: string | undefined,
@@ -212,6 +217,12 @@ export class RipQueue {
             createdAt: Date.now(),
             items,
         };
+        for (const item of items) {
+            const bytes = disc.titles.find((title) => title.index === item.title)?.sizeBytes;
+            if (bytes) {
+                this.titleBytes.set(key(job.id, item.title), bytes);
+            }
+        }
         this.expectedAudio(job, disc);
         this.expectedSteps(job, disc);
         this.jobs.push(job);
@@ -226,7 +237,8 @@ export class RipQueue {
             return;
         }
         this.probes.set(key(message.job, message.title), message.probe);
-        this.set(item, { state: "ripped", sizeBytes: message.sizeBytes, percent: undefined });
+        this.meters.delete(key(message.job, message.title));
+        this.set(item, { state: "ripped", sizeBytes: message.sizeBytes, percent: undefined, speed: undefined });
         this.pump(agentId);
     }
 
@@ -239,25 +251,44 @@ export class RipQueue {
         for (const item of found.items) {
             if (result.canceled && item.state === "ripping") {
                 this.probes.delete(key(job, item.title));
-                this.set(item, { state: "canceled", percent: undefined });
+                this.meters.delete(key(job, item.title));
+                this.set(item, { state: "canceled", percent: undefined, speed: undefined });
             } else if (titles.includes(item.title) && item.state === "ripping") {
                 const saved = result.files?.find((file) => file.title === item.title);
-                this.set(item, saved ? { state: "ripped", sizeBytes: saved.sizeBytes, percent: undefined } : { state: "failed", error: result.error || "The title was not saved", percent: undefined });
+                this.meters.delete(key(job, item.title));
+                this.set(item, saved ? { state: "ripped", sizeBytes: saved.sizeBytes, percent: undefined, speed: undefined } : { state: "failed", error: result.error || "The title was not saved", percent: undefined, speed: undefined });
             }
         }
     }
 
     /** How far the title is ripped, for the item. */
-    ripProgress(agentId: string, job: string, title: number, percent: number | undefined, stage?: string) {
+    ripProgress(agentId: string, job: string, title: number, percent: number | undefined, stage?: string): RipSpeed | undefined {
         const item = this.item(agentId, job, title);
-        if (item?.state === "ripping") {
-            // No percent = the agent is preparing the title (step 1), then it saves it (step 2). The conversion has at least one more step.
-            this.set(item, { percent, stage, step: percent === undefined ? 1 : 2, steps: item.steps ?? RIP_STEPS + 1 }, false);
+        if (item?.state !== "ripping") {
+            return undefined;
         }
+        const id = key(job, title);
+        const bytes = this.titleBytes.get(id);
+        const meter = this.meters.get(id) ?? new RipSpeedMeter();
+        this.meters.set(id, meter);
+        const speed = percent === undefined || bytes === undefined ? undefined : meter.add(Date.now(), percent, bytes);
+        // No percent = the agent is preparing the title (step 1), then it saves it (step 2). The conversion has at least one more step.
+        const rounded = percent === undefined ? undefined : Math.min(100, Math.round(percent));
+        this.set(item, { percent: rounded, stage, speed, step: percent === undefined ? 1 : 2, steps: item.steps ?? RIP_STEPS + 1 }, false);
+        return speed;
+    }
+
+    /** What the titles of a job that come after this one, among `titles`, are going to take to read: the scan's sizes. */
+    bytesAfter(job: string, titles: number[], title: number): number {
+        return titles.slice(titles.indexOf(title) + 1).reduce((sum, next) => sum + (this.titleBytes.get(key(job, next)) ?? 0), 0);
     }
 
     convertProgress(agentId: string, message: AgentConvertProgressMessage) {
         const item = this.item(agentId, message.job, message.title);
+        // A late upload report of a title that is being converted again is not true any more.
+        if (message.upload && this.running.has(key(message.job, message.title))) {
+            return;
+        }
         if (item?.state === "converting") {
             const phases = message.phases ?? 1;
             const steps = RIP_STEPS + phases + UPLOAD_STEPS;
@@ -337,17 +368,71 @@ export class RipQueue {
     ripAgain({ agentId, job, titles }: RipRequest) {
         for (const item of this.jobs.find((candidate) => candidate.id === job && candidate.agentId === agentId)?.items ?? []) {
             if (titles.includes(item.title)) {
-                this.set(item, { state: "ripping", error: undefined, percent: undefined });
+                this.set(item, { state: "ripping", error: undefined, percent: undefined, speed: undefined });
             }
         }
+    }
+
+    /**
+     * Makes the MP4 of the item again from the MKV on the agent. For an item that failed, or whose MP4 is made and waits for its upload or
+     * its checks. The converted file here (if any) is dropped, the agent drops its own, and the conversion starts as the agent is free.
+     */
+    reconvert(job: string, title: number) {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        const id = key(job, title);
+        const idle = item?.state === "failed" || item?.state === "stopped" || (item?.state === "converting" && !this.running.has(id));
+        if (!found || !item || !idle || !this.probes.has(id)) {
+            throw invalidState(
+                "notReconvertable",
+                "Only an item whose MKV is on the agent, and that is not being converted, can be converted again"
+            );
+        }
+        if (!this.deps.send(found.agentId, { type: "item_reconvert", job, title })) {
+            throw notReady("agentOffline", "The agent is offline");
+        }
+        const staged = this.ingested.get(id);
+        if (staged) {
+            fs.rmSync(staged.file, { force: true });
+            staged.subtitles.forEach((subtitle) => fs.rmSync(subtitle.file, { force: true }));
+            this.ingested.delete(id);
+        }
+        this.expected.delete(id);
+        this.set(item, {
+            state: "ripped",
+            error: undefined,
+            percent: undefined,
+            stage: undefined,
+            step: undefined,
+            steps: undefined,
+            outputBytes: undefined,
+        });
+        this.pump(found.agentId);
+    }
+
+    /**
+     * Stops the conversion the agent runs for the item. The item is `stopped` at once and keeps its episode; the slot of the agent stays taken
+     * (`running`) until the agent has ended ffmpeg and says so, so that the next title does not start on a busy machine.
+     */
+    stopConvert(job: string, title: number) {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        if (!found || item?.state !== "converting" || !this.running.has(key(job, title))) {
+            throw invalidState("notStoppable", "Only a conversion that is running can be stopped");
+        }
+        if (!this.deps.send(found.agentId, { type: "convert_cancel", job, title })) {
+            throw notReady("agentOffline", "The agent is offline");
+        }
+        this.expected.delete(key(job, title));
+        this.set(item, { state: "stopped", percent: undefined, stage: undefined, step: undefined, steps: undefined, speed: undefined });
     }
 
     /** Takes the item off its job: its episode is free again. The job goes with its last item. */
     discard(job: string, title: number) {
         const found = this.jobs.find((candidate) => candidate.id === job);
         const item = found?.items.find((candidate) => candidate.title === title);
-        if (!found || !item || !["done", "failed", "canceled", "waiting-for-agent"].includes(item.state)) {
-            throw invalidState("notDiscardable", "Only an item that is done, failed, canceled or waiting can be discarded");
+        if (!found || !item || !["done", "failed", "canceled", "stopped", "waiting-for-agent"].includes(item.state)) {
+            throw invalidState("notDiscardable", "Only an item that is done, failed, stopped, canceled or waiting can be discarded");
         }
         const id = key(job, title);
         const staged = this.ingested.get(id);
@@ -359,6 +444,8 @@ export class RipQueue {
             map.delete(id);
         }
         this.running.delete(id);
+        // Its files on the agent go too. An agent that is offline keeps them: they are leftovers the agent's temp space shows.
+        this.deps.send(found.agentId, { type: "item_remove", job, title });
         found.items = found.items.filter((candidate) => candidate !== item);
         if (found.items.length === 0) {
             this.jobs = this.jobs.filter((candidate) => candidate !== found);
@@ -388,6 +475,15 @@ export class RipQueue {
             for (const reported of items.filter((candidate) => candidate.job === job.id && candidate.state !== "failed")) {
                 if (job.items.some((item) => item.title === reported.title && item.state === "done")) {
                     this.deps.send(agentId, { type: "item_filed", job: job.id, title: reported.title });
+                }
+            }
+            // A stopped item stays stopped over a restart of VID: only the probe it needs to be converted again is taken from the agent.
+            for (const item of job.items.filter(
+                (candidate) => candidate.state === "stopped" && !this.probes.has(key(job.id, candidate.title))
+            )) {
+                const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
+                if (reported?.probe && reported.state !== "failed" && reported.state !== "ripping") {
+                    this.probes.set(key(job.id, item.title), reported.probe);
                 }
             }
             for (const item of job.items.filter((candidate) => candidate.state === "waiting-for-agent")) {
@@ -425,7 +521,7 @@ export class RipQueue {
         }
         clearTimeout(this.timer);
         this.timer = undefined;
-        await this.writer.write({ jobs: this.jobs.map((job) => ({ ...job, items: job.items.map((item) => ({ ...item, percent: undefined, stage: undefined, step: undefined, steps: undefined })) })) } satisfies JobsFile);
+        await this.writer.write({ jobs: this.jobs.map((job) => ({ ...job, items: job.items.map((item) => ({ ...item, percent: undefined, stage: undefined, step: undefined, steps: undefined, speed: undefined })) })) } satisfies JobsFile);
     }
 
     /** Whether a title is on its way to the file already: any item with the file that is not done or canceled. */

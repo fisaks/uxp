@@ -9,6 +9,7 @@ import {
     AgentItem,
     AgentInfo,
     AgentItemsMessage,
+    AgentSpaceMessage,
     AgentRegisterRequest,
     AgentRegisterResponse,
     AgentRegisterSchema,
@@ -118,6 +119,8 @@ const isItem = (item: AgentItem) =>
     isText(item.error, false) &&
     (item.state !== "ripped" || isProbe(item.probe as ProbeResult));
 
+const isSpace = ({ usedBytes, freeBytes }: AgentSpaceMessage) => isCount(usedBytes) && isCount(freeBytes);
+
 const isItems = ({ items }: AgentItemsMessage) => Array.isArray(items) && items.length <= MAX_ITEMS && items.every(isItem);
 
 const isConvertProgress = ({ job, title, percent, stage, phase, phases, upload }: AgentConvertProgressMessage) =>
@@ -135,6 +138,7 @@ const isConvertResult = ({ job, title, error, outputBytes }: AgentConvertResultM
 type AgentMessage =
     | AgentDrivesMessage
     | AgentItemsMessage
+    | AgentSpaceMessage
     | AgentScanProgressMessage
     | AgentScanResultMessage
     | AgentRipProgressMessage
@@ -162,6 +166,11 @@ const handleAgentMessage = (agent: AgentRecord, data: string) => {
         case "items":
             if (isItems(message)) {
                 agentService.setItems(agent, message.items);
+            }
+            break;
+        case "space":
+            if (isSpace(message)) {
+                agentService.setSpace(agent, message.usedBytes, message.freeBytes);
             }
             break;
         case "scan_progress":

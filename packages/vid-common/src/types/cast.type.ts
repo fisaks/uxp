@@ -182,6 +182,8 @@ export type VideoAppActionPayloadRequestMap = {
     agent_revoke: AgentParams;
     /** Takes a revoked agent off the list. Admin only. */
     agent_remove: AgentParams;
+    /** Deletes the files the agent still has for titles that VID has no item for. */
+    agent_clear_temp: AgentParams;
     /** Opens the tray of a drive of an online agent. */
     agent_eject: AgentDriveParams;
     /** Scans the disc in a drive of an online agent: lists its titles. The result arrives in `agents_state`. */
@@ -202,6 +204,10 @@ export type VideoAppActionPayloadRequestMap = {
     rip_job_retry: RipJobParams;
     /** Takes an item that is done, failed, canceled or waiting off its job. The job goes with its last item. */
     rip_item_discard: RipItemParams;
+    /** Makes the MP4 of a title again from its MKV on the agent: for an item that failed, or whose MP4 is made and waits to be filed. */
+    rip_item_reconvert: RipItemParams;
+    /** Stops the conversion that the agent runs for an item. The item is then `stopped` and keeps its MKV, until it is converted again or discarded. */
+    rip_item_stop_convert: RipItemParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -222,6 +228,7 @@ export type VideoAppActionPayloadResponseMap = {
     agent_accept: AgentInfo;
     agent_revoke: AgentInfo;
     agent_remove: Record<string, never>;
+    agent_clear_temp: Record<string, never>;
     agent_eject: Record<string, never>;
     disc_scan: Record<string, never>;
     disc_identify: Record<string, never>;
@@ -232,4 +239,6 @@ export type VideoAppActionPayloadResponseMap = {
     disc_rip_cancel: Record<string, never>;
     rip_job_retry: Record<string, never>;
     rip_item_discard: Record<string, never>;
+    rip_item_reconvert: Record<string, never>;
+    rip_item_stop_convert: Record<string, never>;
 };

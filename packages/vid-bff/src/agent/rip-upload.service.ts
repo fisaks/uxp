@@ -208,6 +208,16 @@ class RipUploadService {
         }
     }
 
+    /** Drops every upload of an item: what the agent sent of it is of no use once the item is discarded or converted again. */
+    async removeItem(job: string, title: number): Promise<void> {
+        if (!agentConfig.uploadFolder) {
+            return;
+        }
+        for (const meta of (await this.allMeta()).filter((candidate) => candidate.job === job && candidate.title === title)) {
+            await this.remove(meta.id);
+        }
+    }
+
     private folder(): string {
         if (!agentConfig.uploadFolder) {
             throw new AppErrorV2({ code: ErrorCodes.SERVICE_NOT_CONFIGURED, message: "Uploads are not set up: VID_MEDIA_ROOT is missing" });
