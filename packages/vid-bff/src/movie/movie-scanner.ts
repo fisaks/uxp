@@ -4,6 +4,7 @@ import { readdir, stat } from "fs/promises";
 import path from "path";
 import { VIDEO_EXTENSIONS } from "../home-video/home-video.config";
 import { ProbedAudioTrack, probe } from "../home-video/home-video-scanner";
+import { TRASH_FOLDER } from "./movie.config";
 import { ParsedEpisode, ParsedMovie, parseMovieFiles } from "./movie-name-parser";
 
 export type ScannedItem = {
@@ -41,6 +42,9 @@ const listFiles = async (folder: string, relative = ""): Promise<string[]> => {
     for (const entry of await readdir(path.join(folder, relative), { withFileTypes: true })) {
         const child = relative ? `${relative}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
+            if (!relative && entry.name === TRASH_FOLDER) {
+                continue;
+            }
             files.push(...(await listFiles(folder, child)));
         } else if (entry.isFile()) {
             files.push(child);

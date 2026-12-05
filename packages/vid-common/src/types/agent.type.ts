@@ -257,6 +257,8 @@ export type RipItem = {
     /** While the title is being saved: how fast, and how long what is left of it takes. Not saved. */
     speed?: RipSpeed;
     error?: string;
+    /** The item failed because the library has its file (or a subtitle file of it) already: Replace is possible. */
+    libraryTaken?: boolean;
     /** The MKV the rip saved. */
     sizeBytes?: number;
     /** The MP4 the conversion made, from the moment it is made until the item is filed. */
@@ -671,4 +673,6 @@ export type RipRefusal =
     | "notStoppable"
     | "nothingToRetry"
     | "discMissing"
-    | "notDiscardable";
+    | "notDiscardable"
+    | "notReplaceable"
+    | "noMediaFolder";

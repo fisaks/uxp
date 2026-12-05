@@ -502,6 +502,11 @@ class AgentService {
         this.queue.discard(job, title);
     }
 
+    /** Puts the new file in the library in place of the old one: see `RipQueue.replace`. */
+    replaceItem(job: string, title: number) {
+        this.queue.replace(job, title);
+    }
+
     /** Stops the conversion of the item: see `RipQueue.stopConvert`. */
     stopConvertItem(job: string, title: number) {
         this.queue.stopConvert(job, title);

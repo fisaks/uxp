@@ -7,6 +7,9 @@ const mediaRoot = process.env.VID_MEDIA_ROOT || undefined;
 /** The folder of each category inside the media root. They hold the files the converter wrote. */
 const FOLDER_NAMES: Record<MovieCategory, string> = { movies: "Movies", kids: "KidsMovies", tv: "TvSeries" };
 
+/** The folder inside a category where Replace puts the files it takes out of the library. Not scanned. */
+export const TRASH_FOLDER = "_trash";
+
 export const movieConfig = {
     categories: Object.keys(FOLDER_NAMES) as MovieCategory[],
     /** The folder of the category, or undefined when there is no media root. */

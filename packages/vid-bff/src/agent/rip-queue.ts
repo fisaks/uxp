@@ -29,8 +29,11 @@ import { RipSpeedMeter } from "./rip-speed";
 import { discSignature } from "./disc-signature";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
+import { TRASH_FOLDER } from "../movie/movie.config";
 
 const SAVE_DELAY_MS = 500;
+/** A file that Replace has moved out of the library is kept in the trash for 30 days (2 592 000 s, 2 592 000 000 ms). */
+const TRASH_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** A job that is all done or canceled is kept this long for the user to see: 7 days (604 800 s, 604 800 000 ms). */
 const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A converted file may differ from the length the source had by this much: 5 s, or 2 %, whichever is more. */
@@ -84,6 +87,12 @@ const isDisc = (job: RipJob, disc: DiscRef) =>
     job.agentId === disc.agentId && job.drive === disc.drive && job.label === disc.label && job.signature !== undefined && job.signature === disc.signature;
 
 const key = (job: string, title: number) => `${job}/${title}`;
+
+class LibraryTakenError extends Error {
+    constructor() {
+        super("The library has this file already");
+    }
+}
 
 
 /**
@@ -377,6 +386,8 @@ export class RipQueue {
                 this.set(item, { state: "converting", error: undefined });
                 void this.finish(found, item);
             } else {
+                // The agent may have its MP4 already (VID lost track of it in a restart): it makes it again.
+                this.deps.send(found.agentId, { type: "item_reconvert", job, title: item.title });
                 this.set(item, { state: "ripped", error: undefined });
             }
         }
@@ -447,6 +458,36 @@ export class RipQueue {
         this.set(item, { state: "stopped", percent: undefined, stage: undefined, step: undefined, steps: undefined, speed: undefined });
     }
 
+    /**
+     * For an item that failed because the library has its file already: the old file and its subtitle files are moved to the trash folder of
+     * the category, and the new file is put in their place (checked and filed again, or made again from the MKV when VID has lost the MP4).
+     */
+    replace(job: string, title: number) {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        const id = key(job, title);
+        if (!found || !item || item.state !== "failed" || !item.libraryTaken) {
+            throw invalidState("notReplaceable", "Only an item that failed because the library has its file already can replace it");
+        }
+        const folder = this.deps.library.folder(item.category);
+        if (!folder) {
+            throw notReady("noMediaFolder", "There is no media folder to put the file in");
+        }
+        if (!this.ingested.has(id) && !this.probes.has(id)) {
+            throw invalidState("notReplaceable", "The new file is gone: neither VID nor the agent has it");
+        }
+        const staged = this.ingested.get(id);
+        if (!staged) {
+            // The agent's own MP4 is dropped by the reconversion: send first, so that an offline agent refuses before the library changes.
+            this.reconvert(job, title);
+        }
+        this.moveToTrash(folder, item.file);
+        if (staged) {
+            this.set(item, { state: "converting", error: undefined });
+            void this.finish(found, item);
+        }
+    }
+
     /** Takes the item off its job: its episode is free again. The job goes with its last item. */
     discard(job: string, title: number) {
         const found = this.jobs.find((candidate) => candidate.id === job);
@@ -500,6 +541,15 @@ export class RipQueue {
             // A stopped item stays stopped over a restart of VID: only the probe it needs to be converted again is taken from the agent.
             for (const item of job.items.filter(
                 (candidate) => candidate.state === "stopped" && !this.probes.has(key(job.id, candidate.title))
+            )) {
+                const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
+                if (reported?.probe && reported.state !== "failed" && reported.state !== "ripping") {
+                    this.probes.set(key(job.id, item.title), reported.probe);
+                }
+            }
+            // A failed item (e.g. the library had its file) whose files are still on the agent can be converted again or replaced.
+            for (const item of job.items.filter(
+                (candidate) => candidate.state === "failed" && !this.probes.has(key(job.id, candidate.title))
             )) {
                 const reported = items.find((candidate) => candidate.job === job.id && candidate.title === item.title);
                 if (reported?.probe && reported.state !== "failed" && reported.state !== "ripping") {
@@ -640,7 +690,7 @@ export class RipQueue {
             const destination = path.join(folder, item.file);
             const base = destination.slice(0, destination.length - path.extname(destination).length);
             if ([destination, ...staged.subtitles.map((subtitle) => `${base}${subtitle.suffix}`)].some((file) => fs.existsSync(file))) {
-                throw new Error("The library has this file already");
+                throw new LibraryTakenError();
             }
             fs.mkdirSync(path.dirname(destination), { recursive: true });
             for (const subtitle of staged.subtitles) {
@@ -655,7 +705,7 @@ export class RipQueue {
             this.deps.send(job.agentId, { type: "item_filed", job: job.id, title: item.title });
         } catch (error) {
             AppLogger.warn(undefined, { message: `Could not put ${item.file} in the library`, error });
-            this.set(item, { state: "failed", error: error instanceof Error ? error.message : String(error) });
+            this.set(item, { state: "failed", error: error instanceof Error ? error.message : String(error), libraryTaken: error instanceof LibraryTakenError || undefined });
         }
         this.pump(job.agentId);
     }
@@ -678,6 +728,30 @@ export class RipQueue {
         }
     }
 
+    /** Moves the file in the library and the subtitle files next to it into the trash folder of the category, and removes what has been there too long. */
+    private moveToTrash(folder: string, file: string) {
+        const trash = path.join(folder, TRASH_FOLDER);
+        fs.mkdirSync(trash, { recursive: true });
+        const dir = path.join(folder, path.dirname(file));
+        const stem = path.basename(file, path.extname(file));
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const now = new Date();
+        const old = fs
+            .readdirSync(dir)
+            .filter((name) => name === path.basename(file) || (name.startsWith(`${stem}.`) && name.toLowerCase().endsWith(".vtt")));
+        for (const name of old) {
+            const target = path.join(trash, `${stamp}-${name}`);
+            fs.renameSync(path.join(dir, name), target);
+            // The time in the trash counts from now, not from when the file was written.
+            fs.utimesSync(target, now, now);
+        }
+        for (const name of fs.readdirSync(trash)) {
+            if (Date.now() - fs.statSync(path.join(trash, name)).mtimeMs > TRASH_KEEP_MS) {
+                fs.rmSync(path.join(trash, name), { force: true });
+            }
+        }
+    }
+
     /** Moves a file, through a partial file next to the destination so that a stop never leaves half a file under its name. */
     private moveInto(source: string, destination: string) {
         const partial = `${destination}.partial${path.extname(destination)}`;
@@ -694,6 +768,9 @@ export class RipQueue {
     }
 
     private set(item: RipItem, patch: Partial<RipItem>, save = true) {
+        if (patch.state && patch.state !== "failed") {
+            item.libraryTaken = undefined;
+        }
         Object.assign(item, patch);
         if (save) {
             this.changed();

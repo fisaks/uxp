@@ -161,9 +161,12 @@ A confirmed plan becomes a **job** with an item for each title, saved in `rip-jo
 and never changes, because the library item's id is made from it. VID never overwrites a file in the library: the plan warns
 when the film or episode is in the library already, and if the path (or one of the subtitle files) exists when the item is filed,
 the item **fails** with "The library has this file already", and the converted file is kept by VID.
-The user then either discards the item (the library is left as it is), or deletes the old MP4 and subtitle files that are in the
-way and presses **Retry**, which files the kept file and scans the library; there is no need to restart VID or to scan first. After a
-restart of VID the kept file is gone, and the item is converted again from the MKV on the agent.
+The user then either discards the item (the library is left as it is), or presses **Replace**: the old MP4 and its subtitle
+files are moved to a `_trash` folder inside the category's folder (not scanned, files there are removed after 30 days), and
+the kept file is checked and put at the same path, so the library item keeps its TMDB match and its audio and subtitle
+choice. Replace is on the item in the jobs list, for any logged-in user; the plan page only warns. (Deleting the old files by
+hand and pressing **Retry** also works.) After a restart of VID the kept file is gone: Replace, Retry and **Convert again**
+make the MP4 again from the MKV, which the agent reports back when it connects.
 
 1. **Ripping.** The agent runs MakeMKV once for each selected title into its temp folder (`DISC_RIP_TEMP`, else
    `%LocalAppData%\disc-rip-agent\rips`), one title at a time. Opening the disc before each title takes a while

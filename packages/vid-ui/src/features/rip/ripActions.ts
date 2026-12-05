@@ -49,4 +49,5 @@ export const sendRetryJob = (job: string) => socket().sendMessageAsync({ action:
 export const sendStopConvert = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_stop_convert", payload: { job, title } });
 export const sendReconvertItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_reconvert", payload: { job, title } });
 export const sendClearTemp = (id: string) => socket().sendMessageAsync({ action: "agent_clear_temp", payload: { id } });
+export const sendReplaceItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_replace", payload: { job, title } });
 export const sendDiscardItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_discard", payload: { job, title } });

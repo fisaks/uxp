@@ -20,7 +20,7 @@ import React from "react";
 import { useAppSelector } from "../../hooks";
 import { sizeText, speedText } from "./DiscIdentityBlock";
 import { languageText } from "./PlanLanguages";
-import { sendCancelRip, sendDiscardItem, sendReconvertItem, sendRetryJob, sendStopConvert } from "./ripActions";
+import { sendCancelRip, sendDiscardItem, sendReplaceItem, sendReconvertItem, sendRetryJob, sendStopConvert } from "./ripActions";
 import { useActionError } from "./useActionError";
 import { selectJobs } from "./ripSelectors";
 
@@ -95,6 +95,7 @@ const waitsForDrive = (item: RipItem) => item.state === "ripping" && item.step =
 const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item, run }) => {
     const portalContainer = usePortalContainerRef();
     const [confirmDiscard, setConfirmDiscard] = React.useState(false);
+    const [confirmReplace, setConfirmReplace] = React.useState(false);
     return (
         <Stack spacing={0.5}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
@@ -112,7 +113,12 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                         }
                     />
                 </Stack>
-                <Stack direction="row" spacing={1}>
+                <Stack direction="row" spacing={1} flexWrap="wrap">
+                    {item.state === "failed" && item.libraryTaken && (
+                        <Button size="small" variant="outlined" onClick={() => setConfirmReplace(true)}>
+                            Replace
+                        </Button>
+                    )}
                     {canStop(item) && (
                         <Button
                             size="small"
@@ -179,6 +185,26 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                     {item.error}
                 </Typography>
             )}
+            <Dialog open={confirmReplace} container={portalContainer.current} onClose={() => setConfirmReplace(false)}>
+                <DialogTitle>Replace {item.file}?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        The file in the library and its subtitle files are moved to the trash folder and kept there for 30 days. The new file takes
+                        their place.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirmReplace(false)}>Cancel</Button>
+                    <Button
+                        onClick={() => {
+                            setConfirmReplace(false);
+                            run(() => sendReplaceItem(job.id, item.title));
+                        }}
+                    >
+                        Replace
+                    </Button>
+                </DialogActions>
+            </Dialog>
             <Dialog open={confirmDiscard} container={portalContainer.current} onClose={() => setConfirmDiscard(false)}>
                 <DialogTitle>Discard {itemTitle(job, item)}?</DialogTitle>
                 <DialogContent>

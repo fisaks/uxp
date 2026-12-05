@@ -121,6 +121,12 @@ export class AgentHandler {
         return {};
     }
 
+    @WebSocketAction("rip_item_replace", { authenticate: true, schema: RipItemSchema })
+    public async replaceItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_replace">) {
+        agentService.replaceItem(message.payload.job, message.payload.title);
+        return {};
+    }
+
     @WebSocketAction("rip_item_stop_convert", { authenticate: true, schema: RipItemSchema })
     public stopConvertItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_stop_convert">) {
         agentService.stopConvertItem(message.payload.job, message.payload.title);

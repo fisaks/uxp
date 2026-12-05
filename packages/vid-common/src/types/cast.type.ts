@@ -210,6 +210,7 @@ export type VideoAppActionPayloadRequestMap = {
     rip_job_retry: RipJobParams;
     /** Takes an item that is done, failed, canceled or waiting off its job. The job goes with its last item. */
     rip_item_discard: RipItemParams;
+    rip_item_replace: RipItemParams;
     /** Makes the MP4 of a title again from its MKV on the agent: for an item that failed, or whose MP4 is made and waits to be filed. */
     rip_item_reconvert: RipItemParams;
     /** Stops the conversion that the agent runs for an item. The item is then `stopped` and keeps its MKV, until it is converted again or discarded. */
@@ -248,6 +249,7 @@ export type VideoAppActionPayloadResponseMap = {
     disc_rip_cancel: Record<string, never>;
     rip_job_retry: Record<string, never>;
     rip_item_discard: Record<string, never>;
+    rip_item_replace: Record<string, never>;
     rip_item_reconvert: Record<string, never>;
     rip_item_stop_convert: Record<string, never>;
 };
