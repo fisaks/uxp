@@ -18,17 +18,17 @@ export class AgentHandler {
         return agentService.subscribe(wsDetails.socket);
     }
 
-    @WebSocketAction("agent_accept", { authenticate: true, roles: ["admin"], schema: AgentParamsSchema })
+    @WebSocketAction("agent_accept", { authenticate: true, schema: AgentParamsSchema })
     public accept(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_accept">) {
         return agentService.accept(message.payload.id);
     }
 
-    @WebSocketAction("agent_revoke", { authenticate: true, roles: ["admin"], schema: AgentParamsSchema })
+    @WebSocketAction("agent_revoke", { authenticate: true, schema: AgentParamsSchema })
     public revoke(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_revoke">) {
         return agentService.revoke(message.payload.id);
     }
 
-    @WebSocketAction("agent_remove", { authenticate: true, roles: ["admin"], schema: AgentParamsSchema })
+    @WebSocketAction("agent_remove", { authenticate: true, schema: AgentParamsSchema })
     public remove(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_remove">) {
         agentService.remove(message.payload.id);
         return {};

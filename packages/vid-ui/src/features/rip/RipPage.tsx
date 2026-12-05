@@ -13,7 +13,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
-import { selectCurrentUser, usePortalContainerRef } from "@uxp/ui-lib";
+import { usePortalContainerRef } from "@uxp/ui-lib";
 import { AGENT_START_URL, AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
@@ -34,7 +34,7 @@ const START_AGENT_HINT =
 
 const lastSeenText = (lastSeen: number) => new Date(lastSeen).toLocaleString();
 
-const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, isAdmin }) => {
+const AgentCard: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
     const { id, name, fingerprint, status, version, online, lastSeen, drives, lastSeries, temp } = agent;
     const portalContainer = usePortalContainerRef();
     const [confirmRevoke, setConfirmRevoke] = React.useState(false);
@@ -50,12 +50,12 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             )}
                             {status === "pending" && <Chip size="small" color="warning" label="Waiting for you" />}
                             {status === "revoked" && <Chip size="small" color="error" label="Revoked" />}
-                            {status === "revoked" && isAdmin && (
+                            {status === "revoked" && (
                                 <Button size="small" variant="outlined" color="error" onClick={() => sendAgentAction("agent_remove", id)}>
                                     Remove
                                 </Button>
                             )}
-                            {status !== "revoked" && isAdmin && (
+                            {status !== "revoked" && (
                                 <Button size="small" variant="outlined" color="error" onClick={() => setConfirmRevoke(true)}>
                                     {status === "pending" ? "Reject" : "Revoke"}
                                 </Button>
@@ -80,13 +80,11 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             <Typography variant="body2">
                                 Accept only if this is the fingerprint the agent shows on its own computer.
                             </Typography>
-                            {isAdmin && (
-                                <Box>
-                                    <Button variant="contained" onClick={() => sendAgentAction("agent_accept", id)}>
-                                        Accept
-                                    </Button>
-                                </Box>
-                            )}
+                            <Box>
+                                <Button variant="contained" onClick={() => sendAgentAction("agent_accept", id)}>
+                                    Accept
+                                </Button>
+                            </Box>
                         </>
                     )}
                     {online && temp && <TempSpace agentId={id} temp={temp} />}
@@ -123,7 +121,6 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
 export const RipPage: React.FC = () => {
     const portalContainer = usePortalContainerRef();
     const agents = useAppSelector(selectAgents);
-    const isAdmin = useAppSelector(selectCurrentUser)?.roles.includes("admin") ?? false;
     // A pending agent is the first thing to see, then the ones that are linked.
     const order = { pending: 0, accepted: 1, revoked: 2 };
     const sorted = agents && [...agents].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
@@ -148,7 +145,7 @@ export const RipPage: React.FC = () => {
                         </Button>
                     </Stack>
                 </Stack>
-                {sorted?.map((agent) => <AgentCard key={agent.id} agent={agent} isAdmin={isAdmin} />)}
+                {sorted?.map((agent) => <AgentCard key={agent.id} agent={agent} />)}
                 <RipJobs />
             </Stack>
         </Box>

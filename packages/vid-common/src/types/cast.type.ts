@@ -176,11 +176,11 @@ export type VideoAppActionPayloadRequestMap = {
     library_subscribe: Record<string, never>;
     /** Starts the live updates of the rip agents. The response is the current state. */
     agents_subscribe: Record<string, never>;
-    /** Accepts a pending agent. Admin only. */
+    /** Accepts a pending agent. Any logged in user. */
     agent_accept: AgentParams;
-    /** Revokes an agent: it is disconnected at once and cannot link again with that key. Admin only. */
+    /** Revokes an agent: it is disconnected at once and cannot link again with that key. Any logged in user. */
     agent_revoke: AgentParams;
-    /** Takes a revoked agent off the list. Admin only. */
+    /** Takes a revoked agent off the list. Any logged in user. */
     agent_remove: AgentParams;
     /** Deletes the files the agent still has for titles that VID has no item for. */
     agent_clear_temp: AgentParams;
