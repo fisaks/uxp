@@ -13,7 +13,7 @@ import {
     Typography,
 } from "@mui/material";
 import { selectCurrentUser, usePortalContainerRef } from "@uxp/ui-lib";
-import { AgentInfo } from "@vid/common";
+import { AGENT_START_URL, AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { apiUrl } from "../../api/home-video-api";
@@ -128,9 +128,21 @@ export const RipPage: React.FC = () => {
                             ? "No computer has linked yet. Install the rip agent on a Windows computer: it shows up here and waits for you to accept it."
                             : "To add a computer, install the rip agent on it."}
                     </Typography>
-                    <Button size="small" variant="outlined" component="a" href={apiUrl("agent-installer")} download>
-                        Download installer
-                    </Button>
+                    <Stack direction="row" spacing={1} flexShrink={0}>
+                        {/* Opens the agent on THIS computer, if the installer ran here. The page cannot tell whether that worked: the agent card shows it. */}
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            component="a"
+                            href={AGENT_START_URL}
+                            title="Starts the agent on this computer, if the installer has been run here. Nothing happens otherwise."
+                        >
+                            Start agent
+                        </Button>
+                        <Button size="small" variant="outlined" component="a" href={apiUrl("agent-installer")} download>
+                            Download installer
+                        </Button>
+                    </Stack>
                 </Stack>
                 {sorted?.map((agent) => <AgentCard key={agent.id} agent={agent} isAdmin={isAdmin} />)}
                 <RipJobs />

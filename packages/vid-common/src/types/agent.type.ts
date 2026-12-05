@@ -595,6 +595,8 @@ export type AgentUpdate = {
 export const AGENT_AUTH_CONTEXT = "vid-agent-auth\n";
 /** Where the agent endpoints live. They are not under `/api` and `/ws-api`, as the proxy that exposes VID to the internet only passes those on. */
 export const AGENT_API_PATH = "/agent-api";
+/** The address the installer registers on the Windows computer: opening it starts the agent there. */
+export const AGENT_START_URL = "vid-disc-agent://start";
 export const AGENT_WS_PATH = "/agent-ws";
 
 export type RipItemParams = {
