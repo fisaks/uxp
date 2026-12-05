@@ -249,7 +249,7 @@ The variables of `library.md` and `movies.md` apply. In addition:
 | `VID_AGENT_INSTANCE` | no | The `INSTANCE` the agent served from `VID_AGENT_BUILD_DIR` is built with. The Start agent button opens the address that build registers: `vid-disc-agent-<instance>://start`, or `vid-disc-agent://start` without it. |
 | `VID_AGENT_BUILD_DIR` | no | A folder with `disc-rip-agent.exe`, `disc-rip-agent.version` (one line) and `setup-vid-disc-agent.exe`. Without it agents are not updated and the installer button gives an error. |
 
-The build is made in the agent repository with `make windows VID=http://<vid host>:3051`, which bakes the address in.
+The build is made in the agent repository with `make windows VID=http://<vid host>:3051 [INSTANCE=...]`, which bakes the address in and writes the three files to `build/<instance>` (`build/default` without an instance); point `VID_AGENT_BUILD_DIR` at that folder.
 `VERSION` is the version the agents compare; a build without one gets the time, so each build is an update. For a release,
 `make source-version VID=...` prints a version that changes only when the agent program does.
 
