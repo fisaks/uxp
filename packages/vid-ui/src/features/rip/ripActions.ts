@@ -8,6 +8,14 @@ export const sendAgentAction = (action: "agent_accept" | "agent_revoke" | "agent
 
 export const sendEject = (id: string, drive: string) => socket().sendMessage({ action: "agent_eject", payload: { id, drive } });
 
+export const sendCloseTray = (id: string, drive: string) => socket().sendMessage({ action: "agent_close_tray", payload: { id, drive } });
+
+/** Ends an online agent. It stays linked: it is started again on its computer. */
+export const sendStopAgent = (id: string) => socket().sendMessageAsync({ action: "agent_stop", payload: { id } });
+
+/** Has an online agent look for a newer build now. How it goes shows in `AgentInfo.update`. */
+export const sendUpdateAgent = (id: string) => socket().sendMessageAsync({ action: "agent_update", payload: { id } });
+
 export const sendScan = (id: string, drive: string) => socket().sendMessage({ action: "disc_scan", payload: { id, drive } });
 
 /** Looks the disc up on TMDB with a title or an address, or, without a query, from what the disc says about itself. */

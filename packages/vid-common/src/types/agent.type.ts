@@ -310,6 +310,10 @@ export type AgentInfo = {
     lastSeries?: LastSeries;
     /** The temp folder of an online agent that has reported it. */
     temp?: AgentTempInfo;
+    /** What the agent last said about its update. Gone when it goes offline. */
+    update?: { state: AgentUpdateStateName; error?: string };
+    /** The version of the build VID has for agents, when it has one. The agent is out of date when it differs from `version`. */
+    latestVersion?: string;
 };
 
 /** The disk the agent rips to. `leftovers` are files the agent still has for titles that VID has no item for (discarded while it was offline). */
@@ -388,6 +392,33 @@ export type AgentDrivesMessage = {
 export type AgentEjectMessage = {
     type: "eject";
     drive: string;
+};
+
+/** Sent to the agent to pull the tray of a drive in. */
+export type AgentCloseTrayMessage = {
+    type: "close_tray";
+    drive: string;
+};
+
+/** Sent to the agent to end it, the way Ctrl+C does. It stays linked: starting it again is enough. */
+export type AgentStopMessage = {
+    type: "stop";
+};
+
+/** Sent to the agent to look for a newer build now, instead of when its 30 minute timer runs out. It still waits for work to end. */
+export type AgentUpdateNowMessage = {
+    type: "update";
+};
+
+/** Where the update of an agent stands. */
+export type AgentUpdateStateName = "current" | "waiting" | "downloading" | "failed";
+
+/** Sent by the agent at every check for a newer build and when it moves on to the next stage of one. */
+export type AgentUpdateStateMessage = {
+    type: "update_state";
+    state: AgentUpdateStateName;
+    /** Only with `failed`. */
+    error?: string;
 };
 
 /** Sent to the agent to save titles of the disc in a drive as MKV files. */

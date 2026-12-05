@@ -46,6 +46,24 @@ export class AgentHandler {
         return {};
     }
 
+    @WebSocketAction("agent_close_tray", { authenticate: true, schema: AgentDriveSchema })
+    public closeTray(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_close_tray">) {
+        agentService.closeTray(message.payload.id, message.payload.drive);
+        return {};
+    }
+
+    @WebSocketAction("agent_stop", { authenticate: true, schema: AgentParamsSchema })
+    public stop(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_stop">) {
+        agentService.stopAgent(message.payload.id);
+        return {};
+    }
+
+    @WebSocketAction("agent_update", { authenticate: true, schema: AgentParamsSchema })
+    public update(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"agent_update">) {
+        agentService.updateNow(message.payload.id);
+        return {};
+    }
+
     @WebSocketAction("disc_scan", { authenticate: true, schema: AgentDriveSchema })
     public scan(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"disc_scan">) {
         agentService.scan(message.payload.id, message.payload.drive);

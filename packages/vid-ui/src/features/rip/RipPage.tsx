@@ -18,6 +18,7 @@ import { AGENT_START_URL, AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { apiUrl } from "../../api/home-video-api";
+import { AgentControls } from "./AgentControls";
 import { DriveSection } from "./DriveSection";
 import { RipJobs } from "./RipJobs";
 import { TempSpace } from "./TempSpace";
@@ -86,6 +87,7 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             )}
                         </>
                     )}
+                    {online && status === "accepted" && <AgentControls agent={agent} />}
                     {online && temp && <TempSpace agentId={id} temp={temp} />}
                     {online && drives.map((drive) => <DriveSection key={drive.id} agentId={id} drive={drive} lastSeries={lastSeries} />)}
                 </Stack>

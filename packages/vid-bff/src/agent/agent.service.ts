@@ -4,7 +4,11 @@ import {
     AGENT_AUTH_CONTEXT,
     AgentDrive,
     AgentDriveInfo,
+    AgentCloseTrayMessage,
     AgentEjectMessage,
+    AgentStopMessage,
+    AgentUpdateNowMessage,
+    AgentUpdateStateMessage,
     AgentItem,
     AgentInfo,
     AgentTempInfo,
@@ -44,6 +48,7 @@ import { DiscRef, RipQueue, RipRequest } from "./rip-queue";
 import { buildPlan, checkPlan, EpisodeTaken } from "./plan-disc";
 import { discSignature } from "./disc-signature";
 import { fetchMatch, identifyByAddress, identifyByText, identifyDisc, labelTexts, parseTmdbAddress } from "./identify-disc";
+import { latestAgentVersion } from "./agent-update";
 import { agentConfig, MAX_PENDING_AGENTS, PENDING_EXPIRY_MS } from "./agent.config";
 import { AgentRecord, AgentStore } from "./agent-store";
 
@@ -59,8 +64,10 @@ const signer = createStreamSigner("vid-agent");
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such agent", params: { resource: "agent" } });
 const unauthorized = () => new AppErrorV2({ code: ErrorCodes.UNAUTHORIZED, message: "The agent token is missing, wrong or expired" });
 
-const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = [], temp?: AgentTempInfo): AgentInfo => ({
+const toInfo = (agent: AgentRecord, online: boolean, drives: AgentDriveInfo[] = [], temp?: AgentTempInfo, update?: AgentInfo["update"]): AgentInfo => ({
     temp,
+    update,
+    latestVersion: latestAgentVersion(),
     lastSeries: agent.lastSeries,
     id: agent.id,
     name: agent.name,
@@ -101,6 +108,8 @@ class AgentService {
     private readonly drives = new Map<string, AgentDrive[]>();
     /** What the temp folder of an online agent takes and has free, as it last said. */
     private readonly spaces = new Map<string, { usedBytes: number; freeBytes: number }>();
+    /** What an online agent last said about its update. Not saved: it is a line on the card for as long as the agent stays connected. */
+    private readonly updates = new Map<string, { state: AgentUpdateStateMessage["state"]; error?: string }>();
     /** The items an online agent last reported: what is on its disk. */
     private readonly reported = new Map<string, AgentItem[]>();
     /** The scan of the disc in each drive, by agent id and drive. Dropped when the disc leaves the drive. */
@@ -171,7 +180,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id), this.tempInfo(agent.id))), jobs: this.queue.list() };
+        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id), this.tempInfo(agent.id), this.updates.get(agent.id))), jobs: this.queue.list() };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */
@@ -252,6 +261,11 @@ class AgentService {
                 this.setRip(agent.id, drive, { state: "ripping", title: titles[0], position: 1, total: titles.length });
             }
         }
+        this.pushState();
+    }
+
+    setUpdateState(agent: AgentRecord, { state, error }: AgentUpdateStateMessage) {
+        this.updates.set(agent.id, { state, error });
         this.pushState();
     }
 
@@ -603,11 +617,33 @@ class AgentService {
 
     /** Asks an online agent to open the tray of one of its drives. The agent only opens a drive it found itself. */
     eject(id: string, drive: string) {
+        const message: AgentEjectMessage = { type: "eject", drive };
+        this.sendOnline(id, message);
+    }
+
+    /** Asks an online agent to pull the tray of one of its drives in, with the same limit as eject. */
+    closeTray(id: string, drive: string) {
+        const message: AgentCloseTrayMessage = { type: "close_tray", drive };
+        this.sendOnline(id, message);
+    }
+
+    /** Ends an online agent as Ctrl+C does. It is not revoked: it links again when it is started. */
+    stopAgent(id: string) {
+        const message: AgentStopMessage = { type: "stop" };
+        this.sendOnline(id, message);
+    }
+
+    /** Has an online agent look for a newer build now. The agent answers with its update state. */
+    updateNow(id: string) {
+        const message: AgentUpdateNowMessage = { type: "update" };
+        this.sendOnline(id, message);
+    }
+
+    private sendOnline(id: string, message: AgentEjectMessage | AgentCloseTrayMessage | AgentStopMessage | AgentUpdateNowMessage) {
         const socket = this.sockets.get(id);
         if (!socket) {
             throw notReady("agentOffline", "The agent is not online");
         }
-        const message: AgentEjectMessage = { type: "eject", drive };
         socket.send(JSON.stringify(message));
     }
 
@@ -618,6 +654,7 @@ class AgentService {
         this.sockets.delete(agent.id);
         this.drives.delete(agent.id);
         this.spaces.delete(agent.id);
+        this.updates.delete(agent.id);
         this.reported.delete(agent.id);
         this.scans.delete(agent.id);
         this.identities.delete(agent.id);

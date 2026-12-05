@@ -4,7 +4,7 @@ import React from "react";
 import { DiscIdentityBlock, DiscTitles } from "./DiscIdentityBlock";
 import { DiscPlanBlock } from "./DiscPlanBlock";
 import { DiscRipBlock } from "./DiscRipBlock";
-import { sendEject, sendScan } from "./ripActions";
+import { sendCloseTray, sendEject, sendScan } from "./ripActions";
 
 /** The title of a Blu-ray if it has one, else the label of the disc. */
 const discText = ({ hasDisc, title, label }: AgentDriveInfo) => (hasDisc ? title || label || "Disc" : "No disc");
@@ -36,11 +36,11 @@ export const DriveSection: React.FC<{ agentId: string; drive: AgentDriveInfo; la
     const scanned = scan?.state === "done" ? scan : undefined;
     return (
         <Stack spacing={0.5}>
-            <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+            <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap>
                 <Typography>
                     {drive.id} {discText(drive)}
                 </Typography>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     {scanned && (
                         <Button size="small" variant="outlined" onClick={() => setTitlesToggled(!showTitles)}>
                             {showTitles ? "Hide disc titles" : "Disc titles"}
@@ -59,6 +59,12 @@ export const DriveSection: React.FC<{ agentId: string; drive: AgentDriveInfo; la
                     <Button size="small" variant="outlined" disabled={ripping} onClick={() => sendEject(agentId, drive.id)}>
                         Eject
                     </Button>
+                    {/* A drive that shows no disc may have its tray open; closing one that is closed does nothing. */}
+                    {!drive.hasDisc && (
+                        <Button size="small" variant="outlined" onClick={() => sendCloseTray(agentId, drive.id)}>
+                            Close tray
+                        </Button>
+                    )}
                 </Stack>
             </Stack>
             {scan?.state === "scanning" && (

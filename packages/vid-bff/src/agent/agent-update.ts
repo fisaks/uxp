@@ -2,7 +2,7 @@ import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { AgentUpdate } from "@vid/common";
 import { createHash } from "crypto";
-import { createReadStream } from "fs";
+import { createReadStream, readFileSync, statSync } from "fs";
 import { readFile, stat } from "fs/promises";
 import path from "path";
 import { agentConfig } from "./agent.config";
@@ -59,4 +59,27 @@ export const agentInstallerFile = async () => {
         throw noBuild();
     }
     return { name: INSTALLER, stream: createReadStream(file) };
+};
+
+let latest: { mtimeMs: number; version: string | undefined } | undefined;
+
+/**
+ * The version of the current build, for the agent card; undefined without a build. Cheap enough for every push of the state: the small
+ * version file is read again only when it changes.
+ */
+export const latestAgentVersion = (): string | undefined => {
+    const folder = agentConfig.buildFolder;
+    if (!folder) {
+        return undefined;
+    }
+    try {
+        const file = path.join(folder, VERSION_FILE);
+        const { mtimeMs } = statSync(file);
+        if (latest?.mtimeMs !== mtimeMs) {
+            latest = { mtimeMs, version: readFileSync(file, "utf8").trim() || undefined };
+        }
+        return latest.version;
+    } catch {
+        return undefined;
+    }
 };

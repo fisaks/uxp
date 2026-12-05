@@ -186,6 +186,12 @@ export type VideoAppActionPayloadRequestMap = {
     agent_clear_temp: AgentParams;
     /** Opens the tray of a drive of an online agent. */
     agent_eject: AgentDriveParams;
+    /** Pulls the tray of a drive of an online agent in. */
+    agent_close_tray: AgentDriveParams;
+    /** Ends an online agent, as Ctrl+C does. It is not revoked: it links again when it is started. */
+    agent_stop: AgentParams;
+    /** Has an online agent look for a newer build now. It still waits until its work has ended. The answer arrives in `agents_state`. */
+    agent_update: AgentParams;
     /** Scans the disc in a drive of an online agent: lists its titles. The result arrives in `agents_state`. */
     disc_scan: AgentDriveParams;
     /** Looks the disc up on TMDB again with the text or address the user gives, or from what the disc says about itself when there is none. The result arrives in `agents_state`. */
@@ -230,6 +236,9 @@ export type VideoAppActionPayloadResponseMap = {
     agent_remove: Record<string, never>;
     agent_clear_temp: Record<string, never>;
     agent_eject: Record<string, never>;
+    agent_close_tray: Record<string, never>;
+    agent_stop: Record<string, never>;
+    agent_update: Record<string, never>;
     disc_scan: Record<string, never>;
     disc_identify: Record<string, never>;
     disc_choose: Record<string, never>;
