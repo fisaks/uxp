@@ -84,6 +84,18 @@ version. To get one, close the agent, delete the `makemkv` folder in its data fo
 newest version. MakeMKV is not part of the installer: its terms of redistribution have not been checked, so the agent
 downloads it from makemkv.com.
 
+### Instances: more than one VID on one computer
+
+The names above (folder, address, Start Menu shortcut, single-agent guard, data folder) belong to a build **instance**.
+A build without an instance uses the plain names. A build made with `INSTANCE=<name>` adds `-<name>` to all of them
+(`%LocalAppData%\disc-rip-agent-<name>`, `vid-disc-agent-<name>://`, **VID disc agent (<name>)**), so agents built for
+different VIDs, for example a development and a production one, can be installed side by side, each with its own key,
+tools and link to its own VID. Each runs on its own and uninstalling one leaves the other.
+
+- Set `VID_AGENT_INSTANCE` on the BFF to the instance of the build it serves, so that **Start agent** opens the right address.
+- Two things are still shared: the MakeMKV key is stored per Windows user (`HKCU\Software\MakeMKV`), so when two VIDs
+  push different keys the agent that linked last wins, and a physical drive can be used by one agent at a time.
+
 ### Updates
 
 The agent updates itself from VID. VID serves the current build from the folder `VID_AGENT_BUILD_DIR` (see Configuration)
