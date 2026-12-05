@@ -618,11 +618,11 @@ export class RipQueue {
                 throw new Error("There is no media folder to put the file in");
             }
             const destination = path.join(folder, item.file);
-            if (fs.existsSync(destination)) {
+            const base = destination.slice(0, destination.length - path.extname(destination).length);
+            if ([destination, ...staged.subtitles.map((subtitle) => `${base}${subtitle.suffix}`)].some((file) => fs.existsSync(file))) {
                 throw new Error("The library has this file already");
             }
             fs.mkdirSync(path.dirname(destination), { recursive: true });
-            const base = destination.slice(0, destination.length - path.extname(destination).length);
             for (const subtitle of staged.subtitles) {
                 this.moveInto(subtitle.file, `${base}${subtitle.suffix}`);
             }

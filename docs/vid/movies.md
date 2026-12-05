@@ -47,7 +47,7 @@ A subtitle is a WebVTT file next to the video whose name starts with the video's
 `Film.sv.vtt`. A language code in the name gives the label ("Swedish"; two or three letters), else the label is
 "Subtitles" (numbered when there are several), so name a file with its language to get a useful label.
 `GET /api/movies/items/:id/subtitles/:index` returns one as `text/vtt`. The index is the place of the subtitle in
-the list of the item, sorted by file name. Picture subtitles (DVD, VobSub) cannot be shown and are not converted.
+the list of the item, sorted by file name. Picture subtitles (DVD, VobSub) cannot be shown as they are: the rip agent reads DVD ones into text (`rip-agent.md`), the converter command below skips them, and Blu-ray ones are not converted yet.
 
 **The kept subtitle.** An item has one kept subtitle (`subtitle` in the item, an index or null for none), shared by
 every place the film is played. A film starts with it, and a pick in any of them replaces it:
@@ -137,9 +137,10 @@ pnpm tsx src/movie/convert-movies.ts --category movies|kids|tv --source <folder>
 
 - A file whose video is already h264 keeps it (`-c:v copy`, with `-movflags +faststart`); everything else is encoded to
   h264 (CRF 20, medium). Cut films are merged into one file. The audio is decided per track, see Surround audio.
-  A film with several tracks keeps the first one (taken as the original), and every track in English,
-  Swedish or Finnish or with no language. `--original-language` (three letters) names the original instead, and
-  makes it the default track. Use it with `--only`, as it counts for every film of the run.
+  Of the wanted languages (the original, English and Swedish; `--audio-languages` changes the
+  last two) one track each is kept, the one with the most channels, and the original is the default. A film with
+  several tracks takes the first one for the original, `--original-language` (three letters) names it instead. Use it
+  with `--only`, as it counts for every film of the run. Chapters are dropped.
 - Text subtitles become WebVTT: external `.srt` and MicroDVD `.sub` files, and text tracks inside the file
   (`<name>.<language>.vtt`). Text that is not UTF-8 is read as CP1252. MicroDVD files are timed with the frame
   rate of the video, as their own header is often wrong.
@@ -148,6 +149,8 @@ pnpm tsx src/movie/convert-movies.ts --category movies|kids|tv --source <folder>
 - `--dry-run` lists what would be done. `VERBOSE=1` prints the ffmpeg output.
 
 A film takes a few minutes to convert, a copy takes seconds.
+
+The same plan (`convert-plan.ts`) is used for discs ripped by the rip agent (`rip-agent.md`).
 
 ## TMDB
 

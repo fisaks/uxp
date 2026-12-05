@@ -2,7 +2,7 @@
 
 VID is the video remote app. It lists the home videos, films, TV series and children's films of a media folder,
 and plays them in the browser, in a separate player tab, or on Chromecasts, alone or in groups, from queues and
-playlists. Videos can be sent to the library from a phone.
+playlists. Videos can be sent to the library from a phone, and films and series from discs through a Windows rip agent.
 
 These are internal notes on how it works and how it is set up. Field-level behaviour is documented in the code.
 
@@ -20,6 +20,7 @@ home videos and films alike.
 
 - [Home video library](./library.md): the media folder, settings, labels, poster frames, search and the pages
 - [Movies, TV and Kids](./movies.md): films and series, the converter, TMDB, subtitles and audio tracks
+- [Disc ripping](./rip-agent.md): the Windows rip agent that rips, converts and files films and series from discs
 - [Upload from a phone](./upload.md): sending home videos in chunks, and converting them
 - [Casting](./casting.md): stream links, Chromecast sessions, subtitles and audio on a TV, the Chromecasts page, Philips TV power
 - [Queues and playlists](./queues.md): the players, their queues, and saved playlists

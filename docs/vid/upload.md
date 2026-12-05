@@ -2,7 +2,8 @@
 
 Home videos can be sent to the library from a phone (or any browser) on the Upload page, `/home-videos/upload`
 (the Upload tile on the home page, or the Upload button on the home video list). Films and series are not
-uploaded.
+uploaded from this page; discs are ripped, converted and sent by the rip agent (`rip-agent.md`), which
+uses the same chunked, resumable idea on its own routes.
 
 ## What the user does
 

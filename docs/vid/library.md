@@ -11,7 +11,7 @@ described in `movies.md`.
 | `JWT_SECRET` | yes | Verifies the login cookie. It is also the source of the key that signs stream links (see `casting.md`). |
 | `VID_MEDIA_ROOT` | no | The folder that holds the media. The home videos are in its `HomeVideos` folder. Without it the library is empty. |
 | `VID_DATA_DIR` | no | Where the BFF keeps what it can rebuild and its own state: scan result, poster frames, queues, groups, TV pairings. Without it the temporary folder is used and everything is lost when it is cleared. |
-| `VID_PUBLIC_BASE_URL` | no | How a Chromecast reaches the BFF, with the port (`http://192.168.0.5:3051`). Without it casting is off. |
+| `VID_PUBLIC_BASE_URL` | no | How a Chromecast reaches the BFF, with the port (`http://vid.example:3051`). Without it casting is off. |
 | `MEILI_URL`, `MEILI_API_KEY`, `MEILI_MASTER_KEY` | no | The shared search service, see `docs/uxp/platform-services.md`. Without `MEILI_URL` search is off and the search box is hidden. |
 
 ffprobe and ffmpeg must be installed on the host.

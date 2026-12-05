@@ -132,7 +132,7 @@ The config file contains:
 
 ```json
 {
-    "url": "http://192.168.1.100:3005",
+    "url": "http://device.example:3005",
     "identifier": "my-home",
     "token": "<api-token>"
 }
