@@ -72,8 +72,13 @@ The installers of MakeMKV and Tesseract are run silently as the user, with no ad
 agent's own. An installation of MakeMKV or FFmpeg that is already on the computer (the program folders, the path, or the
 folder an environment variable names) is used instead and not touched.
 
-**MakeMKV needs a key.** The beta key is on the MakeMKV forum, changes every 30 to 60 days, and is entered by hand
-in MakeMKV itself; a bought key does not expire. The agent installs the newest MakeMKV once, on the first start, and
+**MakeMKV needs a key.** The beta key is on the MakeMKV forum and changes every 30 to 60 days; a bought key does not
+expire. Set it once in VID as `MAKEMKV_KEY` (see Configuration): VID sends it to every accepted agent when the agent
+connects, and the agent writes it into MakeMKV's own setting (the Windows registry, `HKCU\Software\MakeMKV`, value
+`app_Key`) when it differs. When the beta key changes, change the variable and restart VID; the agents follow when they
+reconnect. Without `MAKEMKV_KEY` the agents keep the key they have, entered by hand in MakeMKV. When MakeMKV refuses to
+work for want of a valid key, the scan or rip fails with "MakeMKV has no valid key: set a new MAKEMKV_KEY in VID".
+Uninstalling the agent leaves the key alone: it is the user's MakeMKV setting. The agent installs the newest MakeMKV once, on the first start, and
 never updates it. The free beta stops working about 60 days after its release, and a new disc may need a newer
 version. To get one, close the agent, delete the `makemkv` folder in its data folder, and start it again: it installs the
 newest version. MakeMKV is not part of the installer: its terms of redistribution have not been checked, so the agent
@@ -225,6 +230,7 @@ The variables of `library.md` and `movies.md` apply. In addition:
 |---|---|---|
 | `VID_DATA_DIR` | for real use | `agents.json` (the agents and their keys) and `rip-jobs.json`. Without it they are in memory and every agent must be accepted again after a restart. |
 | `VID_MEDIA_ROOT` | yes | Also holds `_rip-incoming`. |
+| `MAKEMKV_KEY` | no | The MakeMKV registration key, sent to each accepted agent when it connects (see Installing). Not logged. Read at start: restart VID after changing it. |
 | `VID_AGENT_BUILD_DIR` | no | A folder with `disc-rip-agent.exe`, `disc-rip-agent.version` (one line) and `setup-vid-disc-agent.exe`. Without it agents are not updated and the installer button gives an error. |
 
 The build is made in the agent repository with `make windows VID=http://<vid host>:3051`, which bakes the address in.
