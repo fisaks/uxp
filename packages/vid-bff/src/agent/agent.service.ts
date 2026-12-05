@@ -180,7 +180,7 @@ class AgentService {
 
     state(): AgentsState {
         this.forgetStalePending();
-        return { agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id), this.tempInfo(agent.id), this.updates.get(agent.id))), jobs: this.queue.list() };
+        return { startUrl: agentConfig.startUrl, agents: this.store.all().map((agent) => toInfo(agent, this.sockets.has(agent.id), this.driveInfos(agent.id), this.tempInfo(agent.id), this.updates.get(agent.id))), jobs: this.queue.list() };
     }
 
     /** Adds the socket to the ones that get `agents_state`, and answers with the current state. */

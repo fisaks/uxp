@@ -14,7 +14,7 @@ import {
     Typography,
 } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
-import { AGENT_START_URL, AgentInfo } from "@vid/common";
+import { AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { apiUrl } from "../../api/home-video-api";
@@ -24,7 +24,7 @@ import { RipJobs } from "./RipJobs";
 import { TempSpace } from "./TempSpace";
 import { sendAgentAction } from "./ripActions";
 import { PAGE_WIDTH } from "../shared/pageWidth";
-import { selectAgents } from "./ripSelectors";
+import { selectAgents, selectStartUrl } from "./ripSelectors";
 
 /** The first 20 digits of the fingerprint in upper case, in groups of four: what the agent shows on its own computer (Short in the agent's identity.go, keep them the same). */
 const fingerprintText = (fingerprint: string) => fingerprint.slice(0, 20).toUpperCase().match(/.{4}/g)?.join(" ") ?? fingerprint;
@@ -121,6 +121,7 @@ const AgentCard: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
 export const RipPage: React.FC = () => {
     const portalContainer = usePortalContainerRef();
     const agents = useAppSelector(selectAgents);
+    const startUrl = useAppSelector(selectStartUrl);
     // A pending agent is the first thing to see, then the ones that are linked.
     const order = { pending: 0, accepted: 1, revoked: 2 };
     const sorted = agents && [...agents].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
@@ -136,7 +137,7 @@ export const RipPage: React.FC = () => {
                     <Stack direction="row" spacing={1} flexShrink={0}>
                         {/* Opens the agent on THIS computer, if the installer ran here. The page cannot tell whether that worked: the agent card shows it. */}
                         <Tooltip title={START_AGENT_HINT} arrow slotProps={{ popper: { container: portalContainer.current } }}>
-                            <Button size="small" variant="outlined" component="a" href={AGENT_START_URL}>
+                            <Button size="small" variant="outlined" component="a" href={startUrl}>
                                 Start agent
                             </Button>
                         </Tooltip>

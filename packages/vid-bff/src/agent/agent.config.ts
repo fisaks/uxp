@@ -2,6 +2,7 @@ import path from "path";
 
 const dataDir = process.env.VID_DATA_DIR || undefined;
 const mediaRoot = process.env.VID_MEDIA_ROOT || undefined;
+const agentInstance = process.env.VID_AGENT_INSTANCE?.trim() || undefined;
 const buildFolder = process.env.VID_AGENT_BUILD_DIR || undefined;
 
 export const agentConfig = {
@@ -12,6 +13,8 @@ export const agentConfig = {
     /** The folder with the current build of the agent: `disc-rip-agent.exe` and `disc-rip-agent.version` (its version, one line), and the installer `setup-vid-disc-agent.exe`. Without it agents are not updated and there is nothing to install from. */
     buildFolder,
     /** Where the files an agent sends are kept until they are checked: in the media root, next to the library folders, so filing is a rename. The scanners do not look there. */
+    /** The address that starts the agent on the computer of the user: the scheme the installer of this VID's build registers. It follows the instance the agent is built with (`INSTANCE=` in its Makefile, `instance.Protocol()` there: keep the rule the same), so a dev and a prod agent can sit on one computer. */
+    startUrl: `vid-disc-agent${agentInstance ? `-${agentInstance}` : ""}://start`,
     /** The MakeMKV key, pushed to every accepted agent when it connects. Unset: agents keep their own. Never logged. */
     makeMkvKey: process.env.MAKEMKV_KEY?.trim() || undefined,
     uploadFolder: mediaRoot ? path.join(mediaRoot, "_rip-incoming") : undefined,

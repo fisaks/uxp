@@ -234,6 +234,7 @@ The variables of `library.md` and `movies.md` apply. In addition:
 | `VID_DATA_DIR` | for real use | `agents.json` (the agents and their keys) and `rip-jobs.json`. Without it they are in memory and every agent must be accepted again after a restart. |
 | `VID_MEDIA_ROOT` | yes | Also holds `_rip-incoming`. |
 | `MAKEMKV_KEY` | no | The MakeMKV registration key, sent to each accepted agent when it connects (see Installing). Not logged. Read at start: restart VID after changing it. |
+| `VID_AGENT_INSTANCE` | no | The `INSTANCE` the agent served from `VID_AGENT_BUILD_DIR` is built with. The Start agent button opens the address that build registers: `vid-disc-agent-<instance>://start`, or `vid-disc-agent://start` without it. |
 | `VID_AGENT_BUILD_DIR` | no | A folder with `disc-rip-agent.exe`, `disc-rip-agent.version` (one line) and `setup-vid-disc-agent.exe`. Without it agents are not updated and the installer button gives an error. |
 
 The build is made in the agent repository with `make windows VID=http://<vid host>:3051`, which bakes the address in.
