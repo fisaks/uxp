@@ -10,6 +10,7 @@ import {
     DialogContentText,
     DialogTitle,
     Stack,
+    Tooltip,
     Typography,
 } from "@mui/material";
 import { selectCurrentUser, usePortalContainerRef } from "@uxp/ui-lib";
@@ -26,6 +27,9 @@ import { selectAgents } from "./ripSelectors";
 
 /** The first 20 digits of the fingerprint in upper case, in groups of four: what the agent shows on its own computer (Short in the agent's identity.go, keep them the same). */
 const fingerprintText = (fingerprint: string) => fingerprint.slice(0, 20).toUpperCase().match(/.{4}/g)?.join(" ") ?? fingerprint;
+
+const START_AGENT_HINT =
+    "Starts the agent on this computer. Windows only, and only if the installer has been run here; nothing happens otherwise.";
 
 const lastSeenText = (lastSeen: number) => new Date(lastSeen).toLocaleString();
 
@@ -114,6 +118,7 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
 
 /** The computers that rip discs for VID: link a new one, and rip a disc step by step on each. */
 export const RipPage: React.FC = () => {
+    const portalContainer = usePortalContainerRef();
     const agents = useAppSelector(selectAgents);
     const isAdmin = useAppSelector(selectCurrentUser)?.roles.includes("admin") ?? false;
     // A pending agent is the first thing to see, then the ones that are linked.
@@ -130,15 +135,11 @@ export const RipPage: React.FC = () => {
                     </Typography>
                     <Stack direction="row" spacing={1} flexShrink={0}>
                         {/* Opens the agent on THIS computer, if the installer ran here. The page cannot tell whether that worked: the agent card shows it. */}
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            component="a"
-                            href={AGENT_START_URL}
-                            title="Starts the agent on this computer, if the installer has been run here. Nothing happens otherwise."
-                        >
-                            Start agent
-                        </Button>
+                        <Tooltip title={START_AGENT_HINT} arrow slotProps={{ popper: { container: portalContainer.current } }}>
+                            <Button size="small" variant="outlined" component="a" href={AGENT_START_URL}>
+                                Start agent
+                            </Button>
+                        </Tooltip>
                         <Button size="small" variant="outlined" component="a" href={apiUrl("agent-installer")} download>
                             Download installer
                         </Button>
