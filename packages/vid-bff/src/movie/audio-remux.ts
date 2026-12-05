@@ -1,11 +1,20 @@
 import { AppLogger } from "@uxp/bff-common";
 import { spawn } from "child_process";
-import { mkdir, open, rename, rm, stat } from "fs/promises";
+import { mkdir, open, readdir, rename, rm, stat, utimes } from "fs/promises";
 import path from "path";
 import { Readable } from "stream";
 import { homeVideoConfig } from "../home-video/home-video.config";
 
 const REMUX_DIR = path.join(homeVideoConfig.cacheDir, "audio-remux");
+
+/** A copy nobody has played for this long is removed: 30 days (2 592 000 s, 2 592 000 000 ms). */
+const REMUX_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+/** The copies together may take this much; the least recently played go first when it is more: 500 GB. */
+const REMUX_MAX_BYTES = 500 * 1000 ** 3;
+/** A copy played this recently is kept even over the limit, so one being watched is not removed under the player: 6 hours (21 600 s, 21 600 000 ms). */
+const REMUX_IN_USE_MS = 6 * 60 * 60 * 1000;
+/** How often the cache is looked through: 3 hours (10 800 s, 10 800 000 ms). */
+const REMUX_SWEEP_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
 /** The remuxes being made, by file name, so two requests for the same one wait for one ffmpeg. */
 const running = new Map<string, { done: Promise<string>; partial: string }>();
@@ -50,6 +59,12 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
     }
 };
 
+/** The write time of a copy is when it was last played, which the cleanup goes by. */
+const markPlayed = (file: string) => {
+    const now = new Date();
+    return utimes(file, now, now).catch(() => undefined);
+};
+
 const fileName = (id: string, track: number, sourceSize: number, stereo: boolean) => `${id}.${track}.${sourceSize}${stereo ? ".st" : ""}.mp4`;
 
 /** True when the copy of an audio track is made, so it is streamed as a file that can be seeked. */
@@ -65,7 +80,7 @@ const start = (source: string, id: string, track: number, sourceSize: number, st
     }
     const partial = `${target}.partial.mp4`;
     const done = exists(target)
-        .then((cached) => (cached ? target : remux(source, track, stereo, target)))
+        .then((cached) => (cached ? markPlayed(target).then(() => target) : remux(source, track, stereo, target)))
         .finally(() => running.delete(name));
     running.set(name, { done, partial });
     return { target, cached: false, done, partial };
@@ -74,7 +89,7 @@ const start = (source: string, id: string, track: number, sourceSize: number, st
 /**
  * The file to stream for an audio track of a video: a copy of the video with only that track, made the first time and then kept.
  * With `stereo` the track is made stereo, for a device that cannot play surround sound; only ask for it for a track with more than two channels.
- * The size of the source is in the name, so a changed file makes a new copy. The old ones stay until the cache folder is emptied.
+ * The size of the source is in the name, so a changed file makes a new copy. The old ones are removed by the cleanup when nobody plays them.
  */
 export const audioTrackFile = (source: string, id: string, track: number, sourceSize: number, stereo = false): Promise<string> =>
     start(source, id, track, sourceSize, stereo).done;
@@ -135,4 +150,52 @@ export const audioTrackFileOrTail = async (
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return { stream: tail(partial, done) };
+};
+
+/**
+ * Removes what the cache does not need: leftovers of a failed copy, copies not played for `REMUX_IDLE_MS`, and then the least recently
+ * played copies while the rest is over `REMUX_MAX_BYTES`. A copy of a film that is gone or re-converted is never played, so it goes with the idle ones.
+ */
+const sweep = async (): Promise<void> => {
+    try {
+        const now = Date.now();
+        const files: { file: string; size: number; playedAt: number }[] = [];
+        for (const name of await readdir(REMUX_DIR).catch(() => [])) {
+            const file = path.join(REMUX_DIR, name);
+            const info = await stat(file).catch(() => undefined);
+            if (!info) {
+                continue;
+            }
+            const unfinished = name.endsWith(".partial.mp4") || name.endsWith(".indexed.mp4");
+            if (unfinished) {
+                // One being made is written to all the time, so only an old one is a leftover.
+                if (now - info.mtimeMs > REMUX_IN_USE_MS && ![...running.values()].some((job) => job.partial === file)) {
+                    await rm(file, { force: true });
+                }
+                continue;
+            }
+            files.push({ file, size: info.size, playedAt: info.mtimeMs });
+        }
+        let total = files.reduce((sum, { size }) => sum + size, 0);
+        for (const { file, size, playedAt } of files.sort((a, b) => a.playedAt - b.playedAt)) {
+            if (now - playedAt < REMUX_IN_USE_MS) {
+                break;
+            }
+            const idle = now - playedAt > REMUX_IDLE_MS;
+            if (!idle && total <= REMUX_MAX_BYTES) {
+                break;
+            }
+            AppLogger.info(undefined, { message: `[Audio] Removing the copy ${path.basename(file)} (${idle ? "not played for a long time" : "cache over the limit"})` });
+            await rm(file, { force: true });
+            total -= size;
+        }
+    } catch (error) {
+        AppLogger.warn(undefined, { message: "[Audio] Could not clean the audio copies", error });
+    }
+};
+
+/** Cleans the cache now and then every `REMUX_SWEEP_INTERVAL_MS`. */
+export const startAudioCacheCleanup = (): void => {
+    void sweep();
+    setInterval(() => void sweep(), REMUX_SWEEP_INTERVAL_MS).unref();
 };
