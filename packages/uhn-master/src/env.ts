@@ -21,6 +21,8 @@ export const optionalKeys = [
     "UHN_NODE_PATH",
     "UHN_MQTT_USER",
     "UHN_MQTT_PASSWORD",
+    "UHN_LATITUDE",
+    "UHN_LONGITUDE",
 ] as const;
 export type RequiredKeys = (typeof requiredKeys)[number];
 export type OptionalKeys = (typeof optionalKeys)[number];

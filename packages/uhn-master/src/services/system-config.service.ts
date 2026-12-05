@@ -38,6 +38,7 @@ export class SystemConfigService extends EventEmitter<SystemConfigEventMap> {
             });
         }
         AppLogger.setLogLevel(this.config.logLevel);
+        await this.applyLocationFromEnv();
         this.syncLocationToScheduleService(this.config);
         this.emit("configChanged", { runtimeMode: this.config.runtimeMode, logLevel: this.config.logLevel, debugPort: this.config.debugPort });
     }
@@ -138,6 +139,21 @@ export class SystemConfigService extends EventEmitter<SystemConfigEventMap> {
         this.syncLocationToScheduleService(this.config);
 
         return this.getConfig();
+    }
+
+    /** The deployment decides the location: UHN_LATITUDE/UHN_LONGITUDE (decimal degrees) override the stored value */
+    private async applyLocationFromEnv(): Promise<void> {
+        const latitude = parseFloat(process.env.UHN_LATITUDE ?? "");
+        const longitude = parseFloat(process.env.UHN_LONGITUDE ?? "");
+        if (Number.isNaN(latitude) || Number.isNaN(longitude)) return;
+
+        const config = this.getConfig();
+        if (Number(config.latitude) === latitude && Number(config.longitude) === longitude) return;
+
+        config.latitude = latitude;
+        config.longitude = longitude;
+        this.config = await SystemConfigRepository.save(config);
+        AppLogger.info({ message: "Location set from environment", object: { latitude, longitude } });
     }
 
     private syncLocationToScheduleService(config: SystemConfigEntity) {
