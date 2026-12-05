@@ -498,6 +498,12 @@ export class MovieService {
         return (this.scanned.get(id)?.audioTracks[audio]?.channels ?? 0) > 2;
     }
 
+    /** True when the audio track is Dolby (AC-3, E-AC-3) or has more than two channels: a browser that cannot play AC-3 needs an AAC stereo copy of it. */
+    needsStereoCopy(id: string, audio: number): boolean {
+        const track = this.scanned.get(id)?.audioTracks[audio];
+        return !!track && (track.channels > 2 || ["ac3", "eac3"].includes(track.codec));
+    }
+
     /** The subtitle file with the number, undefined when the item has no such one. */
     subtitlePath(id: string, index: number): string | undefined {
         const item = this.scanned.get(id);

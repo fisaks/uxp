@@ -105,8 +105,7 @@ A Chromecast cannot pass on TrueHD, DTS or DTS-HD, so Dolby 5.1 is the best this
 **Browser.** A browser plays AC-3 only when the system has a decoder, which many do not (Chrome on Linux, for one).
 The player asks `canPlayType` and, when AC-3 is not supported, adds `&stereo=true` to the stream address.
 The BFF then streams a copy made for it with the surround track as stereo aac (`-c:v copy -c:a aac -ac 2`, 160k, kept as `<id>.<track>.<size of the file>.st.mp4` in the same `audio-remux` folder). The first play waits until
-the copy is made (about 30 to 80 s for a film), and the copy costs about the size of the film. A track with two
-channels or fewer is streamed as it is, also with `stereo`. A Chromecast gets the same copy when its device is set
+the copy is made (about 30 to 80 s for a film), and the copy costs about the size of the film. A stereo or mono track that is not Dolby (AAC) is streamed as it is, also with `stereo`; a Dolby stereo track (DD 2.0) gets the copy, as the browser cannot play its AC-3. A Chromecast gets the same copy when its device is set
 to **Stereo only** (see `casting.md`).
 
 ### Series choice

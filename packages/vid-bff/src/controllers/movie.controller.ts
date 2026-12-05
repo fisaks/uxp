@@ -173,7 +173,7 @@ export class MovieController {
     /**
      * The video itself, with range requests so it can be seeked. Allowed by the signature, not the cookie.
      * `audio` picks an audio track other than the first: the video is then streamed from a copy that has only that track.
-     * `stereo` streams a surround track as stereo, from a copy made for it.
+     * `stereo` streams a surround or Dolby track as AAC stereo, from a copy made for it.
      */
     @Route("get", "/movies/stream/:id", { authenticate: false, schema: MovieVideoStreamSchema })
     async stream(req: FastifyRequest<{ Params: MovieItemParams; Querystring: MovieStreamQuery }>, reply: FastifyReply) {
@@ -190,7 +190,7 @@ export class MovieController {
         if (audio > 0 && audio >= info.trackCount) {
             throw notFound("audio track");
         }
-        const downmix = !!stereo && movieService.needsDownmix(id, audio);
+        const downmix = !!stereo && movieService.needsStereoCopy(id, audio);
         if (audio === 0 && !downmix) {
             return sendVideoFile(req, reply, file);
         }
@@ -217,7 +217,7 @@ export class MovieController {
             throw new AppErrorV2({code: ErrorCodes.FORBIDDEN, message: "The link is not valid or has expired" });
         }
         const info = movieService.audioInfo(id);
-        const downmix = !!stereo && movieService.needsDownmix(id, audio);
+        const downmix = !!stereo && movieService.needsStereoCopy(id, audio);
         if (!info || (audio === 0 && !downmix)) {
             return { ready: true };
         }

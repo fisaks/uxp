@@ -49,12 +49,13 @@ type FfprobeOutput = {
         width?: number;
         height?: number;
         channels?: number;
+        codec_name?: string;
         tags?: { language?: string; title?: string };
     }>;
 };
 
 /** An audio track as the probe finds it. The language is the code in the file, null when it has none or says `und`. The title is the one the file gives the track, such as "Commentary", null when it has none. */
-export type ProbedAudioTrack = { language: string | null; channels: number; title: string | null };
+export type ProbedAudioTrack = { language: string | null; channels: number; title: string | null; codec: string };
 
 type Probe = { durationSeconds: number; width: number; height: number; audioTracks: ProbedAudioTrack[] };
 
@@ -66,10 +67,11 @@ export const probe = async (file: string): Promise<Probe> => {
     const video = info.streams?.find((stream) => stream.codec_type === "video");
     const audioTracks = (info.streams ?? [])
         .filter((stream) => stream.codec_type === "audio")
-        .map(({ channels, tags }) => ({
+        .map(({ channels, codec_name, tags }) => ({
             language: tags?.language && tags.language !== "und" ? tags.language : null,
             channels: channels ?? 2,
             title: tags?.title?.trim() || null,
+            codec: codec_name ?? "",
         }));
     return { durationSeconds: Number(info.format?.duration) || 0, width: video?.width ?? 0, height: video?.height ?? 0, audioTracks };
 };
