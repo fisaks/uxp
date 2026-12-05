@@ -34,6 +34,15 @@ export const DriveSection: React.FC<{ agentId: string; drive: AgentDriveInfo; la
     const ripping = rip?.state === "ripping";
     const ripStarted = ripping || rip?.state === "done";
     const scanned = scan?.state === "done" ? scan : undefined;
+    // The agent ejects the disc when the rip is done, and the rip goes with the disc: this remembers that it was there.
+    const [ripDone, setRipDone] = React.useState(false);
+    React.useEffect(() => {
+        if (rip?.state === "done") {
+            setRipDone(true);
+        } else if (drive.hasDisc) {
+            setRipDone(false);
+        }
+    }, [rip?.state, drive.hasDisc]);
     return (
         <Stack spacing={0.5}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap>
@@ -77,6 +86,7 @@ export const DriveSection: React.FC<{ agentId: string; drive: AgentDriveInfo; la
                     </Typography>
                 </Box>
             )}
+            {ripDone && !drive.hasDisc && <Alert severity="info">Disc ejected. Insert the next disc.</Alert>}
             {scan?.state === "failed" && <Alert severity="error">{scan.error}</Alert>}
             {scanned && showTitles && <DiscTitles disc={scanned.disc} />}
             {scanned && identity && (!plan || changing) && (

@@ -611,6 +611,8 @@ class AgentService {
         }
         if (files) {
             this.setRip(agent.id, drive, { state: "done", files });
+            // The disc is done: out it comes, ready for the next one. A failed or stopped rip keeps the disc for a retry.
+            this.eject(agent.id, drive);
         } else if (canceling) {
             this.rips.get(agent.id)?.delete(drive);
             this.pushState();

@@ -112,6 +112,8 @@ card shows the version, an **Update now** button when a newer version exists, an
 - **Update now**, see above.
 - **Eject** is always possible. **Close tray** is offered when the drive shows no disc and closes the tray when it
   is open; it does nothing when it is closed already. Some slim drives cannot close their tray by themselves.
+  VID ejects the disc by itself when a rip ends successfully (the drive section then says to insert the next
+  disc). A failed or stopped rip keeps the disc in the drive for a retry.
 - **Clear left-over files** (see Files on the agent).
 
 ### Uninstalling
