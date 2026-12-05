@@ -9,7 +9,7 @@ import { useActionError } from "./useActionError";
 
 const UPDATE_HINT = "Looks for a newer version now instead of within 30 minutes. It waits until no rip, conversion or upload is running.";
 
-/** The line under the buttons: what the agent said about its update, or that a newer version is there. Nothing while there is nothing to say. */
+/** The line under the buttons: how the update goes, or that a newer version is there, or that the agent is current. Nothing when VID has no build to compare with. */
 const updateText = ({ update, version, latestVersion }: AgentInfo) => {
     switch (update?.state) {
         case "waiting":
@@ -19,16 +19,43 @@ const updateText = ({ update, version, latestVersion }: AgentInfo) => {
         case "failed":
             return `The update failed: ${update.error ?? "no reason given"}`;
         default:
-            if (latestVersion && latestVersion !== version) {
-                return `Update available: version ${latestVersion}`;
+            if (latestVersion === undefined) {
+                return undefined;
             }
-            return update?.state === "current" ? "Up to date" : undefined;
+            return latestVersion === version ? "Up to date" : `Update available: version ${latestVersion}`;
     }
 };
 
-/** Update now and Stop agent of an online agent. Stop asks first, and says so when the agent is working. */
-export const AgentControls: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
-    const { id, name, version, latestVersion, drives } = agent;
+/** The update line of an online agent, with Update now when there is something to update to. */
+export const UpdateAgent: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
+    const { id, version, latestVersion, update } = agent;
+    const portalContainer = usePortalContainerRef();
+    const { error, run } = useActionError();
+    // Update now is there only when there is something to update to, and not while an update is already on its way.
+    const canUpdate = latestVersion !== undefined && latestVersion !== version && update?.state !== "waiting" && update?.state !== "downloading";
+    const text = updateText(agent);
+    return (
+        <Stack spacing={0.5} alignItems="flex-start">
+            {text && (
+                <Typography variant="body2" color={update?.state === "failed" ? "error" : "text.secondary"}>
+                    {text}
+                </Typography>
+            )}
+            {canUpdate && (
+                <Tooltip title={UPDATE_HINT} arrow slotProps={{ popper: { container: portalContainer.current } }}>
+                    <Button size="small" variant="contained" onClick={() => run(() => sendUpdateAgent(id))}>
+                        Update now
+                    </Button>
+                </Tooltip>
+            )}
+            {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+    );
+};
+
+/** Stop agent of an online agent. It asks first, and says so when the agent is working. */
+export const StopAgent: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
+    const { id, name, drives } = agent;
     const portalContainer = usePortalContainerRef();
     const jobs = useAppSelector(selectJobs);
     const { error, run } = useActionError();
@@ -36,34 +63,11 @@ export const AgentControls: React.FC<{ agent: AgentInfo }> = ({ agent }) => {
     const working =
         drives.some(({ rip }) => rip?.state === "ripping") ||
         (jobs ?? []).some((job) => job.agentId === id && job.items.some(({ state }) => state === "ripping" || state === "converting"));
-    const outOfDate = latestVersion !== undefined && latestVersion !== version;
-    const text = updateText(agent);
     return (
-        <Stack spacing={0.5}>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                <Tooltip title={UPDATE_HINT} arrow slotProps={{ popper: { container: portalContainer.current } }}>
-                    <Button
-                        size="small"
-                        variant={outOfDate ? "contained" : "outlined"}
-                        onClick={() => run(() => sendUpdateAgent(id))}
-                    >
-                        Update now
-                    </Button>
-                </Tooltip>
-                <Button
-                    size="small"
-                    variant="outlined"
-                    color="warning"
-                    onClick={() => (working ? setConfirmStop(true) : run(() => sendStopAgent(id)))}
-                >
-                    Stop agent
-                </Button>
-            </Stack>
-            {text && (
-                <Typography variant="body2" color={agent.update?.state === "failed" ? "error" : "text.secondary"}>
-                    {text}
-                </Typography>
-            )}
+        <Stack spacing={0.5} alignItems="flex-start">
+            <Button size="small" variant="outlined" color="warning" onClick={() => (working ? setConfirmStop(true) : run(() => sendStopAgent(id)))}>
+                Stop agent
+            </Button>
             {error && <Alert severity="error">{error}</Alert>}
             <Dialog open={confirmStop} container={portalContainer.current} onClose={() => setConfirmStop(false)}>
                 <DialogTitle>Stop {name}?</DialogTitle>

@@ -18,7 +18,7 @@ import { AGENT_START_URL, AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { apiUrl } from "../../api/home-video-api";
-import { AgentControls } from "./AgentControls";
+import { StopAgent, UpdateAgent } from "./AgentControls";
 import { DriveSection } from "./DriveSection";
 import { RipJobs } from "./RipJobs";
 import { TempSpace } from "./TempSpace";
@@ -42,9 +42,9 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
         <Card variant="outlined">
             <CardContent>
                 <Stack spacing={1}>
-                    <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                    <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap>
                         <Typography variant="h6">{name}</Typography>
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                             {status === "accepted" && (
                                 <Chip size="small" color={online ? "success" : "default"} label={online ? "Online" : "Offline"} />
                             )}
@@ -62,9 +62,11 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             )}
                         </Stack>
                     </Stack>
+                    {online && status === "accepted" && <StopAgent agent={agent} />}
                     <Typography variant="body2" color="text.secondary">
                         Version {version} · last seen {lastSeenText(lastSeen)}
                     </Typography>
+                    {online && status === "accepted" && <UpdateAgent agent={agent} />}
                     {status === "pending" && (
                         <>
                             <Box>
@@ -87,7 +89,6 @@ const AgentCard: React.FC<{ agent: AgentInfo; isAdmin: boolean }> = ({ agent, is
                             )}
                         </>
                     )}
-                    {online && status === "accepted" && <AgentControls agent={agent} />}
                     {online && temp && <TempSpace agentId={id} temp={temp} />}
                     {online && drives.map((drive) => <DriveSection key={drive.id} agentId={id} drive={drive} lastSeries={lastSeries} />)}
                 </Stack>
