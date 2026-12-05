@@ -36,6 +36,8 @@ const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A converted file may differ from the length the source had by this much: 5 s, or 2 %, whichever is more. */
 const DURATION_TOLERANCE_SECONDS = 5;
 const DURATION_TOLERANCE_RATIO = 0.02;
+/** How far a saved MKV may differ from the length the scan gave its title: the scan counts the disc's playlist, the MKV what was read. */
+const SAVED_TOLERANCE_RATIO = 0.1;
 
 type JobsFile = { jobs: RipJob[] };
 
@@ -105,6 +107,7 @@ export class RipQueue {
     private readonly plannedAudio = new Map<string, number>();
     /** The size of each title the scan said, and the speed meter of each title that is being saved. Not saved: after a restart there is no speed. */
     private readonly titleBytes = new Map<string, number>();
+    private readonly titleSeconds = new Map<string, number>();
     private readonly meters = new Map<string, RipSpeedMeter>();
 
     constructor(
@@ -218,9 +221,12 @@ export class RipQueue {
             items,
         };
         for (const item of items) {
-            const bytes = disc.titles.find((title) => title.index === item.title)?.sizeBytes;
-            if (bytes) {
-                this.titleBytes.set(key(job.id, item.title), bytes);
+            const scanned = disc.titles.find((title) => title.index === item.title);
+            if (scanned?.sizeBytes) {
+                this.titleBytes.set(key(job.id, item.title), scanned.sizeBytes);
+            }
+            if (scanned?.durationSeconds) {
+                this.titleSeconds.set(key(job.id, item.title), scanned.durationSeconds);
             }
         }
         this.expectedAudio(job, disc);
@@ -236,8 +242,22 @@ export class RipQueue {
         if (item?.state !== "ripping") {
             return;
         }
-        this.probes.set(key(message.job, message.title), message.probe);
-        this.meters.delete(key(message.job, message.title));
+        const id = key(message.job, message.title);
+        const scanned = this.titleSeconds.get(id);
+        const saved = Number(message.probe.format.duration) || 0;
+        if (scanned && Math.abs(saved - scanned) > scanned * SAVED_TOLERANCE_RATIO) {
+            // The scan and the rip do not mean the same title: nothing wrong may reach the library.
+            this.meters.delete(id);
+            this.set(item, {
+                state: "failed",
+                error: `The saved title is ${Math.round(saved)} s long, the scan said ${Math.round(scanned)} s`,
+                percent: undefined,
+                speed: undefined,
+            });
+            return;
+        }
+        this.probes.set(id, message.probe);
+        this.meters.delete(id);
         this.set(item, { state: "ripped", sizeBytes: message.sizeBytes, percent: undefined, speed: undefined });
         this.pump(agentId);
     }
