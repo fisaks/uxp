@@ -22,6 +22,7 @@ import {
     MovieSignedSubtitleSchema,
     MovieStreamLink,
     MovieStreamQuery,
+    MovieStreamReady,
     MovieStreamSchema,
     MovieSubtitleParams,
     MovieSubtitleSchema,
@@ -32,7 +33,7 @@ import {
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
 import { castService } from "../cast/cast.service";
-import { audioTrackFile } from "../movie/audio-remux";
+import { audioTrackFileOrTail, audioTrackReady } from "../movie/audio-remux";
 import { toFilter } from "../movie/movie-search";
 import { movieService } from "../movie/movie.service";
 import { sendVideoFile } from "../stream/send-video-file";
@@ -193,6 +194,36 @@ export class MovieController {
         if (audio === 0 && !downmix) {
             return sendVideoFile(req, reply, file);
         }
-        return sendVideoFile(req, reply, await audioTrackFile(file, id, audio, info.sizeBytes, downmix));
+        const result = await audioTrackFileOrTail(file, id, audio, info.sizeBytes, downmix);
+        if ("file" in result) {
+            return sendVideoFile(req, reply, result.file);
+        }
+        // Still being copied: no length and no ranges, so no seeking until the copy is done and the page is reloaded.
+        reply.header("Content-Type", "video/mp4");
+        reply.header("Cache-Control", "no-store");
+        reply.header("X-Accel-Buffering", "no");
+        return reply.send(result.stream);
+    }
+
+    /**
+     * Whether the stream with these parameters comes from a finished file. The player of the browser asks while it plays a copy that is
+     * still being written, which cannot be seeked, and loads the finished file when it is ready. Same query and signature as the stream.
+     */
+    @Route("get", "/movies/stream-ready/:id", { authenticate: false, schema: MovieVideoStreamSchema })
+    async streamReady(req: FastifyRequest<{ Params: MovieItemParams; Querystring: MovieStreamQuery }>): Promise<MovieStreamReady> {
+        const { id } = req.params;
+        const { exp, sig, audio = 0, stereo } = req.query;
+        if (!isValidStreamQuery(id, exp, sig)) {
+            throw new AppErrorV2({code: ErrorCodes.FORBIDDEN, message: "The link is not valid or has expired" });
+        }
+        const info = movieService.audioInfo(id);
+        const downmix = !!stereo && movieService.needsDownmix(id, audio);
+        if (!info || (audio === 0 && !downmix)) {
+            return { ready: true };
+        }
+        if (audio > 0 && audio >= info.trackCount) {
+            throw notFound("audio track");
+        }
+        return { ready: await audioTrackReady(id, audio, info.sizeBytes, downmix) };
     }
 }

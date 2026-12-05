@@ -1,4 +1,4 @@
-import { Alert, Box, Stack } from "@mui/material";
+import { Alert, Box, Stack, Typography } from "@mui/material";
 import { BROWSER_PLAYBACK_RATES, MovieItem } from "@vid/common";
 import React, { forwardRef, useState } from "react";
 import { RateButton } from "../cast/RateButton";
@@ -9,9 +9,8 @@ import { useSubtitleTracks } from "../video/useSubtitleTracks";
 import { AudioButton } from "./AudioButton";
 import { filmStreamUrl, posterUrl } from "./movieUrls";
 import { useSetMovieAudioMutation } from "./movie.api";
-
-/** Where to go on and whether to play when the video is loaded again after another audio track was picked. */
-type Resume = { time: number; playing: boolean };
+import { Resume } from "./resume.type";
+import { useCopySwap } from "./useCopySwap";
 
 /** The film or episode in a 16:9 player of the page, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
 export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ item }, video) => {
@@ -23,8 +22,10 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the picked track.
     const url = streamLink && filmStreamUrl(streamLink, audio);
     const videoRef = video as React.RefObject<HTMLVideoElement>;
+    // A copy that is still being written plays at once but cannot be seeked; the finished one is loaded when it is made.
+    const { src, copying, ready } = useCopySwap(url, videoRef, setResume);
     // The film starts with the subtitle it keeps, and a pick here, in the buttons or the menu of the video, is kept for the next time.
-    const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, url);
+    const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, src);
 
     return (
         <Box sx={{ mb: 2 }}>
@@ -32,11 +33,11 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
                 {failed ? (
                     <Alert severity="error">The video could not be opened.</Alert>
                 ) : (
-                    url && (
+                    src && (
                         <video
                             key={item.id}
                             ref={video}
-                            src={url}
+                            src={src}
                             poster={item.hasPoster ? posterUrl(item.id) : undefined}
                             controls
                             autoPlay={resume?.playing ?? true}
@@ -56,7 +57,12 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
                     )
                 )}
             </Box>
-            <Stack direction="row" justifyContent="flex-end" alignItems="center" sx={{ mt: 0.5 }}>
+            <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
+                {copying && (
+                    <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+                        {ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
+                    </Typography>
+                )}
                 {item.subtitles.length > 0 && (
                     <SubtitleButton subtitles={item.subtitles} selected={subtitles.subtitle} onChange={subtitles.show} />
                 )}

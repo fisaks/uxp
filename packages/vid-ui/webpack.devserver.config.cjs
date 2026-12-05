@@ -28,6 +28,8 @@ module.exports = merge(baseConfig, {
                 changeOrigin: true,
                 pathRewrite: { "^/vid/api": "/api" },
                 secure: false,
+                // A response the browser has cancelled, like a video that is sought, is not ended by the proxy itself and stays open to the BFF.
+                onProxyRes: (proxyRes, req, res) => res.on("close", () => proxyRes.destroy()),
             },
             {
                 context: ["/vid/ws-api"],

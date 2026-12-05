@@ -141,6 +141,11 @@ export type MovieStreamLink = {
     expiresAt: string;
 };
 
+/** Whether the file a stream is played from is made. False while a copy with another audio track or in stereo is still being written. */
+export type MovieStreamReady = {
+    ready: boolean;
+};
+
 /** At least one of the three. The values of `person` and `genre` all have to match. */
 export type MovieSearchQuery = {
     q?: string;
