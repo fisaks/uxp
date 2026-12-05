@@ -131,7 +131,8 @@ const isUpdateState = ({ state, error }: AgentUpdateStateMessage) => UPDATE_STAT
 
 const isItems = ({ items }: AgentItemsMessage) => Array.isArray(items) && items.length <= MAX_ITEMS && items.every(isItem);
 
-const isConvertProgress = ({ job, title, percent, stage, phase, phases, upload }: AgentConvertProgressMessage) =>
+const isConvertProgress = ({ job, title, percent, stage, phase, phases, upload, speed }: AgentConvertProgressMessage) =>
+    (speed === undefined || (typeof speed === "object" && speed !== null && isCount(speed.bytesPerSecond) && isCount(speed.remainingSeconds))) &&
     (upload === undefined || typeof upload === "boolean") &&
     isJob(job) &&
     isCount(title) &&

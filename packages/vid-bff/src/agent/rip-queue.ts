@@ -321,7 +321,7 @@ export class RipQueue {
         if (item?.state === "converting") {
             const phases = message.phases ?? 1;
             const steps = RIP_STEPS + phases + UPLOAD_STEPS;
-            this.set(item, { percent: Math.min(100, Math.round(message.percent)), stage: message.stage, step: message.upload ? steps : RIP_STEPS + (message.phase ?? 1), steps }, false);
+            this.set(item, { percent: Math.min(100, Math.round(message.percent)), stage: message.stage, speed: message.speed, step: message.upload ? steps : RIP_STEPS + (message.phase ?? 1), steps }, false);
         }
     }
 

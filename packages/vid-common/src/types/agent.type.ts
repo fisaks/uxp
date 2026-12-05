@@ -541,6 +541,8 @@ export type AgentConvertProgressMessage = {
     phases?: number;
     /** The agent is sending the files to VID: the last step of the item, the percent counts all its files. */
     upload?: boolean;
+    /** While `upload`: how fast the files go to VID, and how long the rest takes at that speed. */
+    speed?: RipSpeed;
 };
 
 /** Sent by the agent when a conversion it was asked for is over. The MP4 follows by upload, which is what `error` missing promises. */
