@@ -382,6 +382,12 @@ export type AgentTokenMessage = {
     expiresAt: number;
 };
 
+/** Sent after the token, only when VID has a MakeMKV key. The agent writes it into MakeMKV if it differs. Never logged. */
+export type AgentMakeMkvKeyMessage = {
+    type: "makemkv_key";
+    key: string;
+};
+
 /** Sent by the agent when the connection is up and whenever a drive or a disc changes. */
 export type AgentDrivesMessage = {
     type: "drives";

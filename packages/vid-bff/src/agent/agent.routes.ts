@@ -9,6 +9,7 @@ import {
     AgentItem,
     AgentInfo,
     AgentItemsMessage,
+    AgentMakeMkvKeyMessage,
     AgentSpaceMessage,
     AgentUpdateStateMessage,
     AgentRegisterRequest,
@@ -37,7 +38,7 @@ import { randomBytes } from "crypto";
 import { FastifyInstance, FastifyRequest } from "fastify";
 import { Readable } from "stream";
 import { WebSocket } from "ws";
-import { AGENT_AUTH_TIMEOUT_MS, AGENT_PING_INTERVAL_MS, AGENT_TOKEN_REFRESH_MS } from "./agent.config";
+import { AGENT_AUTH_TIMEOUT_MS, AGENT_PING_INTERVAL_MS, AGENT_TOKEN_REFRESH_MS, agentConfig } from "./agent.config";
 import { agentService } from "./agent.service";
 import { agentBuildFile, currentAgentBuild } from "./agent-update";
 import { ripUploadService } from "./rip-upload.service";
@@ -239,7 +240,7 @@ const authenticateAgent = (data: string, nonce: Buffer): { agent: AgentRecord; v
     return { agent, version: String(message.version ?? "") };
 };
 
-const send = (socket: WebSocket, message: AgentChallengeMessage | AgentTokenMessage) => socket.send(JSON.stringify(message));
+const send = (socket: WebSocket, message: AgentChallengeMessage | AgentTokenMessage | AgentMakeMkvKeyMessage) => socket.send(JSON.stringify(message));
 
 /** The agent talks to the server through the agent routes alone. They do not use the user login, and they are not under `/api`. */
 export const registerAgentRoutes = (fastify: FastifyInstance) => {
@@ -316,6 +317,10 @@ export const registerAgentRoutes = (fastify: FastifyInstance) => {
                 };
                 sendToken();
                 refreshTimer = setInterval(sendToken, AGENT_TOKEN_REFRESH_MS);
+                if (agentConfig.makeMkvKey) {
+                    const keyMessage: AgentMakeMkvKeyMessage = { type: "makemkv_key", key: agentConfig.makeMkvKey };
+                    send(socket, keyMessage);
+                }
 
                 // The server pings so that "online" is true only for a connection that is alive.
                 pingTimer = setInterval(() => {

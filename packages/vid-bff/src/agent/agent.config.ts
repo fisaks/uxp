@@ -12,6 +12,8 @@ export const agentConfig = {
     /** The folder with the current build of the agent: `disc-rip-agent.exe` and `disc-rip-agent.version` (its version, one line), and the installer `setup-vid-disc-agent.exe`. Without it agents are not updated and there is nothing to install from. */
     buildFolder,
     /** Where the files an agent sends are kept until they are checked: in the media root, next to the library folders, so filing is a rename. The scanners do not look there. */
+    /** The MakeMKV key, pushed to every accepted agent when it connects. Unset: agents keep their own. Never logged. */
+    makeMkvKey: process.env.MAKEMKV_KEY?.trim() || undefined,
     uploadFolder: mediaRoot ? path.join(mediaRoot, "_rip-incoming") : undefined,
 };
 
