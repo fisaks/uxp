@@ -15,6 +15,7 @@ import { useGetPlaylistsQuery } from "../playlist/playlist.api";
 import { useGetClipsQuery } from "../home-video/home-video.api";
 import { isUnlabelled } from "../home-video/clipFormat";
 import { selectAgents } from "../rip/ripSelectors";
+import { selectSubtitleDownloads } from "../subtitle/subtitleSelectors";
 import { selectUploads } from "../upload/uploadSelectors";
 import { useVideos } from "../video/useVideos";
 import { useGetMovieItemsQuery } from "../movie/movie.api";
@@ -89,6 +90,11 @@ export const HomePage: React.FC = () => {
     const kidsTile = MENU_ITEMS[5];
     const tvTile = MENU_ITEMS[6];
     const ripTile = MENU_ITEMS[7];
+    const subtitlesTile = MENU_ITEMS[8];
+    const subtitleDownloads = useAppSelector(selectSubtitleDownloads);
+    const subtitlesWaiting = subtitleDownloads?.downloads.filter((d) => d.state === "queued" || d.state === "waiting-for-quota").length;
+    const subtitlesAttention = subtitleDownloads?.downloads.filter((d) => d.state === "needs-attention" || d.state === "failed").length;
+    const subtitlesInfo = subtitleDownloads?.enabled ? [subtitlesWaiting ? `${subtitlesWaiting} waiting` : undefined, subtitlesAttention ? `${subtitlesAttention} need a look` : undefined].filter(Boolean).join(" · ") : undefined;
     const agents = useAppSelector(selectAgents);
     const pendingAgents = agents?.filter((a) => a.status === "pending").length;
     const onlineAgents = agents?.filter((a) => a.status === "accepted" && a.online).length;
@@ -218,6 +224,7 @@ export const HomePage: React.FC = () => {
                     picture={playlistPosters.length > 0 && <Mosaic urls={playlistPosters} />}
                 />
                 <Tile to={ripTile.path} icon={ripTile.icon} title={ripTile.label} lines={[ripInfo]} />
+                {subtitleDownloads?.enabled && <Tile to={subtitlesTile.path} icon={subtitlesTile.icon} title={subtitlesTile.label} lines={[subtitlesInfo]} />}
                 <Tile to={groupsTile.path} icon={groupsTile.icon} title={groupsTile.label} lines={[groupsInfo]} />
                 {playingTiles.map(({ id, title, to, lines, picture }) => (
                     <Tile key={id} to={to} icon={<PlayCircleOutlineIcon />} title={title} lines={lines} picture={picture} />

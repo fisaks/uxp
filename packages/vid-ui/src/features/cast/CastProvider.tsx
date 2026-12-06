@@ -13,6 +13,7 @@ import { useAppDispatch } from "../../hooks";
 import { chromecastsReceived } from "../chromecast/chromecastSlice";
 import { homeVideoApi } from "../home-video/home-video.api";
 import { agentsReceived } from "../rip/ripSlice";
+import { subtitlesReceived } from "../subtitle/subtitleSlice";
 import { LOCAL_ERROR_ACTIONS } from "../rip/useActionError";
 import { saveFailed } from "../home-video/saveErrorSlice";
 import { errorText } from "../../api/errorText";
@@ -47,6 +48,8 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             },
             agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),
+            subtitles_subscribe: (message) => message.payload && dispatch(subtitlesReceived(message.payload)),
+            subtitles_state: (message) => message.payload && dispatch(subtitlesReceived(message.payload)),
             upload_state: (message) => {
                 if (!message.payload) return;
                 dispatch(serverStateReceived(message.payload));
@@ -77,6 +80,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             ws.sendMessage({ action: "chromecasts_subscribe", payload: {} });
             ws.sendMessage({ action: "library_subscribe", payload: {} });
             ws.sendMessage({ action: "agents_subscribe", payload: {} });
+            ws.sendMessage({ action: "subtitles_subscribe", payload: {} });
         }, 500);
     }, [ws]);
 
