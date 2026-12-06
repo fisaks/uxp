@@ -162,14 +162,14 @@ writes to the library.
 | `VID_OPENSUBTITLES_USER` | no | The account name. |
 | `VID_OPENSUBTITLES_PASSWORD` | no | The account password. |
 
-Without all three nothing can be downloaded and the Subtitles buttons are hidden. An item also needs a TMDB match.
+Without all three nothing can be downloaded and the subtitle download icons are hidden. An item also needs a TMDB match.
 
-- **Film:** the Subtitles button of the movie page lists the languages the film lacks. VID shows the candidates found
+- **Film:** the caption icon on the "Audio · Subtitles" line of the movie page lists the languages the film lacks. VID shows the candidates found
   (release, downloads, trusted, machine translated, hearing impaired) with the best match marked. Download the best
   match or pick one.
-- **Series:** the Subtitles button of the series page queues a language for one season or the whole series, with the
+- **Series:** the caption icon on the "Audio · Subtitles" line of the series page queues a language for one season or the whole series, with the
   episode count shown first. VID picks the file (not machine translated, trusted, 25 fps, rating, downloads). Each
-  episode row also has a caption icon for that episode.
+  episode row also has a caption icon and a sync icon for that episode.
 - **Quota:** an account has a daily download limit (20 for a basic one), reset at midnight UTC. Searching costs
   nothing. Downloads wait in a queue, one at a time, and go on by themselves after the reset. The queue is on its own
   page, "Subtitle downloads" in the menu (also a home tile), and is kept in `<VID_DATA_DIR>/subtitle-downloads.json`. The raw files
@@ -177,6 +177,15 @@ Without all three nothing can be downloaded and the Subtitles buttons are hidden
 - **Sync:** downloaded timing is often off against a PAL rip. VID fits `t' = a*t + b` so the cue starts match those of
   another subtitle of the item (English if there is one). A fit below 0.5 is not saved: the entry gets "Needs a look"
   and the fit is shown. An item with no other subtitle is saved as it is, with no fit.
+- **Sync popup:** the clock icon next to the caption icon (and on each episode row) fixes the timing of a subtitle the
+  item already has, by what the viewer hears. The popup has the film in a player, and the first and last lines of the
+  subtitle (10 lines from each end, **Previous line** / **Next line** to skip credits and the like). Find the line in
+  the film (**Go to**, -5 s, +5 s), pause where it is spoken and press **This line is spoken here**. With only the first
+  line marked the subtitle is moved. With **The end is off too** the last line is marked as well and the subtitle is
+  also stretched so both lines land right; **Fix PAL speed** fills in the last line from the first (a 25 fps rip of a
+  23.976 fps film is 4 % shorter). The two lines must be at least a minute apart and imply a stretch of at most 15 %.
+  **Apply** rewrites the `.vtt` file in place (no backup, so it can be done again) and the players load it again.
+  Credits and ads in the first lines are not filtered out; skip them with the line buttons.
 - The file is saved as `<video name>.<lang>.vtt` (encoding detected, SRT turned into WebVTT, ads and hearing-impaired
   tags removed). Each result is logged as `[Subtitles] ... fit 0.xx, saved|not saved`.
 
