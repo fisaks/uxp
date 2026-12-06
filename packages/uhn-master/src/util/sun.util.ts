@@ -26,7 +26,9 @@ const SUN_EVENT_MAP: Record<SunEvent, keyof SunCalc.GetTimesResult> = {
  * Returns DateTime objects in the local timezone.
  */
 export function getSunTimes(date: DateTime, latitude: number, longitude: number): SunTimes {
-    const jsDate = date.startOf("day").toJSDate();
+    // Local noon, not midnight: suncalc picks the solar day nearest to the given instant, and for locations east of
+    // UTC local midnight is nearest to the previous day's solar noon, which returns yesterday's (already past) times.
+    const jsDate = date.startOf("day").plus({ hours: 12 }).toJSDate();
     const times = SunCalc.getTimes(jsDate, latitude, longitude);
 
     const result = {} as SunTimes;
