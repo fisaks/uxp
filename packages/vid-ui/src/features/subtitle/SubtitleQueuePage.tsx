@@ -33,12 +33,25 @@ const STATE_COLOR: Record<SubtitleDownloadState, "default" | "success" | "warnin
 const RETRYABLE: SubtitleDownloadState[] = ["not-found", "failed", "needs-attention"];
 const ACTIVE: SubtitleDownloadState[] = ["queued", "searching", "downloading", "waiting-for-quota"];
 
-/** The fit is shown for what was downloaded, so the user can see how far off a subtitle that was not saved was. */
-const detailText = ({ error, score, resumesAt, state }: SubtitleDownload) =>
+/** Below this the subtitle is not saved (the BFF's limit). A good fit is around 0.8, a wrong one around 0.3. */
+const SAVED_FIT = 0.5;
+const GOOD_FIT = 0.7;
+
+const fitColor = (score: number) => (score >= GOOD_FIT ? "success" : score >= SAVED_FIT ? "warning" : "error");
+
+/** What was changed in the times: the stretch as a percentage of the length, and the shift in seconds. */
+const retimingText = ({ stretch, offset }: SubtitleDownload) =>
+    stretch === undefined || offset === undefined
+        ? undefined
+        : `Stretched ${((stretch - 1) * 100).toFixed(2)} %, shifted ${offset >= 0 ? "+" : ""}${offset.toFixed(2)} s`;
+
+const detailText = (download: SubtitleDownload) =>
     [
-        state === "waiting-for-quota" && resumesAt ? `Tries again ${new Date(resumesAt).toLocaleString()}` : undefined,
-        score !== undefined ? `Fit ${score.toFixed(2)}` : undefined,
-        error,
+        download.state === "waiting-for-quota" && download.resumesAt
+            ? `Tries again ${new Date(download.resumesAt).toLocaleString()}`
+            : undefined,
+        retimingText(download),
+        download.error,
     ]
         .filter(Boolean)
         .join(" · ");
@@ -82,6 +95,9 @@ export const SubtitleQueuePage: React.FC = () => {
                             secondary={detailText(d) || undefined}
                         />
                         <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+                            {d.score !== undefined && (
+                                <Chip size="small" variant="outlined" color={fitColor(d.score)} label={`Fit ${d.score.toFixed(2)}`} />
+                            )}
                             <Chip size="small" color={STATE_COLOR[d.state]} label={STATE_TEXT[d.state]} />
                             {RETRYABLE.includes(d.state) && (
                                 <Button size="small" onClick={() => run(() => sendSubtitleRetry(d.id))}>

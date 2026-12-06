@@ -3,7 +3,7 @@ import { DiscChooseParams, AgentDriveParams, DiscPlanParams, DiscIdentifyParams,
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
-import { SubtitleCandidate, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams } from "./subtitle.type";
+import { SubtitleSearchResult, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams } from "./subtitle.type";
 
 /** A Chromecast found on the network. */
 export type CastDevice = {
@@ -268,7 +268,7 @@ export type VideoAppActionPayloadResponseMap = {
     subtitles_subscribe: SubtitleDownloadsState;
     /** Pushed to subscribers whenever a download is added, changes or is removed. */
     subtitles_state: SubtitleDownloadsState;
-    subtitle_search: SubtitleCandidate[];
+    subtitle_search: SubtitleSearchResult;
     /** The entries that were queued. An entry that was refused is left out. */
     subtitle_queue: SubtitleQueueResult;
     subtitle_cancel: Record<string, never>;

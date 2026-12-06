@@ -23,6 +23,8 @@ import { useParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PlayAllButton } from "../cast/PlayAllButton";
+import { SubtitleBlock } from "../subtitle/SubtitleBlock";
+import { SeriesSubtitleButton } from "../subtitle/SeriesSubtitleButton";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
@@ -130,6 +132,13 @@ export const SeriesPage: React.FC = () => {
                                 Refresh from TMDB
                             </Button>
                         )}
+                        <SeriesSubtitleButton
+                            scopes={[
+                                ...series.seasons.map((x) => ({ label: seasonLabel(x.season), episodes: x.episodes })),
+                                ...(series.seasons.length > 1 ? [{ label: "the whole series", episodes: series.episodes }] : []),
+                            ]}
+                            initialScope={shownIndex}
+                        />
                         <Button variant="outlined" onClick={() => setPicking(true)}>
                             {tmdbId === null ? "Pick TMDB entry" : "Change TMDB entry"}
                         </Button>
@@ -179,22 +188,25 @@ export const SeriesPage: React.FC = () => {
                             disableGutters
                             divider
                             secondaryAction={
-                                <CastPicker
-                                    clipId={e.id}
-                                    getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}
-                                    onCasting={() => {
-                                        if (e.id === watchingId) video.current?.pause();
-                                    }}
-                                    onHandBack={(positionSec) => {
-                                        setWatchingId(e.id);
-                                        // The player of the episode is made after this, so it starts at the position when it is ready.
-                                        window.setTimeout(() => {
-                                            if (!video.current) return;
-                                            video.current.currentTime = positionSec;
-                                            void video.current.play().catch(() => undefined);
-                                        }, 500);
-                                    }}
-                                />
+                                <Stack direction="row" alignItems="center">
+                                    <SubtitleBlock item={e} icon />
+                                    <CastPicker
+                                        clipId={e.id}
+                                        getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}
+                                        onCasting={() => {
+                                            if (e.id === watchingId) video.current?.pause();
+                                        }}
+                                        onHandBack={(positionSec) => {
+                                            setWatchingId(e.id);
+                                            // The player of the episode is made after this, so it starts at the position when it is ready.
+                                            window.setTimeout(() => {
+                                                if (!video.current) return;
+                                                video.current.currentTime = positionSec;
+                                                void video.current.play().catch(() => undefined);
+                                            }, 500);
+                                        }}
+                                    />
+                                </Stack>
                             }
                         >
                             <IconButton aria-label={`Play ${e.title}`} onClick={() => setWatchingId(e.id)} sx={{ mr: 1 }}>

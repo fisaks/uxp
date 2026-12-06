@@ -3,6 +3,7 @@ import { ErrorCode, ErrorCodes } from "@uxp/common";
 import {
     MovieItem,
     SubtitleCandidate,
+    SubtitleSearchResult,
     SubtitleDownload,
     SubtitleDownloadsState,
     SubtitleQueueEntry,
@@ -61,7 +62,9 @@ const ACTIVE = ["queued", "searching", "downloading", "waiting-for-quota"];
 const RETRYABLE = ["not-found", "failed", "needs-attention"];
 
 const label = (item: MovieItem): string =>
-    item.kind === "episode" ? `${item.series} S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}` : item.title;
+    item.kind === "episode"
+        ? `${item.series} S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}`
+        : item.title;
 
 const query = (item: MovieItem, language: string): SubtitleQuery | undefined => {
     if (item.tmdbId === null) {
@@ -70,7 +73,9 @@ const query = (item: MovieItem, language: string): SubtitleQuery | undefined => 
     if (item.kind === "movie") {
         return item.tmdbKind === "movie" ? { kind: "movie", tmdbId: item.tmdbId, language } : undefined;
     }
-    return item.season === null || item.episode === null ? undefined : { kind: "episode", seriesTmdbId: item.tmdbId, season: item.season, episode: item.episode, language };
+    return item.season === null || item.episode === null
+        ? undefined
+        : { kind: "episode", seriesTmdbId: item.tmdbId, season: item.season, episode: item.episode, language };
 };
 
 /**
@@ -89,7 +94,9 @@ export class SubtitleDownloadService {
 
     constructor(private readonly deps: Deps) {
         if (deps.file) {
-            this.writer = new SerializedJsonWriter(deps.file, (error) => AppLogger.warn(undefined, { message: "Could not save the subtitle downloads", error }));
+            this.writer = new SerializedJsonWriter(deps.file, (error) =>
+                AppLogger.warn(undefined, { message: "Could not save the subtitle downloads", error })
+            );
         }
     }
 
@@ -129,14 +136,15 @@ export class SubtitleDownloadService {
     }
 
     /** The candidates of a language for an item. Searching costs no download. */
-    async search(itemId: string, language: string): Promise<SubtitleCandidate[]> {
+    async search(itemId: string, language: string): Promise<SubtitleSearchResult> {
         const client = this.requireClient();
         const item = this.requireItem(itemId);
         const request = query(item, language);
         if (!request) {
             throw refuse("noTmdbMatch", "The item has no TMDB match to search with");
         }
-        return client.search(request);
+        const candidates = await client.search(request);
+        return { candidates, bestFileId: pickCandidate(candidates)?.fileId };
     }
 
     /** Queues the entries that can be: one that is refused is reported and the others are queued. */
@@ -184,6 +192,8 @@ export class SubtitleDownloadService {
         download.state = "queued";
         download.error = undefined;
         download.score = undefined;
+        download.stretch = undefined;
+        download.offset = undefined;
         this.changed();
         this.wake();
     }
@@ -196,7 +206,11 @@ export class SubtitleDownloadService {
     private require(id: string): SubtitleDownload {
         const download = this.downloads.find((d) => d.id === id);
         if (!download) {
-            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such download", params: { resource: "subtitleDownload" } });
+            throw new AppErrorV2({
+                code: ErrorCodes.NOT_FOUND,
+                message: "There is no such download",
+                params: { resource: "subtitleDownload" },
+            });
         }
         return download;
     }
@@ -228,11 +242,7 @@ export class SubtitleDownloadService {
         if (this.downloads.some((d) => d.item === entry.item && d.language === language && ACTIVE.includes(d.state))) {
             return "alreadyQueued";
         }
-        if (!query(item, entry.language)) {
-            return "noTmdbMatch";
-        }
-        // The times are fitted to another language of the item, so an item with none (a phone upload) is not downloaded for.
-        return this.referenceIndex(item) === undefined ? "noReference" : undefined;
+        return query(item, entry.language) ? undefined : "noTmdbMatch";
     }
 
     /** The subtitle the others are fitted to: English when the item has it, else the first one that names its language. */
@@ -247,14 +257,17 @@ export class SubtitleDownloadService {
         const waiting = this.downloads.filter((d) => d.state === "waiting-for-quota");
         if (waiting.length > 0) {
             const resumesAt = Math.min(...waiting.map((d) => d.resumesAt ?? 0));
-            this.resumeTimer = setTimeout(() => {
-                for (const download of waiting.filter((d) => this.downloads.includes(d) && d.state === "waiting-for-quota")) {
-                    download.state = "queued";
-                    download.resumesAt = undefined;
-                }
-                this.changed();
-                this.wake();
-            }, Math.max(resumesAt - Date.now(), 0));
+            this.resumeTimer = setTimeout(
+                () => {
+                    for (const download of waiting.filter((d) => this.downloads.includes(d) && d.state === "waiting-for-quota")) {
+                        download.state = "queued";
+                        download.resumesAt = undefined;
+                    }
+                    this.changed();
+                    this.wake();
+                },
+                Math.max(resumesAt - Date.now(), 0)
+            );
         }
         if (!this.running && this.downloads.some((d) => d.state === "queued")) {
             this.running = true;
@@ -315,20 +328,36 @@ export class SubtitleDownloadService {
             const data = await this.fetch(this.deps.client, fileId);
             const cues = cleanCues(parseCues(decodeSubtitle(data)));
             const reference = await this.referenceCues(item);
-            const retiming = reference && findRetiming(cues, reference);
+            if (!reference) {
+                // Nothing to fit it to (a phone upload): saved as it is, and the page says so.
+                AppLogger.info(undefined, {
+                    message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ${cues.length} cues, no subtitle to fit to, saved as it is`,
+                });
+                await this.writeSubtitle(videoFile, download.language, toWebVtt(cues));
+                this.set(download, { state: "done", error: "Saved without a fit: the item has no other subtitle to fit it to" });
+                this.rescanSoon();
+                return undefined;
+            }
+            const retiming = findRetiming(cues, reference);
             if (!retiming) {
-                this.set(download, { state: "failed", error: "The subtitle is too short to be fitted, or the item has no subtitle to fit it to" });
+                this.set(download, { state: "failed", error: "The subtitle is too short to be fitted" });
                 return undefined;
             }
             AppLogger.info(undefined, {
-                message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ${cues.length} cues, fit ${retiming.score.toFixed(2)}, ${retiming.score < SYNCED_SCORE ? "not saved" : "saved"}`,
+                message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ${cues.length} cues, fit ${retiming.score.toFixed(2)} (x${retiming.a.toFixed(4)} ${retiming.b >= 0 ? "+" : ""}${retiming.b.toFixed(2)} s), ${retiming.score < SYNCED_SCORE ? "not saved" : "saved"}`,
             });
             if (retiming.score < SYNCED_SCORE) {
-                this.set(download, { state: "needs-attention", score: retiming.score, error: "The subtitle does not fit the video" });
+                this.set(download, {
+                    state: "needs-attention",
+                    score: retiming.score,
+                    stretch: retiming.a,
+                    offset: retiming.b,
+                    error: "The subtitle does not fit the video",
+                });
                 return undefined;
             }
             await this.writeSubtitle(videoFile, download.language, toWebVtt(applyRetiming(cues, retiming)));
-            this.set(download, { state: "done", score: retiming.score, error: undefined });
+            this.set(download, { state: "done", score: retiming.score, stretch: retiming.a, offset: retiming.b, error: undefined });
             this.rescanSoon();
             return undefined;
         } catch (error) {

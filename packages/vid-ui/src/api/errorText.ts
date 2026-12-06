@@ -1,5 +1,5 @@
 import { ErrorCodeMessageMap, mapApiErrorsToMessageString } from "@uxp/ui-lib";
-import { RipRefusal } from "@vid/common";
+import { RipRefusal, SubtitleRefusal } from "@vid/common";
 
 /** What the rip page says when VID refuses a request, by the `reason` it sends (`params.name` is the file of `pending`). */
 const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefined) => string)> = {
@@ -26,9 +26,19 @@ const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefi
     notDiscardable: "Only a title that is done, failed, stopped or waiting can be discarded.",
 };
 
+const SUBTITLE_REFUSALS: Record<SubtitleRefusal, string> = {
+    notConfigured: "There is no OpenSubtitles account set up.",
+    noTmdbMatch: "Pick a TMDB entry first: the subtitles are searched with it.",
+    alreadyHas: "It has that subtitle already.",
+    alreadyQueued: "That subtitle is queued already.",
+    unknownLanguage: "That language is not known.",
+    notRetryable: "Only a download that failed, was not found or needs attention can be tried again.",
+};
+
 /** The text of a refusal of the rip page, or the fallback when the reason is not one of them. */
 const refusalText = (params: Record<string, string | number> | undefined, fallback: string): string => {
-    const text = params?.reason === undefined ? undefined : RIP_REFUSALS[params.reason as RipRefusal];
+    const text =
+        params?.reason === undefined ? undefined : (RIP_REFUSALS[params.reason as RipRefusal] ?? SUBTITLE_REFUSALS[params.reason as SubtitleRefusal]);
     return typeof text === "function" ? text(params?.name) : (text ?? fallback);
 };
 

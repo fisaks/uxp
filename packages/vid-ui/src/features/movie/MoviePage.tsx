@@ -7,6 +7,7 @@ import { useParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
@@ -66,7 +67,14 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography variant="h5">{item.title}</Typography>
                     <Typography color="text.secondary" sx={{ mb: 0.5 }}>
-                        {[item.year, ...(item.details ? detailFacts(item.details) : []), formatRuntime(item.durationSeconds), rating && `★ ${rating}`].filter(Boolean).join(" · ")}
+                        {[
+                            item.year,
+                            ...(item.details ? detailFacts(item.details) : []),
+                            formatRuntime(item.durationSeconds),
+                            rating && `★ ${rating}`,
+                        ]
+                            .filter(Boolean)
+                            .join(" · ")}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                         {formatTracks(item)}
@@ -100,6 +108,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 void video.current.play().catch(() => undefined);
                             }}
                         />
+                        <SubtitleBlock item={item} />
                         {tmdbId !== null && (
                             <Button
                                 variant="outlined"
