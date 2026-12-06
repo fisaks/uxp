@@ -22,6 +22,7 @@ import { homeVideoService } from "./home-video/home-video.service";
 import { startAudioCacheCleanup } from "./movie/audio-remux";
 import { movieService } from "./movie/movie.service";
 import { playlistService } from "./playlist/playlist.service";
+import { subtitleDownloadService } from "./subtitle/subtitle-download.service";
 import { uploadService } from "./upload/upload.service";
 import { ripUploadService } from "./agent/rip-upload.service";
 import { VideoServerWebSocketManager } from "./ws/VideoServerWebSocketManager";
@@ -55,6 +56,7 @@ onShutdown(() => homeVideoService.flush());
 onShutdown(() => movieService.flush());
 onShutdown(() => playlistService.flush());
 onShutdown(() => castGroupService.flush());
+onShutdown(() => subtitleDownloadService.flush());
 onShutdown(async () => castService.stop());
 void castService.start();
 void homeVideoService.load();
@@ -65,6 +67,7 @@ void uploadService.start();
 void ripUploadService.start().catch((error) => AppLogger.warn(undefined, { message: "[RipUpload] Could not start", error }));
 void castGroupService.load();
 void agentService.load();
+void subtitleDownloadService.load();
 
 const port = 3051;
 

@@ -20,3 +20,9 @@ export const toIso639_2 = (code: string | null | undefined): string | null => (c
 
 /** MakeMKV names what it cannot read out as text by the picture format (PGS, VobSub); a disc rarely has text subtitles. */
 export const isTextSubtitleCodec = (codec: string | undefined): boolean => /srt|text|utf|ass|ssa|vtt/i.test(codec ?? "");
+
+/** The two-letter code of a three-letter language (`swe` is `sv`), which is what OpenSubtitles takes. Null when it is not known. */
+export const toIso639_1 = (code: string): string | null => {
+    const canonical = canonicalLanguage(code);
+    return Object.entries(ISO_639_2_OF_639_1).find(([, three]) => three === canonical)?.[0] ?? null;
+};

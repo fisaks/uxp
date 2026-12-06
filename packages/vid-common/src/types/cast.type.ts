@@ -3,6 +3,7 @@ import { DiscChooseParams, AgentDriveParams, DiscPlanParams, DiscIdentifyParams,
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
+import { SubtitleCandidate, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams } from "./subtitle.type";
 
 /** A Chromecast found on the network. */
 export type CastDevice = {
@@ -215,6 +216,18 @@ export type VideoAppActionPayloadRequestMap = {
     rip_item_reconvert: RipItemParams;
     /** Stops the conversion that the agent runs for an item. The item is then `stopped` and keeps its MKV, until it is converted again or discarded. */
     rip_item_stop_convert: RipItemParams;
+    /** Starts the live updates of the subtitle downloads. The response is the current state. */
+    subtitles_subscribe: Record<string, never>;
+    /** Searches the subtitles of a language for a film or episode. Searching costs no download. */
+    subtitle_search: SubtitleSearchParams;
+    /** Puts subtitles in the download queue. An entry without a file id gets the best subtitle the worker finds. */
+    subtitle_queue: SubtitleQueueParams;
+    /** Takes a download off the queue: stops it when it is waiting or running, removes it when it is finished. */
+    subtitle_cancel: SubtitleDownloadParams;
+    /** Tries a failed, not found or needs-attention download again. */
+    subtitle_retry: SubtitleDownloadParams;
+    /** Takes the finished downloads off the list. */
+    subtitle_clear_done: Record<string, never>;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -252,4 +265,13 @@ export type VideoAppActionPayloadResponseMap = {
     rip_item_replace: Record<string, never>;
     rip_item_reconvert: Record<string, never>;
     rip_item_stop_convert: Record<string, never>;
+    subtitles_subscribe: SubtitleDownloadsState;
+    /** Pushed to subscribers whenever a download is added, changes or is removed. */
+    subtitles_state: SubtitleDownloadsState;
+    subtitle_search: SubtitleCandidate[];
+    /** The entries that were queued. An entry that was refused is left out. */
+    subtitle_queue: SubtitleQueueResult;
+    subtitle_cancel: Record<string, never>;
+    subtitle_retry: Record<string, never>;
+    subtitle_clear_done: Record<string, never>;
 };

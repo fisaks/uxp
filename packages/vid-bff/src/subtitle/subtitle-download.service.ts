@@ -1,0 +1,440 @@
+import { AppErrorV2, AppLogger, SerializedJsonWriter } from "@uxp/bff-common";
+import { ErrorCode, ErrorCodes } from "@uxp/common";
+import {
+    MovieItem,
+    SubtitleCandidate,
+    SubtitleDownload,
+    SubtitleDownloadsState,
+    SubtitleQueueEntry,
+    SubtitleQueueResult,
+    SubtitleRefusal,
+    canonicalLanguage,
+    toIso639_1,
+} from "@vid/common";
+import { randomBytes } from "crypto";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "fs/promises";
+import path from "path";
+import { movieService } from "../movie/movie.service";
+import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
+import { cleanCues, decodeSubtitle, parseCues, toWebVtt } from "./subtitle-cues";
+import { QuotaExhaustedError, OpenSubtitlesClient, SubtitleQuery } from "./opensubtitles-client";
+import { pickCandidate } from "./subtitle-pick";
+import { SYNCED_SCORE, applyRetiming, findRetiming } from "./subtitle-resync";
+import { subtitleConfig } from "./subtitle.config";
+
+const SUBTITLES_TOPIC = "subtitles";
+const SAVE_DELAY_MS = 500;
+/** A finished download is kept on the list this long: 7 days (604 800 s, 604 800 000 ms). */
+const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/** The quota is tried again this long after its reset, so the reset has surely happened: 1 minute (60 000 ms). */
+const RESUME_MARGIN_MS = 60 * 1000;
+/** The library is scanned for the new files this long after the last one was written: 5 s (5 000 ms). */
+const RESCAN_DELAY_MS = 5 * 1000;
+/** A cached download is kept this long: 30 days (2 592 000 s, 2 592 000 000 ms). */
+const CACHE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** The language the others are fitted to when the item has it, since it is the one most files are timed for. */
+const PREFERRED_REFERENCE = "eng";
+
+type DownloadsFile = { downloads: SubtitleDownload[] };
+
+const refuse = (reason: SubtitleRefusal, message: string, code: ErrorCode = ErrorCodes.INVALID_STATE) =>
+    new AppErrorV2({ code, message, params: { reason } });
+
+/** What the service needs of the library, so that it can be tried without one. */
+export type SubtitleLibrary = {
+    get(id: string): MovieItem | undefined;
+    filePath(id: string): string | undefined;
+    subtitlePath(id: string, index: number): string | undefined;
+    scan(): Promise<void>;
+};
+
+type Deps = {
+    client?: Pick<OpenSubtitlesClient, "search" | "download" | "quota">;
+    library: SubtitleLibrary;
+    file?: string;
+    /** Where the downloaded files are kept. */
+    cacheDir?: string;
+    changed: (state: SubtitleDownloadsState) => void;
+};
+
+const ACTIVE = ["queued", "searching", "downloading", "waiting-for-quota"];
+const RETRYABLE = ["not-found", "failed", "needs-attention"];
+
+const label = (item: MovieItem): string =>
+    item.kind === "episode" ? `${item.series} S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}` : item.title;
+
+const query = (item: MovieItem, language: string): SubtitleQuery | undefined => {
+    if (item.tmdbId === null) {
+        return undefined;
+    }
+    if (item.kind === "movie") {
+        return item.tmdbKind === "movie" ? { kind: "movie", tmdbId: item.tmdbId, language } : undefined;
+    }
+    return item.season === null || item.episode === null ? undefined : { kind: "episode", seriesTmdbId: item.tmdbId, season: item.season, episode: item.episode, language };
+};
+
+/**
+ * Downloads subtitles from OpenSubtitles into the library, one at a time, because the account has a few downloads a day. The queue is
+ * kept in a file. Each subtitle is fitted to the video with the help of another language of the same item, and is only saved when it fits.
+ */
+export class SubtitleDownloadService {
+    private downloads: SubtitleDownload[] = [];
+    private remaining?: number;
+    private readable = true;
+    private running = false;
+    private saveTimer?: NodeJS.Timeout;
+    private resumeTimer?: NodeJS.Timeout;
+    private rescanTimer?: NodeJS.Timeout;
+    private readonly writer?: SerializedJsonWriter;
+
+    constructor(private readonly deps: Deps) {
+        if (deps.file) {
+            this.writer = new SerializedJsonWriter(deps.file, (error) => AppLogger.warn(undefined, { message: "Could not save the subtitle downloads", error }));
+        }
+    }
+
+    /** Reads the queue. A download that was running when VID stopped is queued again. A file that exists and cannot be read is left alone. */
+    async load(): Promise<void> {
+        if (this.deps.file) {
+            try {
+                const { downloads } = JSON.parse(await readFile(this.deps.file, "utf8")) as DownloadsFile;
+                const limit = Date.now() - FINISHED_KEEP_MS;
+                this.downloads = (downloads ?? []).filter((d) => ACTIVE.includes(d.state) || d.createdAt > limit);
+                for (const download of this.downloads.filter((d) => d.state === "searching" || d.state === "downloading")) {
+                    download.state = "queued";
+                }
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                    this.readable = false;
+                    AppLogger.warn(undefined, { message: "Could not read the subtitle downloads, changes are not saved", error });
+                }
+            }
+        }
+        await this.removeOldCache();
+        this.wake();
+    }
+
+    async flush(): Promise<void> {
+        clearTimeout(this.resumeTimer);
+        if (!this.saveTimer || !this.writer) {
+            return;
+        }
+        clearTimeout(this.saveTimer);
+        this.saveTimer = undefined;
+        await this.writer.write({ downloads: this.downloads } satisfies DownloadsFile);
+    }
+
+    state(): SubtitleDownloadsState {
+        return { enabled: this.deps.client !== undefined, remaining: this.remaining, downloads: this.downloads };
+    }
+
+    /** The candidates of a language for an item. Searching costs no download. */
+    async search(itemId: string, language: string): Promise<SubtitleCandidate[]> {
+        const client = this.requireClient();
+        const item = this.requireItem(itemId);
+        const request = query(item, language);
+        if (!request) {
+            throw refuse("noTmdbMatch", "The item has no TMDB match to search with");
+        }
+        return client.search(request);
+    }
+
+    /** Queues the entries that can be: one that is refused is reported and the others are queued. */
+    queue(entries: SubtitleQueueEntry[]): SubtitleQueueResult {
+        this.requireClient();
+        const refused: SubtitleQueueResult["refused"] = [];
+        let queued = 0;
+        for (const entry of entries) {
+            const reason = this.refusal(entry);
+            if (reason) {
+                refused.push({ ...entry, reason });
+                continue;
+            }
+            const item = this.requireItem(entry.item);
+            this.downloads.push({
+                id: randomBytes(8).toString("hex"),
+                item: entry.item,
+                label: label(item),
+                language: canonicalLanguage(entry.language),
+                fileId: entry.fileId,
+                state: "queued",
+                createdAt: Date.now(),
+            });
+            queued++;
+        }
+        if (queued > 0) {
+            this.changed();
+            this.wake();
+        }
+        return { queued, refused };
+    }
+
+    /** Stops a download that is waiting or running, and takes it off the list. One that is running is let finish its call, and is dropped after it. */
+    cancel(id: string) {
+        const download = this.require(id);
+        this.downloads = this.downloads.filter((d) => d !== download);
+        this.changed();
+    }
+
+    retry(id: string) {
+        const download = this.require(id);
+        if (!RETRYABLE.includes(download.state)) {
+            throw refuse("notRetryable", "Only a download that failed, was not found or needs attention can be tried again");
+        }
+        download.state = "queued";
+        download.error = undefined;
+        download.score = undefined;
+        this.changed();
+        this.wake();
+    }
+
+    clearDone() {
+        this.downloads = this.downloads.filter((d) => d.state !== "done");
+        this.changed();
+    }
+
+    private require(id: string): SubtitleDownload {
+        const download = this.downloads.find((d) => d.id === id);
+        if (!download) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such download", params: { resource: "subtitleDownload" } });
+        }
+        return download;
+    }
+
+    private requireClient() {
+        if (!this.deps.client) {
+            throw refuse("notConfigured", "There is no OpenSubtitles account", ErrorCodes.NOT_READY);
+        }
+        return this.deps.client;
+    }
+
+    private requireItem(id: string): MovieItem {
+        const item = this.deps.library.get(id);
+        if (!item) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such item", params: { resource: "item" } });
+        }
+        return item;
+    }
+
+    private refusal(entry: SubtitleQueueEntry): SubtitleRefusal | undefined {
+        const item = this.requireItem(entry.item);
+        if (!toIso639_1(entry.language)) {
+            return "unknownLanguage";
+        }
+        const language = canonicalLanguage(entry.language);
+        if (item.subtitles.some((s) => s.language && canonicalLanguage(s.language) === language)) {
+            return "alreadyHas";
+        }
+        if (this.downloads.some((d) => d.item === entry.item && d.language === language && ACTIVE.includes(d.state))) {
+            return "alreadyQueued";
+        }
+        if (!query(item, entry.language)) {
+            return "noTmdbMatch";
+        }
+        // The times are fitted to another language of the item, so an item with none (a phone upload) is not downloaded for.
+        return this.referenceIndex(item) === undefined ? "noReference" : undefined;
+    }
+
+    /** The subtitle the others are fitted to: English when the item has it, else the first one that names its language. */
+    private referenceIndex(item: MovieItem): number | undefined {
+        const named = item.subtitles.filter((s) => s.language);
+        return (named.find((s) => canonicalLanguage(s.language as string) === PREFERRED_REFERENCE) ?? named[0])?.index;
+    }
+
+    /** Starts the worker when there is something for it to do, and sets the timer for the downloads that wait for the quota. */
+    private wake() {
+        clearTimeout(this.resumeTimer);
+        const waiting = this.downloads.filter((d) => d.state === "waiting-for-quota");
+        if (waiting.length > 0) {
+            const resumesAt = Math.min(...waiting.map((d) => d.resumesAt ?? 0));
+            this.resumeTimer = setTimeout(() => {
+                for (const download of waiting.filter((d) => this.downloads.includes(d) && d.state === "waiting-for-quota")) {
+                    download.state = "queued";
+                    download.resumesAt = undefined;
+                }
+                this.changed();
+                this.wake();
+            }, Math.max(resumesAt - Date.now(), 0));
+        }
+        if (!this.running && this.downloads.some((d) => d.state === "queued")) {
+            this.running = true;
+            void this.work().finally(() => {
+                this.running = false;
+            });
+        }
+    }
+
+    private async work() {
+        for (let next = this.downloads.find((d) => d.state === "queued"); next; next = this.downloads.find((d) => d.state === "queued")) {
+            const quotaSpent = await this.process(next);
+            if (quotaSpent) {
+                // The rest of the queue waits for the same reset.
+                for (const download of this.downloads.filter((d) => d.state === "queued")) {
+                    download.state = "waiting-for-quota";
+                    download.resumesAt = quotaSpent.getTime() + RESUME_MARGIN_MS;
+                }
+                this.changed();
+                break;
+            }
+        }
+        this.wake();
+    }
+
+    private set(download: SubtitleDownload, change: Partial<SubtitleDownload>) {
+        if (this.downloads.includes(download)) {
+            Object.assign(download, change);
+            this.changed();
+        }
+    }
+
+    /** Does one download. Returns the reset time when the quota turned out to be spent: the download is then waiting for it. */
+    private async process(download: SubtitleDownload): Promise<Date | undefined> {
+        try {
+            const item = this.deps.library.get(download.item);
+            const videoFile = this.deps.library.filePath(download.item);
+            const request = item && query(item, download.language);
+            if (!item || !videoFile || !request || !this.deps.client) {
+                this.set(download, { state: "failed", error: "The item is no longer in the library or has no TMDB match" });
+                return undefined;
+            }
+            if (item.subtitles.some((s) => s.language && canonicalLanguage(s.language) === download.language)) {
+                this.set(download, { state: "done", error: undefined });
+                return undefined;
+            }
+            let fileId = download.fileId;
+            if (fileId === undefined) {
+                this.set(download, { state: "searching" });
+                fileId = pickCandidate(await this.deps.client.search(request))?.fileId;
+                if (fileId === undefined) {
+                    this.set(download, { state: "not-found" });
+                    return undefined;
+                }
+                this.set(download, { fileId });
+            }
+            this.set(download, { state: "downloading" });
+            const data = await this.fetch(this.deps.client, fileId);
+            const cues = cleanCues(parseCues(decodeSubtitle(data)));
+            const reference = await this.referenceCues(item);
+            const retiming = reference && findRetiming(cues, reference);
+            if (!retiming) {
+                this.set(download, { state: "failed", error: "The subtitle is too short to be fitted, or the item has no subtitle to fit it to" });
+                return undefined;
+            }
+            AppLogger.info(undefined, {
+                message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ${cues.length} cues, fit ${retiming.score.toFixed(2)}, ${retiming.score < SYNCED_SCORE ? "not saved" : "saved"}`,
+            });
+            if (retiming.score < SYNCED_SCORE) {
+                this.set(download, { state: "needs-attention", score: retiming.score, error: "The subtitle does not fit the video" });
+                return undefined;
+            }
+            await this.writeSubtitle(videoFile, download.language, toWebVtt(applyRetiming(cues, retiming)));
+            this.set(download, { state: "done", score: retiming.score, error: undefined });
+            this.rescanSoon();
+            return undefined;
+        } catch (error) {
+            if (error instanceof QuotaExhaustedError) {
+                this.remaining = 0;
+                this.set(download, { state: "waiting-for-quota", resumesAt: error.resetsAt.getTime() + RESUME_MARGIN_MS });
+                return error.resetsAt;
+            }
+            AppLogger.warn(undefined, { message: `[Subtitles] ${download.label} (${download.language}) failed`, error });
+            this.set(download, { state: "failed", error: error instanceof Error ? error.message : String(error) });
+            return undefined;
+        }
+    }
+
+    /** The file from the cache when it was downloaded before, which costs nothing. Else it is downloaded, which spends one of the day's downloads, and kept. */
+    private async fetch(client: NonNullable<Deps["client"]>, fileId: number): Promise<Buffer> {
+        const cached = this.deps.cacheDir && path.join(this.deps.cacheDir, `${fileId}.sub`);
+        if (cached) {
+            try {
+                return await readFile(cached);
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                    AppLogger.warn(undefined, { message: "[Subtitles] Could not read the cache, downloading again", error });
+                }
+            }
+        }
+        const { data, quota } = await client.download(fileId);
+        this.remaining = quota.remaining;
+        if (cached) {
+            try {
+                await mkdir(path.dirname(cached), { recursive: true });
+                await writeFile(`${cached}.part`, data);
+                await rename(`${cached}.part`, cached);
+            } catch (error) {
+                AppLogger.warn(undefined, { message: "[Subtitles] Could not keep the downloaded file", error });
+            }
+        }
+        return data;
+    }
+
+    private async removeOldCache() {
+        const dir = this.deps.cacheDir;
+        if (!dir) {
+            return;
+        }
+        try {
+            for (const name of await readdir(dir)) {
+                if (Date.now() - (await stat(path.join(dir, name))).mtimeMs > CACHE_KEEP_MS) {
+                    await rm(path.join(dir, name), { force: true });
+                }
+            }
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                AppLogger.warn(undefined, { message: "[Subtitles] Could not clean the cache", error });
+            }
+        }
+    }
+
+    private async referenceCues(item: MovieItem) {
+        const index = this.referenceIndex(item);
+        const file = index === undefined ? undefined : this.deps.library.subtitlePath(item.id, index);
+        return file ? parseCues(decodeSubtitle(await readFile(file))) : undefined;
+    }
+
+    /** Written beside the video as `<name>.<language>.vtt`, by a rename so that a half-written file is never scanned. */
+    private async writeSubtitle(videoFile: string, language: string, vtt: string) {
+        const stem = videoFile.slice(0, videoFile.length - path.extname(videoFile).length);
+        const target = `${stem}.${language}.vtt`;
+        const temp = `${target}.part`;
+        try {
+            await writeFile(temp, vtt, "utf8");
+            await rename(temp, target);
+        } catch (error) {
+            await rm(temp, { force: true });
+            throw error;
+        }
+    }
+
+    private rescanSoon() {
+        clearTimeout(this.rescanTimer);
+        this.rescanTimer = setTimeout(() => void this.deps.library.scan(), RESCAN_DELAY_MS);
+    }
+
+    private changed() {
+        this.deps.changed(this.state());
+        if (!this.readable) {
+            return;
+        }
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
+    }
+}
+
+const { apiKey, username, password, file, cacheDir } = subtitleConfig;
+const wsManager = VideoServerWebSocketManager.getInstance();
+
+export const subtitleDownloadService = new SubtitleDownloadService({
+    client: apiKey && username && password ? new OpenSubtitlesClient(apiKey, username, password) : undefined,
+    library: movieService,
+    file,
+    cacheDir,
+    changed: (state) => wsManager.broadcastToTopic(SUBTITLES_TOPIC, { action: "subtitles_state", success: true, payload: state }),
+});
+
+/** Adds the socket to the ones that get `subtitles_state`, and answers with the current state. */
+export const subscribeToSubtitles = (socket: Parameters<typeof wsManager.joinTopic>[0]): SubtitleDownloadsState => {
+    wsManager.joinTopic(socket, SUBTITLES_TOPIC);
+    return subtitleDownloadService.state();
+};

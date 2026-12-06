@@ -1,0 +1,38 @@
+import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
+import { SubtitleDownloadSchema, SubtitleQueueSchema, SubtitleSearchSchema, VideoAppRequestMessage } from "@vid/common";
+import { subscribeToSubtitles, subtitleDownloadService } from "../subtitle/subtitle-download.service";
+
+export class SubtitleHandler {
+    @WebSocketAction("subtitles_subscribe", { authenticate: true })
+    public subscribe(wsDetails: WebSocketDetails) {
+        return subscribeToSubtitles(wsDetails.socket);
+    }
+
+    @WebSocketAction("subtitle_search", { authenticate: true, schema: SubtitleSearchSchema })
+    public search(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_search">) {
+        return subtitleDownloadService.search(message.payload.item, message.payload.language);
+    }
+
+    @WebSocketAction("subtitle_queue", { authenticate: true, schema: SubtitleQueueSchema })
+    public queue(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_queue">) {
+        return subtitleDownloadService.queue(message.payload.entries);
+    }
+
+    @WebSocketAction("subtitle_cancel", { authenticate: true, schema: SubtitleDownloadSchema })
+    public cancel(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_cancel">) {
+        subtitleDownloadService.cancel(message.payload.id);
+        return {};
+    }
+
+    @WebSocketAction("subtitle_retry", { authenticate: true, schema: SubtitleDownloadSchema })
+    public retry(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_retry">) {
+        subtitleDownloadService.retry(message.payload.id);
+        return {};
+    }
+
+    @WebSocketAction("subtitle_clear_done", { authenticate: true })
+    public clearDone() {
+        subtitleDownloadService.clearDone();
+        return {};
+    }
+}
