@@ -151,6 +151,37 @@ A film takes a few minutes to convert, a copy takes seconds.
 
 The same plan (`convert-plan.ts`) is used for discs ripped by the rip agent (`rip-agent.md`).
 
+## Subtitle downloads
+
+Missing subtitles can be downloaded from OpenSubtitles.com (REST API). The BFF does it, as it has the network and
+writes to the library.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `VID_OPENSUBTITLES_API_KEY` | no | The API consumer key. |
+| `VID_OPENSUBTITLES_USER` | no | The account name. |
+| `VID_OPENSUBTITLES_PASSWORD` | no | The account password. |
+
+Without all three nothing can be downloaded and the Subtitles buttons are hidden. An item also needs a TMDB match.
+
+- **Film:** the Subtitles button of the movie page lists the languages the film lacks. VID shows the candidates found
+  (release, downloads, trusted, machine translated, hearing impaired) with the best match marked. Download the best
+  match or pick one.
+- **Series:** the Subtitles button of the series page queues a language for one season or the whole series, with the
+  episode count shown first. VID picks the file (not machine translated, trusted, 25 fps, rating, downloads). Each
+  episode row also has a caption icon for that episode.
+- **Quota:** an account has a daily download limit (20 for a basic one), reset at midnight UTC. Searching costs
+  nothing. Downloads wait in a queue, one at a time, and go on by themselves after the reset. The queue is on its own
+  page, "Subtitle downloads" in the menu (also a home tile), and is kept in `<VID_DATA_DIR>/subtitle-downloads.json`. The raw files
+  are cached 30 days in `<VID_DATA_DIR>/subtitle-cache`, so a retry costs no download.
+- **Sync:** downloaded timing is often off against a PAL rip. VID fits `t' = a*t + b` so the cue starts match those of
+  another subtitle of the item (English if there is one). A fit below 0.5 is not saved: the entry gets "Needs a look"
+  and the fit is shown. An item with no other subtitle is saved as it is, with no fit.
+- The file is saved as `<video name>.<lang>.vtt` (encoding detected, SRT turned into WebVTT, ads and hearing-impaired
+  tags removed). Each result is logged as `[Subtitles] ... fit 0.xx, saved|not saved`.
+
+Subtitles are downloaded from OpenSubtitles.com. This application is not endorsed or certified by OpenSubtitles.
+
 ## TMDB
 
 Right after the scan the BFF looks up every film and series that has no match yet, one request every 300 ms, and

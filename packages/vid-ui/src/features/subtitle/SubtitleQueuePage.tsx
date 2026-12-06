@@ -111,6 +111,9 @@ export const SubtitleQueuePage: React.FC = () => {
                     </ListItem>
                 ))}
             </List>
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 3 }}>
+                Subtitles are downloaded from OpenSubtitles.com. This application is not endorsed or certified by OpenSubtitles.
+            </Typography>
         </Box>
     );
 };
