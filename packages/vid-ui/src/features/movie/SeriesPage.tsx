@@ -1,7 +1,23 @@
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import MovieIcon from "@mui/icons-material/Movie";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { Alert, Box, Button, CircularProgress, IconButton, List, ListItem, ListItemText, Stack, Typography } from "@mui/material";
+import {
+    Alert,
+    Box,
+    Button,
+    CircularProgress,
+    IconButton,
+    List,
+    ListItem,
+    ListItemText,
+    MenuItem,
+    Select,
+    Stack,
+    Typography,
+} from "@mui/material";
+import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
@@ -19,6 +35,8 @@ import { TmdbAttribution } from "./TmdbAttribution";
 
 const POSTER_WIDTH = 280;
 
+const seasonLabel = (season: number) => (season === 0 ? "Specials" : `Season ${season}`);
+
 /** A series: its poster and what TMDB says about it, and its episodes by season, each to play here or on a Chromecast. */
 export const SeriesPage: React.FC = () => {
     const { name = "" } = useParams();
@@ -28,6 +46,9 @@ export const SeriesPage: React.FC = () => {
     // The episode in the player of the page.
     const [watchingId, setWatchingId] = useState<string>();
     const video = useRef<HTMLVideoElement>(null);
+    // The season on show, by its index in the seasons of the series.
+    const [seasonIndex, setSeasonIndex] = useState(0);
+    const portalContainer = usePortalContainerRef();
     const series = useMemo(() => groupSeries(items ?? []).find((s) => s.name === name), [items, name]);
 
     if (!items) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
@@ -37,6 +58,9 @@ export const SeriesPage: React.FC = () => {
     const { tmdbId, tmdbKind } = first;
     const rating = formatRating(first.rating);
     const watching = series.episodes.find((e) => e.id === watchingId);
+    const lastSeasonIndex = series.seasons.length - 1;
+    const shownIndex = Math.min(seasonIndex, lastSeasonIndex);
+    const shown = series.seasons[shownIndex];
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
@@ -112,49 +136,78 @@ export const SeriesPage: React.FC = () => {
                     </Stack>
                 </Box>
             </Stack>
-            {series.seasons.map(({ season, episodes }) => (
-                <Box key={season} sx={{ mt: 3 }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between">
-                        <Typography variant="h6">{season === 0 ? "Specials" : `Season ${season}`}</Typography>
-                        <PlayAllButton clipIds={episodes.map((e) => e.id)} label="Play season" />
-                    </Stack>
-                    <List disablePadding>
-                        {episodes.map((e) => (
-                            <ListItem
-                                key={e.id}
-                                disableGutters
-                                divider
-                                secondaryAction={
-                                    <CastPicker
-                                        clipId={e.id}
-                                        getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}
-                                        onCasting={() => {
-                                            if (e.id === watchingId) video.current?.pause();
-                                        }}
-                                        onHandBack={(positionSec) => {
-                                            setWatchingId(e.id);
-                                            // The player of the episode is made after this, so it starts at the position when it is ready.
-                                            window.setTimeout(() => {
-                                                if (!video.current) return;
-                                                video.current.currentTime = positionSec;
-                                                void video.current.play().catch(() => undefined);
-                                            }, 500);
-                                        }}
-                                    />
-                                }
+            <Box sx={{ mt: 3 }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
+                    {lastSeasonIndex === 0 ? (
+                        <Typography variant="h6">{seasonLabel(shown.season)}</Typography>
+                    ) : (
+                        <Stack direction="row" alignItems="center">
+                            <IconButton
+                                aria-label="Previous season"
+                                disabled={shownIndex === 0}
+                                onClick={() => setSeasonIndex(shownIndex - 1)}
                             >
-                                <IconButton aria-label={`Play ${e.title}`} onClick={() => setWatchingId(e.id)} sx={{ mr: 1 }}>
-                                    <PlayArrowIcon color={e.id === watchingId ? "primary" : undefined} />
-                                </IconButton>
-                                <ListItemText
-                                    primary={`${e.episode ?? ""}${e.episode === null ? "" : ". "}${e.title}`}
-                                    secondary={[formatRuntime(e.durationSeconds), missingTracks(series, e)].filter(Boolean).join(" · ")}
+                                <ChevronLeftIcon />
+                            </IconButton>
+                            <Select
+                                size="small"
+                                value={shownIndex}
+                                onChange={(e) => setSeasonIndex(Number(e.target.value))}
+                                MenuProps={{ container: portalContainer.current }}
+                            >
+                                {series.seasons.map(({ season }, i) => (
+                                    <MenuItem key={season} value={i}>
+                                        {seasonLabel(season)}
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                            <IconButton
+                                aria-label="Next season"
+                                disabled={shownIndex === lastSeasonIndex}
+                                onClick={() => setSeasonIndex(shownIndex + 1)}
+                            >
+                                <ChevronRightIcon />
+                            </IconButton>
+                        </Stack>
+                    )}
+                    <PlayAllButton clipIds={shown.episodes.map((e) => e.id)} label="Play season" />
+                </Stack>
+                <List disablePadding>
+                    {shown.episodes.map((e) => (
+                        <ListItem
+                            key={e.id}
+                            disableGutters
+                            divider
+                            secondaryAction={
+                                <CastPicker
+                                    clipId={e.id}
+                                    getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}
+                                    onCasting={() => {
+                                        if (e.id === watchingId) video.current?.pause();
+                                    }}
+                                    onHandBack={(positionSec) => {
+                                        setWatchingId(e.id);
+                                        // The player of the episode is made after this, so it starts at the position when it is ready.
+                                        window.setTimeout(() => {
+                                            if (!video.current) return;
+                                            video.current.currentTime = positionSec;
+                                            void video.current.play().catch(() => undefined);
+                                        }, 500);
+                                    }}
                                 />
-                            </ListItem>
-                        ))}
-                    </List>
-                </Box>
-            ))}
+                            }
+                        >
+                            <IconButton aria-label={`Play ${e.title}`} onClick={() => setWatchingId(e.id)} sx={{ mr: 1 }}>
+                                <PlayArrowIcon color={e.id === watchingId ? "primary" : undefined} />
+                            </IconButton>
+                            <ListItemText
+                                primary={`${e.episode ?? ""}${e.episode === null ? "" : ". "}${e.title}`}
+                                secondary={[formatRuntime(e.durationSeconds), missingTracks(series, e)].filter(Boolean).join(" · ")}
+                            />
+                        </ListItem>
+                    ))}
+                </List>
+            </Box>
             <TmdbAttribution />
             {picking && <MatchPicker item={{ ...first, title: series.name }} onClose={() => setPicking(false)} />}
         </Box>
