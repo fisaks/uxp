@@ -105,9 +105,16 @@ export const SeriesPage: React.FC = () => {
                             .filter(Boolean)
                             .join(" · ")}
                     </Typography>
-                    <Typography color="text.secondary" sx={{ mb: 2 }}>
-                        {formatSeriesTracks(series)}
-                    </Typography>
+                    <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+                        <Typography color="text.secondary">{formatSeriesTracks(series)}</Typography>
+                        <SeriesSubtitleButton
+                            scopes={[
+                                ...series.seasons.map((x) => ({ label: seasonLabel(x.season), episodes: x.episodes })),
+                                ...(series.seasons.length > 1 ? [{ label: "the whole series", episodes: series.episodes }] : []),
+                            ]}
+                            initialScope={shownIndex}
+                        />
+                    </Stack>
                     <Tagline details={first.details} />
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}
                     {first.details && <MovieDetailsBlock details={first.details} />}
@@ -133,13 +140,6 @@ export const SeriesPage: React.FC = () => {
                                 Refresh from TMDB
                             </Button>
                         )}
-                        <SeriesSubtitleButton
-                            scopes={[
-                                ...series.seasons.map((x) => ({ label: seasonLabel(x.season), episodes: x.episodes })),
-                                ...(series.seasons.length > 1 ? [{ label: "the whole series", episodes: series.episodes }] : []),
-                            ]}
-                            initialScope={shownIndex}
-                        />
                         <Button variant="outlined" onClick={() => setPicking(true)}>
                             {tmdbId === null ? "Pick TMDB entry" : "Change TMDB entry"}
                         </Button>

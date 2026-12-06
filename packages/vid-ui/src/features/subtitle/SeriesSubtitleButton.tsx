@@ -13,7 +13,7 @@ import {
     ToggleButtonGroup,
     Typography,
 } from "@mui/material";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import { MovieItem } from "@vid/common";
 import React, { useState } from "react";
 import { errorText } from "../../api/errorText";
@@ -25,7 +25,7 @@ import { selectSubtitleDownloads } from "./subtitleSelectors";
 
 type Scope = { label: string; episodes: MovieItem[] };
 
-/** A button that opens the download of a subtitle for the episodes of a season or of the series that lack it. VID picks the subtitles. */
+/** An icon button that opens the download of a subtitle for the episodes of a season or of the series that lack it. VID picks the subtitles. */
 export const SeriesSubtitleButton: React.FC<{ scopes: Scope[]; initialScope: number }> = ({ scopes, initialScope }) => {
     const state = useAppSelector(selectSubtitleDownloads);
     const portalContainer = usePortalContainerRef();
@@ -61,16 +61,17 @@ export const SeriesSubtitleButton: React.FC<{ scopes: Scope[]; initialScope: num
 
     return (
         <>
-            <Button
-                variant="outlined"
-                startIcon={<ClosedCaptionOutlinedIcon />}
+            <TooltipIconButton
+                size="small"
+                tooltip="Download subtitles"
+                tooltipPortal={portalContainer}
                 onClick={() => {
                     setScopeIndex(initialScope);
                     setOpen(true);
                 }}
             >
-                Subtitles
-            </Button>
+                <ClosedCaptionOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} />
+            </TooltipIconButton>
             {open && (
                 <Dialog open container={portalContainer.current} onClose={close} fullWidth maxWidth="xs">
                     <DialogTitle>Download subtitles</DialogTitle>
