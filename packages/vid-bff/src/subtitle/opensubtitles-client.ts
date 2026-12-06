@@ -37,6 +37,7 @@ type SearchAttributes = {
     machine_translated?: boolean;
     ai_translated?: boolean;
     from_trusted?: boolean;
+    nb_cd?: number;
     files?: { file_id: number }[];
 };
 
@@ -133,6 +134,7 @@ export class OpenSubtitlesClient {
                           hearingImpaired: a.hearing_impaired ?? false,
                           machineTranslated: (a.machine_translated ?? false) || (a.ai_translated ?? false),
                           trusted: a.from_trusted ?? false,
+                          discs: Math.max(a.nb_cd ?? 1, 1),
                       },
                   ];
         });

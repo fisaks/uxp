@@ -1,4 +1,4 @@
-import { SubtitleQueueEntry, SubtitleSearchResult } from "@vid/common";
+import { SubtitleLines, SubtitleQueueEntry, SubtitleRetimeParams, SubtitleSearchResult } from "@vid/common";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 
 const socket = () => VideoAppBrowserWebSocketManager.getInstance();
@@ -18,3 +18,13 @@ export const sendSubtitleCancel = (id: string) => socket().sendMessageAsync({ ac
 export const sendSubtitleRetry = (id: string) => socket().sendMessageAsync({ action: "subtitle_retry", payload: { id } });
 
 export const sendSubtitleClearDone = () => socket().sendMessageAsync({ action: "subtitle_clear_done", payload: {} });
+
+/** The first and the last line of a subtitle of the item. */
+export const sendSubtitleLines = (item: string, language: string) =>
+    socket()
+        .sendMessageAsync({ action: "subtitle_lines", payload: { item, language } })
+        .then((response) => response.payload as SubtitleLines);
+
+/** Rewrites the subtitle file with the times moved, and stretched when the last line is given too. */
+export const sendSubtitleRetime = (params: SubtitleRetimeParams) =>
+    socket().sendMessageAsync({ action: "subtitle_retime", payload: params });

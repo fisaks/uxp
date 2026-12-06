@@ -6,9 +6,11 @@ import {
     SubtitleSearchResult,
     SubtitleDownload,
     SubtitleDownloadsState,
+    SubtitleLines,
     SubtitleQueueEntry,
     SubtitleQueueResult,
     SubtitleRefusal,
+    SubtitleRetimeParams,
     canonicalLanguage,
     toIso639_1,
 } from "@vid/common";
@@ -20,6 +22,7 @@ import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { cleanCues, decodeSubtitle, parseCues, toWebVtt } from "./subtitle-cues";
 import { QuotaExhaustedError, OpenSubtitlesClient, SubtitleQuery } from "./opensubtitles-client";
 import { pickCandidate } from "./subtitle-pick";
+import { retimingFromPoints } from "./subtitle-retime";
 import { SYNCED_SCORE, applyRetiming, findRetiming } from "./subtitle-resync";
 import { subtitleConfig } from "./subtitle.config";
 
@@ -29,10 +32,20 @@ const SAVE_DELAY_MS = 500;
 const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** The quota is tried again this long after its reset, so the reset has surely happened: 1 minute (60 000 ms). */
 const RESUME_MARGIN_MS = 60 * 1000;
+
+/** A subtitle that ends before this share of the film is not the whole film (one CD of a split release). */
+const MIN_COVERAGE = 0.85;
+
+const clock = (totalSeconds: number): string => {
+    const s = Math.round(totalSeconds);
+    return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
 /** The library is scanned for the new files this long after the last one was written: 5 s (5 000 ms). */
 const RESCAN_DELAY_MS = 5 * 1000;
 /** A cached download is kept this long: 30 days (2 592 000 s, 2 592 000 000 ms). */
 const CACHE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** How many lines from each end of a subtitle the sync offers. */
+const LINES_AT_EACH_END = 10;
 /** The language the others are fitted to when the item has it, since it is the one most files are timed for. */
 const PREFERRED_REFERENCE = "eng";
 
@@ -203,6 +216,53 @@ export class SubtitleDownloadService {
         this.changed();
     }
 
+    /** The first and the last lines of the subtitle of the language, which its timing is judged and fixed by. */
+    async lines(itemId: string, language: string): Promise<SubtitleLines> {
+        const cues = cleanCues(parseCues(decodeSubtitle(await readFile(this.requireSubtitleFile(itemId, language)))));
+        if (cues.length === 0) {
+            throw refuse("noSubtitle", "The subtitle has no lines", ErrorCodes.NOT_FOUND);
+        }
+        return { first: cues.slice(0, LINES_AT_EACH_END), last: cues.slice(-LINES_AT_EACH_END) };
+    }
+
+    /** Rewrites the subtitle file with the times moved, and stretched when two lines are given. It can be done again and again, the file is not kept. */
+    async retime({ item: itemId, language, firstFrom, firstTo, lastFrom, lastTo }: SubtitleRetimeParams) {
+        const file = this.requireSubtitleFile(itemId, language);
+        const retiming = retimingFromPoints(
+            { from: firstFrom, to: firstTo },
+            lastFrom === undefined || lastTo === undefined ? undefined : { from: lastFrom, to: lastTo }
+        );
+        if (!retiming) {
+            throw refuse(
+                "badRetime",
+                `The two lines do not give a believable change of speed (first ${firstFrom} -> ${firstTo}, last ${lastFrom} -> ${lastTo})`
+            );
+        }
+        const cues = applyRetiming(parseCues(decodeSubtitle(await readFile(file))), retiming);
+        const temp = `${file}.part`;
+        try {
+            await writeFile(temp, toWebVtt(cues), "utf8");
+            await rename(temp, file);
+        } catch (error) {
+            await rm(temp, { force: true });
+            throw error;
+        }
+        AppLogger.info(undefined, {
+            message: `[Subtitles] ${label(this.requireItem(itemId))} (${language}) retimed: x${retiming.a.toFixed(4)} ${retiming.b >= 0 ? "+" : ""}${retiming.b.toFixed(2)} s`,
+        });
+    }
+
+    private requireSubtitleFile(itemId: string, language: string): string {
+        const item = this.requireItem(itemId);
+        const wanted = canonicalLanguage(language);
+        const subtitle = item.subtitles.find((s) => s.language && canonicalLanguage(s.language) === wanted);
+        const file = subtitle && this.deps.library.subtitlePath(itemId, subtitle.index);
+        if (!file) {
+            throw refuse("noSubtitle", "The item has no subtitle in that language", ErrorCodes.NOT_FOUND);
+        }
+        return file;
+    }
+
     private require(id: string): SubtitleDownload {
         const download = this.downloads.find((d) => d.id === id);
         if (!download) {
@@ -327,6 +387,17 @@ export class SubtitleDownloadService {
             this.set(download, { state: "downloading" });
             const data = await this.fetch(this.deps.client, fileId);
             const cues = cleanCues(parseCues(decodeSubtitle(data)));
+            const lastEnd = cues.at(-1)?.end ?? 0;
+            if (item.durationSeconds > 0 && lastEnd < item.durationSeconds * MIN_COVERAGE) {
+                AppLogger.info(undefined, {
+                    message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ends at ${clock(lastEnd)} of ${clock(item.durationSeconds)}, not saved`,
+                });
+                this.set(download, {
+                    state: "needs-attention",
+                    error: `The subtitle is incomplete: it ends at ${clock(lastEnd)} of ${clock(item.durationSeconds)}, probably one CD of several`,
+                });
+                return undefined;
+            }
             const reference = await this.referenceCues(item);
             if (!reference) {
                 // Nothing to fit it to (a phone upload): saved as it is, and the page says so.

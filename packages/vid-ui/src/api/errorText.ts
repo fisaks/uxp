@@ -32,6 +32,8 @@ const SUBTITLE_REFUSALS: Record<SubtitleRefusal, string> = {
     alreadyHas: "It has that subtitle already.",
     alreadyQueued: "That subtitle is queued already.",
     unknownLanguage: "That language is not known.",
+    noSubtitle: "The film has no subtitle in that language.",
+    badRetime: "The two lines do not give a believable change of speed. Pick lines at least a minute apart, and check that both are marked.",
     notRetryable: "Only a download that failed, was not found or needs attention can be tried again.",
 };
 

@@ -73,5 +73,5 @@ export const findRetiming = (downloaded: Cue[], reference: Cue[]): Retiming | un
     return best;
 };
 
-export const applyRetiming = (cues: Cue[], { a, b }: Retiming): Cue[] =>
+export const applyRetiming = (cues: Cue[], { a, b }: Pick<Retiming, "a" | "b">): Cue[] =>
     cues.map((cue) => ({ ...cue, start: Math.max(0, a * cue.start + b), end: Math.max(0, a * cue.end + b) }));

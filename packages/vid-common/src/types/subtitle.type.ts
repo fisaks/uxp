@@ -11,6 +11,8 @@ export type SubtitleCandidate = {
     hearingImpaired: boolean;
     machineTranslated: boolean;
     trusted: boolean;
+    /** How many CDs the subtitle is split over. Each file covers one part of the film. 1 for a whole film. */
+    discs: number;
 };
 
 /** What a search found, and which of it VID would take for "best match" (the same pick a bulk request makes). Missing when there is nothing. */
@@ -57,7 +59,7 @@ export type SubtitleDownloadsState = {
 };
 
 /** Why a request about subtitles is refused. The UI maps it to text. */
-export type SubtitleRefusal = "notConfigured" | "noTmdbMatch" | "alreadyHas" | "alreadyQueued" | "unknownLanguage" | "notRetryable";
+export type SubtitleRefusal = "notConfigured" | "noTmdbMatch" | "alreadyHas" | "alreadyQueued" | "unknownLanguage" | "notRetryable" | "noSubtitle" | "badRetime";
 
 export type SubtitleSearchParams = { item: string; language: string };
 
@@ -71,4 +73,25 @@ export type SubtitleDownloadParams = { id: string };
 export type SubtitleQueueResult = {
     queued: number;
     refused: Array<SubtitleQueueEntry & { reason: SubtitleRefusal }>;
+};
+
+export type SubtitleLinesParams = { item: string; language: string };
+
+/** One line of a subtitle with the time it is shown, in seconds. */
+export type SubtitleLine = { start: number; end: number; text: string };
+
+/** The first and the last few lines of a subtitle, in time order. Its timing is judged and fixed by one line at each end, and the first lines are often credits, so the viewer can step to another. */
+export type SubtitleLines = { first: SubtitleLine[]; last: SubtitleLine[] };
+
+/**
+ * Moves the lines of a subtitle in time. `firstFrom` is when the first line is shown in the file now and `firstTo` when it should be, in
+ * seconds of the video. With the last line too, the subtitle is also stretched so that both lines land where they should.
+ */
+export type SubtitleRetimeParams = {
+    item: string;
+    language: string;
+    firstFrom: number;
+    firstTo: number;
+    lastFrom?: number;
+    lastTo?: number;
 };

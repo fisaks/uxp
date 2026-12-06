@@ -39,3 +39,22 @@ export const SubtitleDownloadSchema = {
     required: ["id"],
     additionalProperties: false,
 };
+
+export const SubtitleLinesSchema = SubtitleSearchSchema;
+
+const SECONDS = { type: "number", minimum: 0, maximum: 100000 };
+
+export const SubtitleRetimeSchema = {
+    type: "object",
+    properties: {
+        item: { type: "string", pattern: MOVIE_ID_PATTERN },
+        language: { type: "string", pattern: LANGUAGE_PATTERN },
+        firstFrom: SECONDS,
+        firstTo: SECONDS,
+        lastFrom: SECONDS,
+        lastTo: SECONDS,
+    },
+    required: ["item", "language", "firstFrom", "firstTo"],
+    dependencies: { lastFrom: ["lastTo"], lastTo: ["lastFrom"] },
+    additionalProperties: false,
+};

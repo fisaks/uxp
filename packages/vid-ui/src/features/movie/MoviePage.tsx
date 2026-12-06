@@ -8,6 +8,7 @@ import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
+import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
@@ -76,9 +77,13 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                             .filter(Boolean)
                             .join(" · ")}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        {formatTracks(item)}
-                    </Typography>
+                    <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+                        <Typography variant="body2" color="text.secondary">
+                            {formatTracks(item)}
+                        </Typography>
+                        <SubtitleBlock item={item} />
+                        <SubtitleSyncButton item={item} />
+                    </Stack>
                     <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
                     {item.details && <MovieDetailsBlock details={item.details} />}
@@ -108,7 +113,6 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 void video.current.play().catch(() => undefined);
                             }}
                         />
-                        <SubtitleBlock item={item} />
                         {tmdbId !== null && (
                             <Button
                                 variant="outlined"

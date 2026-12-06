@@ -24,6 +24,7 @@ import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PlayAllButton } from "../cast/PlayAllButton";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
+import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { SeriesSubtitleButton } from "../subtitle/SeriesSubtitleButton";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { FilmPlayer } from "./FilmPlayer";
@@ -189,7 +190,8 @@ export const SeriesPage: React.FC = () => {
                             divider
                             secondaryAction={
                                 <Stack direction="row" alignItems="center">
-                                    <SubtitleBlock item={e} icon />
+                                    <SubtitleBlock item={e} />
+                                    <SubtitleSyncButton item={e} />
                                     <CastPicker
                                         clipId={e.id}
                                         getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}

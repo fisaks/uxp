@@ -1,6 +1,8 @@
 import { Alert, Box, Stack, Typography } from "@mui/material";
 import { BROWSER_PLAYBACK_RATES, MovieItem } from "@vid/common";
 import React, { forwardRef, useState } from "react";
+import { useAppSelector } from "../../hooks";
+import { selectSubtitleRevision } from "../subtitle/subtitleSelectors";
 import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
 import { SubtitleTracks } from "../video/SubtitleTracks";
@@ -14,6 +16,7 @@ import { useCopySwap } from "./useCopySwap";
 
 /** The film or episode in a 16:9 player of the page, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
 export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ item }, video) => {
+    const revision = useAppSelector((root) => selectSubtitleRevision(root, item.id));
     const [rate, setRate] = useState(1);
     const { url: streamLink, failed } = useStreamUrl(item.id);
     const { audio } = item;
@@ -52,7 +55,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
                             }}
                             style={{ display: "block", width: "100%", height: "100%" }}
                         >
-                            <SubtitleTracks id={item.id} subtitles={item.subtitles} active={item.subtitle} />
+                            <SubtitleTracks id={item.id} subtitles={item.subtitles} active={item.subtitle} revision={revision} />
                         </video>
                     )
                 )}

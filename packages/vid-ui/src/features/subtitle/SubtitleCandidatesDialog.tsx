@@ -112,6 +112,7 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
                                 {c.trusted && <Chip size="small" color="success" label="Trusted" />}
                                 {c.machineTranslated && <Chip size="small" color="warning" label="Machine translated" />}
                                 {c.hearingImpaired && <Chip size="small" label="Hearing impaired" />}
+                                {c.discs > 1 && <Chip size="small" color="warning" label={`${c.discs} CDs: part of the film`} />}
                                 <Button size="small" onClick={() => queue(c.fileId)}>
                                     Download
                                 </Button>

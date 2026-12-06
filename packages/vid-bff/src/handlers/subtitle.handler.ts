@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
-import { SubtitleDownloadSchema, SubtitleQueueSchema, SubtitleSearchSchema, VideoAppRequestMessage } from "@vid/common";
+import { SubtitleDownloadSchema, SubtitleLinesSchema, SubtitleRetimeSchema, SubtitleQueueSchema, SubtitleSearchSchema, VideoAppRequestMessage } from "@vid/common";
 import { subscribeToSubtitles, subtitleDownloadService } from "../subtitle/subtitle-download.service";
 
 export class SubtitleHandler {
@@ -33,6 +33,17 @@ export class SubtitleHandler {
     @WebSocketAction("subtitle_clear_done", { authenticate: true })
     public clearDone() {
         subtitleDownloadService.clearDone();
+        return {};
+    }
+
+    @WebSocketAction("subtitle_lines", { authenticate: true, schema: SubtitleLinesSchema })
+    public lines(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_lines">) {
+        return subtitleDownloadService.lines(message.payload.item, message.payload.language);
+    }
+
+    @WebSocketAction("subtitle_retime", { authenticate: true, schema: SubtitleRetimeSchema })
+    public async retime(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_retime">) {
+        await subtitleDownloadService.retime(message.payload);
         return {};
     }
 }
