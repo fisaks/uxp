@@ -2,7 +2,6 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import MovieIcon from "@mui/icons-material/Movie";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
-import RefreshIcon from "@mui/icons-material/Refresh";
 import {
     Alert,
     Box,
@@ -35,6 +34,7 @@ import { formatRating, formatRuntime } from "./movieFormat";
 import { posterUrl } from "./movieUrls";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
 import { TmdbAttribution } from "./TmdbAttribution";
+import { TmdbMenu } from "./TmdbMenu";
 
 const POSTER_WIDTH = 280;
 
@@ -119,9 +119,12 @@ export const SeriesPage: React.FC = () => {
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}
                     {first.details && <MovieDetailsBlock details={first.details} />}
                     {!tmdbId && (
-                        <Typography color="text.secondary" sx={{ mb: 2 }}>
-                            No TMDB entry is picked for this series.
-                        </Typography>
+                        <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 2 }}>
+                            <Typography color="text.secondary">No TMDB entry is picked for this series.</Typography>
+                            <Button variant="outlined" size="small" onClick={() => setPicking(true)}>
+                                Pick TMDB entry
+                            </Button>
+                        </Stack>
                     )}
                     {error && (
                         <Alert severity="error" sx={{ mb: 2 }}>
@@ -131,18 +134,12 @@ export const SeriesPage: React.FC = () => {
                     <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
                         <PlayAllButton clipIds={series.episodes.map((e) => e.id)} label="Play all" />
                         {tmdbId !== null && (
-                            <Button
-                                variant="outlined"
-                                startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshIcon />}
-                                disabled={refreshing}
-                                onClick={() => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })}
-                            >
-                                Refresh from TMDB
-                            </Button>
+                            <TmdbMenu
+                                refreshing={refreshing}
+                                onRefresh={() => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })}
+                                onChange={() => setPicking(true)}
+                            />
                         )}
-                        <Button variant="outlined" onClick={() => setPicking(true)}>
-                            {tmdbId === null ? "Pick TMDB entry" : "Change TMDB entry"}
-                        </Button>
                     </Stack>
                 </Box>
             </Stack>
