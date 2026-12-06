@@ -3,8 +3,8 @@ import { ProbeResult, ProbeStream } from "./ffmpeg";
 
 const BROWSER_VIDEO_CODEC = "h264";
 /** Subtitle tracks inside a file that are text and can become WebVTT. Bitmap tracks cannot be shown by a browser or a Chromecast. */
-/** Picture tracks the agent can read with OCR (a Blu-ray track, hdmv_pgs_subtitle, is not supported yet). */
-export const PICTURE_SUBTITLE_CODECS = new Set(["dvd_subtitle"]);
+/** Picture tracks the agent can read with OCR: DVD (VobSub) and Blu-ray (PGS). */
+export const PICTURE_SUBTITLE_CODECS = new Set(["dvd_subtitle", "hdmv_pgs_subtitle"]);
 export const TEXT_SUBTITLE_CODECS = new Set(["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]);
 /** A TV or a Chromecast shows 60 frames a second at most, so more (phone slow motion is 120 or 240) is only cost. */
 const MAX_FPS = 60;
@@ -99,7 +99,7 @@ export type SubtitleTrackJob = {
     ffmpegArgs: string[];
 };
 
-/** A picture (DVD) subtitle track of the source that the agent reads into a WebVTT file with OCR. */
+/** A picture (DVD or Blu-ray) subtitle track of the source that the agent reads into a WebVTT file with OCR. */
 export type PictureSubtitleJob = {
     /** The end of the file name, after the base name of the output: `.eng.vtt`. */
     suffix: string;
@@ -107,6 +107,8 @@ export type PictureSubtitleJob = {
     language: string;
     /** The place among the subtitle streams of the source (0 is the first), not the stream index of the file. */
     stream: number;
+    /** The ffmpeg codec name of the track, which tells the agent how to decode it. */
+    codec: string;
 };
 
 /** Everything that is decided about a conversion, as data: a runner needs no knowledge of the rules, only ffmpeg. */
@@ -166,7 +168,7 @@ export const planConversion = (probes: ProbeResult[], options: KeepOptions): Con
                 } else if (pictureSubtitles.some((job) => job.language === canonical)) {
                     skippedSubtitles.push(`track ${stream.index} is a second ${language} track`);
                 } else {
-                    pictureSubtitles.push({ suffix: `.${language}.vtt`, language: canonical, stream: ordinal });
+                    pictureSubtitles.push({ suffix: `.${language}.vtt`, language: canonical, stream: ordinal, codec: stream.codec_name ?? "" });
                 }
                 continue;
             }

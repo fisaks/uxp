@@ -194,13 +194,13 @@ make the MP4 again from the MKV, which the agent reports back when it connects.
    the rest is encoded to H.264 (a 60 fps cap and a tone-map from HDR to SDR are part of the plan). Software encoding
    of a DVD title takes about 3 to 4 minutes on a desktop CPU. The conversion of a title can overlap the ripping of the
    next, and one title is converted at a time on an agent.
-3. **Picture subtitles.** DVD subtitles (VobSub) are pictures. The agent reads them out of the MKV, decodes the pictures,
+3. **Picture subtitles.** DVD subtitles (VobSub) and Blu-ray subtitles (PGS) are pictures. The agent reads them out of the MKV, decodes the pictures,
    prepares them (cut to the text, inverted, three times larger, a white border) and reads them with Tesseract, 4 at a time,
    for each wanted language it has data for. English gets a few safe fixes for the I and l that OCR confuses (lf, lt,
    `lvanova`); Swedish is left as read. The result is a `<name>.<language>.vtt` next to the MP4. It takes about 20 seconds
    a language for an episode. In an episode about 1.5 % of the words are wrong, nearly all names, so a subtitle is
-   good to watch with and not perfect. Blu-ray picture subtitles (PGS), and any language Tesseract has no data for, are not
-   converted yet.
+   good to watch with and not perfect. A Blu-ray track takes about 45 seconds a language. Any language Tesseract has no data for is not
+   converted.
 4. **Sending.** The agent sends the subtitle files and then the MP4 to VID in 8 MB chunks that can be resumed, with a
    SHA-256 of the file. VID checks the hash while it receives the bytes and after the last one (a mismatch removes the
    upload and the agent starts it again), and takes up to 100 GiB (`RIP_UPLOAD_MAX_BYTES`) when the media drive has the room.

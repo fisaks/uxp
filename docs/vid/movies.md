@@ -47,7 +47,7 @@ A subtitle is a WebVTT file next to the video whose name starts with the video's
 `Film.sv.vtt`. A language code in the name gives the label ("Swedish"; two or three letters), else the label is
 "Subtitles" (numbered when there are several), so name a file with its language to get a useful label.
 `GET /api/movies/items/:id/subtitles/:index` returns one as `text/vtt`. The index is the place of the subtitle in
-the list of the item, sorted by file name. Picture subtitles (DVD, VobSub) cannot be shown as they are: the rip agent reads DVD ones into text (`rip-agent.md`), the converter command below skips them, and Blu-ray ones are not converted yet.
+the list of the item, sorted by file name. Picture subtitles (DVD VobSub, Blu-ray PGS) cannot be shown as they are: the rip agent reads them into text (`rip-agent.md`), and the converter command below skips them.
 
 **The kept subtitle.** An item has one kept subtitle (`subtitle` in the item, an index or null for none), shared by
 every place the film is played. A film starts with it, and a pick in any of them replaces it:

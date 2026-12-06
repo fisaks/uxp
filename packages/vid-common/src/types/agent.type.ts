@@ -522,7 +522,7 @@ export type AgentConvertMessage = {
     /** Text subtitle tracks that become WebVTT files. `suffix` is the end of the file name, after the base name of the MP4. */
     subtitleTracks: Array<{ suffix: string; ffmpegArgs: string[] }>;
     /** Picture subtitle tracks the agent reads with OCR into WebVTT files, named like the text ones. `stream` counts among the subtitle streams. */
-    pictureSubtitles: Array<{ suffix: string; language: string; stream: number }>;
+    pictureSubtitles: Array<{ suffix: string; language: string; stream: number; codec: string }>;
     /** What the MP4 must have, for VID to check it. */
     expected: { durationSeconds: number; audioTracks: number };
 };
