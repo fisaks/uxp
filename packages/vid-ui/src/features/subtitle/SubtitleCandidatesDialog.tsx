@@ -18,6 +18,7 @@ import {
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import { MovieItem, SubtitleSearchResult } from "@vid/common";
 import React, { useEffect, useState } from "react";
+import { formatDuration } from "../home-video/clipFormat";
 import { errorText } from "../../api/errorText";
 import { languageText } from "../rip/PlanLanguages";
 import { sendSubtitleQueue, sendSubtitleSearch } from "./subtitleActions";
@@ -100,20 +101,38 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
                             disableGutters
                             divider
                             sx={{
-                                flexWrap: "wrap",
+                                flexDirection: "column",
+                                alignItems: "stretch",
                                 gap: 1,
                                 bgcolor: c.fileId === result.bestFileId ? "action.selected" : undefined,
                                 px: c.fileId === result.bestFileId ? 1 : 0,
                             }}
                         >
-                            <ListItemText sx={{ minWidth: 200, flex: 1, wordBreak: "break-word" }} primary={detailText(c)} />
-                            <Stack direction="row" gap={0.5} alignItems="center" flexWrap="wrap">
-                                {c.fileId === result.bestFileId && <Chip size="small" color="primary" label="Best match" />}
-                                {c.trusted && <Chip size="small" color="success" label="Trusted" />}
-                                {c.machineTranslated && <Chip size="small" color="warning" label="Machine translated" />}
-                                {c.hearingImpaired && <Chip size="small" label="Hearing impaired" />}
-                                {c.discs > 1 && <Chip size="small" color="warning" label={`${c.discs} CDs: part of the film`} />}
-                                <Button size="small" onClick={() => queue(c.fileId)}>
+                            <ListItemText sx={{ m: 0, wordBreak: "break-word" }} primary={detailText(c)} />
+                            <Stack direction="row" gap={0.5} alignItems="center" justifyContent="space-between">
+                                <Stack direction="row" gap={0.5} alignItems="center" flexWrap="wrap">
+                                    {c.fileId === result.bestFileId && <Chip size="small" color="primary" label="Best match" />}
+                                    <Chip size="small" variant="outlined" label={`Score ${c.score.toFixed(1)}`} />
+                                    {c.sameCut !== undefined && (
+                                        <Chip
+                                            size="small"
+                                            color={c.sameCut ? "success" : "error"}
+                                            label={c.sameCut ? "Same cut" : "Other cut"}
+                                        />
+                                    )}
+                                    {c.runtime && (
+                                        <Chip
+                                            size="small"
+                                            color={c.runtime.fits ? "success" : "error"}
+                                            label={`Runtime ${formatDuration(c.runtime.seconds)}`}
+                                        />
+                                    )}
+                                    {c.trusted && <Chip size="small" color="success" label="Trusted" />}
+                                    {c.machineTranslated && <Chip size="small" color="warning" label="Machine translated" />}
+                                    {c.hearingImpaired && <Chip size="small" label="Hearing impaired" />}
+                                    {c.discs > 1 && <Chip size="small" color="warning" label={`${c.discs} CDs: part of the film`} />}
+                                </Stack>
+                                <Button size="small" sx={{ flexShrink: 0, alignSelf: "flex-end" }} onClick={() => queue(c.fileId)}>
                                     Download
                                 </Button>
                             </Stack>

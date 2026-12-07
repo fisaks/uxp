@@ -7,6 +7,8 @@ const USER_AGENT = "UXP-VID v1.0";
 const CALL_SPACING_MS = 250;
 /** How long to wait after a 429 when the answer does not say: 1 s (1 000 ms). */
 const DEFAULT_RETRY_AFTER_MS = 1000;
+/** A search answers 50 subtitles a page; a popular film has more. At most this many pages are read: 150 subtitles. */
+const MAX_PAGES = 3;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -87,7 +89,9 @@ export class OpenSubtitlesClient {
     }
 
     private async login(): Promise<string> {
-        const { data } = await this.throttled(() => this.http.post<{ token: string }>("/login", { username: this.username, password: this.password }));
+        const { data } = await this.throttled(() =>
+            this.http.post<{ token: string }>("/login", { username: this.username, password: this.password })
+        );
         this.token = data.token;
         return data.token;
     }
@@ -114,12 +118,22 @@ export class OpenSubtitlesClient {
             query.kind === "movie"
                 ? { tmdb_id: query.tmdbId, type: "movie" }
                 : { parent_tmdb_id: query.seriesTmdbId, season_number: query.season, episode_number: query.episode, type: "episode" };
-        const { data } = await this.authorized((headers) =>
-            this.throttled(() =>
-                this.http.get<{ data: { attributes: SearchAttributes }[] }>("/subtitles", { headers, params: { ...params, languages: language } })
-            )
-        );
-        return data.data.flatMap(({ attributes: a }) => {
+        const found: { attributes: SearchAttributes }[] = [];
+        for (let page = 1; page <= MAX_PAGES; page++) {
+            const { data } = await this.authorized((headers) =>
+                this.throttled(() =>
+                    this.http.get<{ data: { attributes: SearchAttributes }[]; total_pages?: number }>("/subtitles", {
+                        headers,
+                        params: { ...params, languages: language, page },
+                    })
+                )
+            );
+            found.push(...data.data);
+            if (page >= (data.total_pages ?? 1)) {
+                break;
+            }
+        }
+        return found.flatMap(({ attributes: a }) => {
             const fileId = a.files?.[0]?.file_id;
             return fileId === undefined
                 ? []

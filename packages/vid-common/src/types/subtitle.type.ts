@@ -15,9 +15,19 @@ export type SubtitleCandidate = {
     discs: number;
 };
 
+/** A candidate as the search ranks it for one item. */
+export type RankedSubtitleCandidate = SubtitleCandidate & {
+    /** What the ranking gave it, in millions; the list is in this order, highest first. */
+    score: number;
+    /** Whether the release text names the cut of the video: true for the same cut, false for another, missing when it names none or the film has one edition. */
+    sameCut?: boolean;
+    /** The running time the release text gives, in seconds, and whether it is within reach of the video's. Missing when it gives none. */
+    runtime?: { seconds: number; fits: boolean };
+};
+
 /** What a search found, and which of it VID would take for "best match" (the same pick a bulk request makes). Missing when there is nothing. */
 export type SubtitleSearchResult = {
-    candidates: SubtitleCandidate[];
+    candidates: RankedSubtitleCandidate[];
     bestFileId?: number;
 };
 
@@ -25,7 +35,15 @@ export type SubtitleSearchResult = {
  * Where a download is. `waiting-for-quota` resumes by itself when the quota is reset. `not-found` and `needs-attention` (the subtitle could
  * not be fitted to the video, so it was not saved) are tried again only when the user says so.
  */
-export type SubtitleDownloadState = "queued" | "searching" | "downloading" | "done" | "not-found" | "failed" | "waiting-for-quota" | "needs-attention";
+export type SubtitleDownloadState =
+    | "queued"
+    | "searching"
+    | "downloading"
+    | "done"
+    | "not-found"
+    | "failed"
+    | "waiting-for-quota"
+    | "needs-attention";
 
 export type SubtitleDownload = {
     id: string;
@@ -59,7 +77,15 @@ export type SubtitleDownloadsState = {
 };
 
 /** Why a request about subtitles is refused. The UI maps it to text. */
-export type SubtitleRefusal = "notConfigured" | "noTmdbMatch" | "alreadyHas" | "alreadyQueued" | "unknownLanguage" | "notRetryable" | "noSubtitle" | "badRetime";
+export type SubtitleRefusal =
+    | "notConfigured"
+    | "noTmdbMatch"
+    | "alreadyHas"
+    | "alreadyQueued"
+    | "unknownLanguage"
+    | "notRetryable"
+    | "noSubtitle"
+    | "badRetime";
 
 export type SubtitleSearchParams = { item: string; language: string };
 

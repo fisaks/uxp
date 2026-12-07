@@ -21,7 +21,7 @@ import { movieService } from "../movie/movie.service";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { cleanCues, decodeSubtitle, parseCues, toWebVtt } from "./subtitle-cues";
 import { QuotaExhaustedError, OpenSubtitlesClient, SubtitleQuery } from "./opensubtitles-client";
-import { pickCandidate } from "./subtitle-pick";
+import { pickCandidate, rankCandidates } from "./subtitle-pick";
 import { retimingFromPoints } from "./subtitle-retime";
 import { SYNCED_SCORE, applyRetiming, findRetiming } from "./subtitle-resync";
 import { subtitleConfig } from "./subtitle.config";
@@ -157,7 +157,7 @@ export class SubtitleDownloadService {
             throw refuse("noTmdbMatch", "The item has no TMDB match to search with");
         }
         const candidates = await client.search(request);
-        return { candidates, bestFileId: pickCandidate(candidates)?.fileId };
+        return { candidates: rankCandidates(candidates, item), bestFileId: pickCandidate(candidates, item)?.fileId };
     }
 
     /** Queues the entries that can be: one that is refused is reported and the others are queued. */
@@ -377,7 +377,7 @@ export class SubtitleDownloadService {
             let fileId = download.fileId;
             if (fileId === undefined) {
                 this.set(download, { state: "searching" });
-                fileId = pickCandidate(await this.deps.client.search(request))?.fileId;
+                fileId = pickCandidate(await this.deps.client.search(request), item)?.fileId;
                 if (fileId === undefined) {
                     this.set(download, { state: "not-found" });
                     return undefined;
