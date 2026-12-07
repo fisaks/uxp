@@ -51,9 +51,10 @@ export const checkPlan = (
         if (by) {
             warnings.push({ type: "filmTaken", by });
         }
-        // The first selected title is the normal file; each one after it is an edition and needs its own label.
+        // With several titles each one says which edition it is; "Theatrical" is the normal file. Two titles may not be the same edition.
+        const selected = plan.titles.filter((title) => title.selected);
         const editions = new Set<string>();
-        for (const { index, edition } of plan.titles.filter((title) => title.selected).slice(1)) {
+        for (const { index, edition } of selected.length > 1 ? selected : []) {
             const label = edition?.trim().toLowerCase();
             if (!label) {
                 warnings.push({ type: "noEdition", title: index });

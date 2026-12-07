@@ -3,6 +3,15 @@ import { canonicalLanguage } from "./languages";
 /** The usual edition labels of a film, offered next to free text. The film's normal file is "Theatrical" in the selector, so it is not one of them. */
 export const EDITION_LABELS = ["Special Edition", "Extended Edition", "Director's Cut", "Unrated", "Remastered"];
 
+/** The edition label that makes a title the film's normal file, filed without a label. */
+export const THEATRICAL = "Theatrical";
+
+/** The label of a film's title in a rip of several titles: none for the normal file ("Theatrical"), else the trimmed text; empty text is no label either. */
+export const editionLabel = (edition: string | undefined): string | undefined => {
+    const label = edition?.trim();
+    return !label || label.toLowerCase() === THEATRICAL.toLowerCase() ? undefined : label;
+};
+
 /** The audio languages a film or episode is kept in, besides its original language. */
 export const DEFAULT_AUDIO_LANGUAGES = ["eng", "swe"];
 /** The subtitle languages that are wanted by default. */

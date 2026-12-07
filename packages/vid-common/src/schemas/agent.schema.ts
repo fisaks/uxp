@@ -78,6 +78,7 @@ export const DiscPlanSchema = {
                     index: { type: "integer", minimum: 0 },
                     selected: { type: "boolean" },
                     episode: { type: "integer", minimum: 1, maximum: 999 },
+                    edition: { type: "string", maxLength: 100 },
                 },
                 required: ["index", "selected"],
                 additionalProperties: false,

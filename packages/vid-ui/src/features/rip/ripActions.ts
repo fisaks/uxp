@@ -33,7 +33,7 @@ export const sendChoose = (id: string, drive: string, tmdbId: number, kind: "mov
 export const sendPlan = (id: string, drive: string, change: Omit<DiscPlanParams, keyof AgentDriveParams>) =>
     socket().sendMessage({
         action: "disc_plan",
-        payload: { id, drive, ...change, titles: change.titles?.map(({ index, selected, episode }) => ({ index, selected, episode })) },
+        payload: { id, drive, ...change, titles: change.titles?.map(({ index, selected, episode, edition }) => ({ index, selected, episode, edition })) },
     });
 
 export const sendConfirm = (id: string, drive: string) => socket().sendMessage({ action: "disc_confirm", payload: { id, drive } });

@@ -16,6 +16,7 @@ import {
     RipJob,
     RippedTitle,
     canonicalLanguage,
+    editionLabel,
     isTextSubtitleCodec,
     selectAudio,
     ClassifiedDisc,
@@ -199,16 +200,16 @@ export class RipQueue {
         const selected = plan.titles.filter((title) => title.selected);
         const { match } = plan;
         if (match.kind === "movie" && checkPlan(disc, plan, undefined, () => undefined).some((warning) => warning.type === "noEdition" || warning.type === "duplicateEdition")) {
-            throw invalidState("planIncomplete", "Every title of a film after the first needs its own edition label");
+            throw invalidState("planIncomplete", "Every title of a film with several titles needs its own edition");
         }
         const category: MovieCategory = match.kind === "tv" ? "tv" : plan.kids ? "kids" : "movies";
-        const items: RipItem[] = selected.map((title, position) => {
+        const items: RipItem[] = selected.map((title) => {
             if (match.kind === "tv") {
                 const episode = title.episode as number;
                 const name = plan.episodes.find((candidate) => candidate.number === episode)?.name || `Episode ${episode}`;
                 return { title: title.index, episode, category, file: episodeFile(match.title, plan.season as number, episode, name), state: "ripping" };
             }
-            return { title: title.index, category, file: filmFile(match.title, match.year, position > 0 ? title.edition?.trim() : undefined), state: "ripping" };
+            return { title: title.index, category, file: filmFile(match.title, match.year, selected.length > 1 ? editionLabel(title.edition) : undefined), state: "ripping" };
         });
         for (const item of items) {
             if (this.pending(item.category, item.file)) {

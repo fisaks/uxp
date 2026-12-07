@@ -9,7 +9,7 @@ const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefi
     scanning: "The disc is being scanned already.",
     notScanned: "The disc has not been scanned.",
     noPlan: "There is no such plan or title.",
-    planIncomplete: "Every selected title needs an episode (a film: every title after the first an edition label) before the plan can be confirmed.",
+    planIncomplete: "Every selected title needs an episode (a film with several titles: an edition for each) before the plan can be confirmed.",
     ripNotReady: "The agent is offline, or the disc has no confirmed plan.",
     agentOffline: "The agent is offline.",
     notRipping: "The disc is not being ripped.",

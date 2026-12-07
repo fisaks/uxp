@@ -149,9 +149,10 @@ allowed for), or when a title is not one of the episodes. A title the same disc 
 and unticked, and keeps its episode.
 
 A film can have more than one title ticked: they become **editions** (a theatrical and a special edition on one
-disc). The first ticked title is the normal edition. Each further one needs an **Edition** label, picked from the
-list (Special Edition, Extended Edition, Director's Cut, Unrated, Remastered) or typed freely, and the plan warns
-when a label is missing or two titles have the same one. A film with one title ticked has no edition, as before.
+disc). Once two or more are ticked, each one needs an **Edition**, picked from the list (Theatrical, Special Edition,
+Extended Edition, Director's Cut, Unrated, Remastered) or typed freely, in any order. **Theatrical** is the normal
+edition, filed without a label (`Title (Year).mp4`); the others are `Title (Year) - Label.mp4`. None has to be
+Theatrical. The plan warns when an edition is missing or two titles have the same one. A film with one title ticked has no edition, as before.
 A title is filed as `Title (Year) - Label.mp4` (see `movies.md`).
 
 Disc 2 of a season usually has the same volume label as disc 1, so VID tells discs apart by a **signature** of the

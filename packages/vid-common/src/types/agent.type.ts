@@ -152,7 +152,7 @@ export type TitlePlan = {
     selected: boolean;
     /** Series only: the episode of the season the title is. */
     episode?: number;
-    /** Film only, when two or more titles are selected: the label of the edition the title is (`Special Edition`). The first selected title has none, it is the film's normal file. */
+    /** Film only, when two or more titles are selected: the label of the edition the title is (`Special Edition`). `Theatrical` (any case) or nothing is the film's normal file, filed without a label. */
     edition?: string;
     /** Where this disc's own earlier item of the title is, when it has one (ripped, on its way, failed or in the library). Added when the plan is sent to the page, never saved or sent back. */
     existing?: RipItemState;
@@ -164,7 +164,7 @@ export type PlanWarning =
     /** The season has no such episode on TMDB. */
     | { type: "unknownEpisode"; title: number; episode: number }
     | { type: "duplicateEpisode"; episode: number }
-    /** A film with several titles selected: a title after the first has no edition label. */
+    /** A film with several titles selected: a title has no edition, or two have the same one. */
     | { type: "noEdition"; title: number }
     /** A film: two titles have the same edition label. */
     | { type: "duplicateEdition"; edition: string }

@@ -1,5 +1,5 @@
 import { Alert, Autocomplete, Box, Button, Checkbox, Chip, MenuItem, Select, TextField, Stack, Typography } from "@mui/material";
-import { ClassifiedDisc, DiscPlan, EDITION_LABELS, PlanWarning, TitlePlan } from "@vid/common";
+import { ClassifiedDisc, DiscPlan, EDITION_LABELS, PlanWarning, THEATRICAL, TitlePlan } from "@vid/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React from "react";
 import { KeptAudioText, PlanLanguages } from "./PlanLanguages";
@@ -21,7 +21,7 @@ const warningText = (warning: PlanWarning): string => {
                 ? `Title #${warning.title}: episode ${warning.episode} is in the library already.`
                 : `Title #${warning.title}: episode ${warning.episode} is claimed by another disc.`;
         case "noEdition":
-            return `Title #${warning.title} needs an edition label (the first selected title is the film's normal file).`;
+            return `Title #${warning.title} needs an edition (choose Theatrical for the film's normal file).`;
         case "duplicateEdition":
             return `Edition "${warning.edition}" is given to more than one title.`;
         case "filmTaken":
@@ -65,7 +65,7 @@ const EditionField: React.FC<{ value: string | undefined; onCommit: (edition: st
         <Autocomplete
             freeSolo
             size="small"
-            options={EDITION_LABELS}
+            options={[THEATRICAL, ...EDITION_LABELS]}
             inputValue={text}
             onInputChange={(_event, next) => setText(next)}
             onChange={(_event, next) => commit(next ?? "")}
@@ -88,8 +88,8 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
     const change = (index: number, change: Partial<TitlePlan>) =>
         sendPlan(agentId, drive, { titles: plan.titles.map((title) => (title.index === index ? { ...title, ...change } : title)) });
     const numbers = plan.episodes.map((episode) => episode.number);
-    // A film's first selected title is its normal file; the ones after it are editions.
-    const firstSelected = plan.titles.find((title) => title.selected)?.index;
+    // A film rip of several titles: each one says which edition it is, "Theatrical" being the normal file.
+    const severalTitles = plan.titles.filter((title) => title.selected).length > 1;
     const complete = plan.titles.filter((title) => title.selected).every((title) => title.episode !== undefined);
     return (
         <Stack spacing={1.5}>
@@ -122,7 +122,7 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
                                     <Chip size="small" variant="outlined" label={`This disc: ${STATE_TEXT[title.existing].toLowerCase()}`} />
                                 </>
                             )}
-                            {!isSeries && title.selected && title.index !== firstSelected && (
+                            {!isSeries && title.selected && severalTitles && (
                                 <EditionField value={title.edition} onCommit={(edition) => change(title.index, { edition })} />
                             )}
                             {isSeries && title.selected && (
