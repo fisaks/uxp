@@ -29,7 +29,7 @@ type CastPickerProps = {
 
 /**
  * The choice of where the clip plays: this browser or a Chromecast. A click on a Chromecast starts the clip there from the
- * place the browser has reached, and the menu stays open so the clip can go to several. "This browser" takes the clip back.
+ * place the browser has reached, and the menu closes. "This browser" takes the clip back.
  */
 export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onHandBack, onCasting }) => {
     const portalContainer = usePortalContainerRef();
@@ -108,7 +108,10 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
             sendToPlayerTab({ action: "replace", clipIds: [clipId], positionSec: getPosition() });
             onCasting();
             setAnchor(null);
-        } else if (await startOn(target.id)) onCasting();
+        } else if (await startOn(target.id)) {
+            onCasting();
+            setAnchor(null);
+        }
     };
 
     const playNow = async (id: string) => {
@@ -117,7 +120,10 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
             sendToPlayerTab({ action: "replace", clipIds: [clipId], positionSec: getPosition() });
             onCasting();
             setAnchor(null);
-        } else if (await startOn(id)) onCasting();
+        } else if (await startOn(id)) {
+            onCasting();
+            setAnchor(null);
+        }
     };
 
     const queueClip = async (id: string, action: "next" | "append") => {
