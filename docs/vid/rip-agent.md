@@ -148,6 +148,12 @@ warning shows when an episode is already taken, when a title's runtime does not 
 allowed for), or when a title is not one of the episodes. A title the same disc has in a job already is marked
 and unticked, and keeps its episode.
 
+A film can have more than one title ticked: they become **editions** (a theatrical and a special edition on one
+disc). The first ticked title is the normal edition. Each further one needs an **Edition** label, picked from the
+list (Special Edition, Extended Edition, Director's Cut, Unrated, Remastered) or typed freely, and the plan warns
+when a label is missing or two titles have the same one. A film with one title ticked has no edition, as before.
+A title is filed as `Title (Year) - Label.mp4` (see `movies.md`).
+
 Disc 2 of a season usually has the same volume label as disc 1, so VID tells discs apart by a **signature** of the
 titles (index, duration, size, chapters, source file) instead.
 
@@ -178,8 +184,9 @@ the item **fails** with "The library has this file already", and the converted f
 The user then either discards the item (the library is left as it is), or presses **Replace**: the old MP4 and its subtitle
 files are moved to a `_trash` folder inside the category's folder (not scanned, files there are removed after 30 days), and
 the kept file is checked and put at the same path, so the library item keeps its TMDB match and its audio and subtitle
-choice. Replace is on the item in the jobs list, for any logged-in user; the plan page only warns. (Deleting the old files by
-hand and pressing **Retry** also works.) After a restart of VID the kept file is gone: Replace, Retry and **Convert again**
+choice. Replace is on the item in the jobs list, for any logged-in user; the plan page only warns. The item also has **Add as edition** (a film only): it asks for a
+label and files the new file as `Title (Year) - Label.mp4`, leaving the old file in place. It is refused when that
+label is used already. (Deleting the old files by hand and pressing **Retry** also works.) After a restart of VID the kept file is gone: Replace, Retry and **Convert again**
 make the MP4 again from the MKV, which the agent reports back when it connects.
 
 1. **Ripping.** The agent runs MakeMKV once for each selected title into its temp folder (`DISC_RIP_TEMP`, else
@@ -279,7 +286,7 @@ Browser side, with the login cookie, over the same WebSocket as the rest of VID 
 | `agent_eject`, `agent_close_tray`, `agent_stop`, `agent_update`, `agent_clear_temp` | The agent card buttons |
 | `disc_scan`, `disc_identify`, `disc_choose`, `disc_plan`, `disc_confirm` | The steps of one disc |
 | `disc_rip`, `disc_rip_cancel` | Start and stop ripping |
-| `rip_job_retry`, `rip_item_discard`, `rip_item_reconvert`, `rip_item_stop_convert` | The jobs list |
+| `rip_job_retry`, `rip_item_discard`, `rip_item_add_edition`, `rip_item_reconvert`, `rip_item_stop_convert` | The jobs list |
 | `GET /agent-installer` | The installer download (login needed) |
 
 Agent side, under `/agent-api` and `/agent-ws` (see the agent repository's README for the messages): `POST /register`,

@@ -32,6 +32,10 @@ files a browser and a Chromecast can play (h264 video with aac or Dolby audio in
 - A film's title and year are read from its folder name, else from the file name. Release tags and a `-N` suffix
   are cut away. Two files for the same film (same title, year and edition) are skipped, not guessed; a film split
   over several discs has to be merged by hand.
+- **Editions.** Another cut of a film is another file in the same folder, named `Title (Year) - Label.mp4`
+  (`Title (Year) - Director's Cut.mp4`), with its subtitles `Title (Year) - Label.<lang>.vtt`. The file without a
+  label is the normal edition and is the default; it is never renamed. If it is deleted, the oldest remaining
+  edition becomes the default (its file keeps its name). Existing films need no change.
 - An episode needs the `SxxEyy` marker. The series is the top folder.
 - A `Sample` folder, and files that are not video or subtitles (`.rar`, `.txt`, `.jpg`), are ignored.
 - The scan runs when the BFF starts, and when the scan button on the home page is pressed, see `library.md`.
@@ -218,6 +222,21 @@ stops at the first TMDB error.
   nothing is shown.
 - The list and the item pages show the TMDB logo and the attribution text above, as the TMDB terms require.
 
+## Editions
+
+The list and the search show one tile for a film, the default edition. A film with one edition shows nothing
+about editions. A film with two or more has a selector on its page (the unlabelled edition is shown as
+**Theatrical**); playing, casting, the audio and subtitle choice and the runtime all follow the chosen edition,
+and picking another edition closes the player. The poster, title, year and TMDB match belong to the film and stay
+with the default edition. Each edition is its own item with its own id, and `GET /movies/items/:id` works for any
+of them (the list has only the default edition, with `editions` set when there are two or more).
+
+**Delete edition** under the selector asks for confirmation and moves the edition's file and subtitles to
+`_trash` (removed after 30 days). When the default is deleted the page goes back to the list; the film keeps its
+metadata and TMDB match under the new default. Deleting the last edition removes the film.
+
+Editions come from ripping, see `rip-agent.md`.
+
 ## Edits
 
 A title or year can be edited (`PATCH /api/movies/items/:id`), and the kept audio track and subtitle are set with
@@ -282,7 +301,8 @@ All routes need the login cookie unless noted. Everything is below `/api`.
 | Route | Purpose |
 |---|---|
 | `GET /movies/items?category=` | The items, all when the category is left out |
-| `GET /movies/items/:id` | One item |
+| `GET /movies/items/:id` | One item, any edition |
+| `DELETE /movies/items/:id` | Delete one edition of a film (file and subtitles go to `_trash`), 204 |
 | `PATCH /movies/items/:id` | Set the title or year |
 | `GET /movies/items/:id/tmdb-search?q=` | TMDB candidates for the picker |
 | `PUT /movies/items/:id/match` | `{tmdbId, kind?}`: pick an entry, fetch it again, or `null` for no match |
