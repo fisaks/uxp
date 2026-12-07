@@ -115,6 +115,16 @@ export const SeriesPage: React.FC = () => {
                             initialScope={shownIndex}
                         />
                     </Stack>
+                    <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 2, flexWrap: "nowrap", overflow: "hidden" }}>
+                        <PlayAllButton clipIds={series.episodes.map((e) => e.id)} label="Play all" />
+                        {tmdbId !== null && (
+                            <TmdbMenu
+                                refreshing={refreshing}
+                                onRefresh={() => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })}
+                                onChange={() => setPicking(true)}
+                            />
+                        )}
+                    </Stack>
                     <Tagline details={first.details} />
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}
                     {first.details && <MovieDetailsBlock details={first.details} />}
@@ -131,16 +141,6 @@ export const SeriesPage: React.FC = () => {
                             {rejectionText({ error })}
                         </Alert>
                     )}
-                    <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
-                        <PlayAllButton clipIds={series.episodes.map((e) => e.id)} label="Play all" />
-                        {tmdbId !== null && (
-                            <TmdbMenu
-                                refreshing={refreshing}
-                                onRefresh={() => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })}
-                                onChange={() => setPicking(true)}
-                            />
-                        )}
-                    </Stack>
                 </Box>
             </Stack>
             <Box sx={{ mt: 3 }}>

@@ -1,6 +1,7 @@
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import MovieIcon from "@mui/icons-material/Movie";
-import { Alert, Box, Button, CircularProgress, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, MenuItem, Select, Stack, Typography } from "@mui/material";
+import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
@@ -27,6 +28,8 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     const { data: items } = useGetMovieItemsQuery(category);
     const [setMatch, { isLoading: refreshing, error }] = useSetMovieMatchMutation();
     const [picking, setPicking] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const portalContainer = usePortalContainerRef();
     // The player opens when Play is pressed, and the link to the stream is made then.
     const [watching, setWatching] = useState(false);
     const video = useRef<HTMLVideoElement>(null);
@@ -78,8 +81,13 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                         <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
                     )}
                 </Box>
-                <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Box sx={{ minWidth: 0, flex: 1, width: { xs: "100%", sm: "auto" } }}>
                     <Typography variant="h5">{item.title}</Typography>
+                    {item.editions && (
+                        <Typography color="text.secondary">
+                            {item.editions.find((e) => e.id === edition.id)?.label ?? item.editions[0].label}
+                        </Typography>
+                    )}
                     <Typography color="text.secondary" sx={{ mb: 0.5 }}>
                         {[
                             item.year,
@@ -97,31 +105,58 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                         <SubtitleBlock item={edition} />
                         <SubtitleSyncButton item={edition} />
                     </Stack>
-                    {item.editions && (
-                        <ToggleButtonGroup
-                            exclusive
-                            size="small"
-                            value={edition.id}
-                            onChange={(_, next: string | null) => pick(next)}
-                            sx={{ mb: 2, flexWrap: "wrap" }}
-                        >
-                            {item.editions.map((e) => (
-                                <ToggleButton key={e.id} value={e.id}>
-                                    {e.label}
-                                </ToggleButton>
-                            ))}
-                        </ToggleButtonGroup>
-                    )}
-                    {item.editions && (
-                        <Box sx={{ mb: 2 }}>
-                            <EditionDelete
-                                edition={item.editions.find((e) => e.id === edition.id) ?? item.editions[0]}
-                                isDefault={edition.id === item.id}
-                                category={category}
-                                onDeleted={() => pick(item.id)}
+                    <Stack
+                        direction="row"
+                        gap={1}
+                        alignItems="center"
+                        sx={{ mb: 2, flexWrap: "nowrap", overflow: "hidden", "& > *": { flexShrink: 0 } }}
+                    >
+                        {!watching && (
+                            <Button variant="contained" startIcon={<PlayArrowIcon />} onClick={() => setWatching(true)}>
+                                Play
+                            </Button>
+                        )}
+                        <CastPicker
+                            clipId={edition.id}
+                            getPosition={() => video.current?.currentTime ?? 0}
+                            onCasting={() => video.current?.pause()}
+                            onHandBack={(positionSec) => {
+                                if (!video.current) return;
+                                video.current.currentTime = positionSec;
+                                void video.current.play().catch(() => undefined);
+                            }}
+                        />
+                        {item.editions && (
+                            <Select
+                                size="small"
+                                value={edition.id}
+                                onChange={(e) => pick(e.target.value)}
+                                aria-label="Edition"
+                                MenuProps={{ container: () => portalContainer.current }}
+                                sx={{
+                                    minWidth: 0,
+                                    "&&": { flexShrink: 1 },
+                                    "& .MuiSelect-select": { overflow: "hidden", textOverflow: "ellipsis" },
+                                }}
+                            >
+                                {item.editions.map((e) => (
+                                    <MenuItem key={e.id} value={e.id}>
+                                        {e.label}
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                        )}
+                        {(tmdbId !== null || item.editions) && (
+                            <TmdbMenu
+                                refreshing={refreshing}
+                                onRefresh={
+                                    tmdbId !== null ? () => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined }) : undefined
+                                }
+                                onChange={tmdbId !== null ? () => setPicking(true) : undefined}
+                                onDeleteEdition={item.editions ? () => setDeleting(true) : undefined}
                             />
-                        </Box>
-                    )}
+                        )}
+                    </Stack>
                     <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
                     {item.details && <MovieDetailsBlock details={item.details} />}
@@ -138,32 +173,18 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                             {rejectionText({ error })}
                         </Alert>
                     )}
-                    <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
-                        {!watching && (
-                            <Button variant="contained" startIcon={<PlayArrowIcon />} onClick={() => setWatching(true)}>
-                                Play
-                            </Button>
-                        )}
-                        <CastPicker
-                            clipId={edition.id}
-                            getPosition={() => video.current?.currentTime ?? 0}
-                            onCasting={() => video.current?.pause()}
-                            onHandBack={(positionSec) => {
-                                if (!video.current) return;
-                                video.current.currentTime = positionSec;
-                                void video.current.play().catch(() => undefined);
-                            }}
-                        />
-                        {tmdbId !== null && (
-                            <TmdbMenu
-                                refreshing={refreshing}
-                                onRefresh={() => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined })}
-                                onChange={() => setPicking(true)}
-                            />
-                        )}
-                    </Stack>
                 </Box>
             </Stack>
+            {item.editions && (
+                <EditionDelete
+                    edition={item.editions.find((e) => e.id === edition.id) ?? item.editions[0]}
+                    isDefault={edition.id === item.id}
+                    category={category}
+                    open={deleting}
+                    onClose={() => setDeleting(false)}
+                    onDeleted={() => pick(item.id)}
+                />
+            )}
             <TmdbAttribution />
             {picking && <MatchPicker item={item} onClose={() => setPicking(false)} />}
         </Box>
