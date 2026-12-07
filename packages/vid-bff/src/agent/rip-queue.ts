@@ -27,6 +27,7 @@ import path from "path";
 import { invalidState, notReady, refuse } from "./agent-errors";
 import { RipSpeedMeter } from "./rip-speed";
 import { discSignature } from "./disc-signature";
+import { checkPlan } from "./plan-disc";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
 import { TRASH_FOLDER } from "../movie/movie.config";
@@ -199,17 +200,17 @@ export class RipQueue {
     create(agentId: string, drive: string, label: string | undefined, plan: DiscPlan, disc: ClassifiedDisc): RipJob {
         const selected = plan.titles.filter((title) => title.selected);
         const { match } = plan;
-        if (match.kind === "movie" && selected.length > 1) {
-            throw invalidState("oneTitle", "A film is one title: select one");
+        if (match.kind === "movie" && checkPlan(disc, plan, undefined, () => undefined).some((warning) => warning.type === "noEdition" || warning.type === "duplicateEdition")) {
+            throw invalidState("planIncomplete", "Every title of a film after the first needs its own edition label");
         }
         const category: MovieCategory = match.kind === "tv" ? "tv" : plan.kids ? "kids" : "movies";
-        const items: RipItem[] = selected.map((title) => {
+        const items: RipItem[] = selected.map((title, position) => {
             if (match.kind === "tv") {
                 const episode = title.episode as number;
                 const name = plan.episodes.find((candidate) => candidate.number === episode)?.name || `Episode ${episode}`;
                 return { title: title.index, episode, category, file: episodeFile(match.title, plan.season as number, episode, name), state: "ripping" };
             }
-            return { title: title.index, category, file: filmFile(match.title, match.year), state: "ripping" };
+            return { title: title.index, category, file: filmFile(match.title, match.year, position > 0 ? title.edition?.trim() : undefined), state: "ripping" };
         });
         for (const item of items) {
             if (this.pending(item.category, item.file)) {

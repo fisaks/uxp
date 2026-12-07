@@ -1,5 +1,8 @@
 import { canonicalLanguage } from "./languages";
 
+/** The usual edition labels of a film, offered next to free text. The film's normal file is "Theatrical" in the selector, so it is not one of them. */
+export const EDITION_LABELS = ["Special Edition", "Extended Edition", "Director's Cut", "Unrated", "Remastered"];
+
 /** The audio languages a film or episode is kept in, besides its original language. */
 export const DEFAULT_AUDIO_LANGUAGES = ["eng", "swe"];
 /** The subtitle languages that are wanted by default. */

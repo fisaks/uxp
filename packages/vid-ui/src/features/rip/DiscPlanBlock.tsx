@@ -1,5 +1,5 @@
-import { Alert, Box, Button, Checkbox, Chip, MenuItem, Select, Stack, Typography } from "@mui/material";
-import { ClassifiedDisc, DiscPlan, PlanWarning, TitlePlan } from "@vid/common";
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, MenuItem, Select, TextField, Stack, Typography } from "@mui/material";
+import { ClassifiedDisc, DiscPlan, EDITION_LABELS, PlanWarning, TitlePlan } from "@vid/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React from "react";
 import { KeptAudioText, PlanLanguages } from "./PlanLanguages";
@@ -20,6 +20,10 @@ const warningText = (warning: PlanWarning): string => {
             return warning.by === "library"
                 ? `Title #${warning.title}: episode ${warning.episode} is in the library already.`
                 : `Title #${warning.title}: episode ${warning.episode} is claimed by another disc.`;
+        case "noEdition":
+            return `Title #${warning.title} needs an edition label (the first selected title is the film's normal file).`;
+        case "duplicateEdition":
+            return `Edition "${warning.edition}" is given to more than one title.`;
         case "filmTaken":
             return warning.by === "library" ? "This film is in the library already." : "Another disc is ripping this film.";
         case "labelSeason":
@@ -48,6 +52,31 @@ const SeasonField: React.FC<{ agentId: string; drive: string; plan: DiscPlan; se
     );
 };
 
+/** The edition label of a film's title: typed or chosen from the usual ones; the plan is only changed when the text is final (a choice, or the field is left). */
+const EditionField: React.FC<{ value: string | undefined; onCommit: (edition: string | undefined) => void }> = ({ value, onCommit }) => {
+    const portalContainer = usePortalContainerRef();
+    const [text, setText] = React.useState(value ?? "");
+    const commit = (next: string) => {
+        if ((next || undefined) !== value) {
+            onCommit(next || undefined);
+        }
+    };
+    return (
+        <Autocomplete
+            freeSolo
+            size="small"
+            options={EDITION_LABELS}
+            inputValue={text}
+            onInputChange={(_event, next) => setText(next)}
+            onChange={(_event, next) => commit(next ?? "")}
+            onBlur={() => commit(text)}
+            slotProps={{ popper: { container: portalContainer.current } }}
+            renderInput={(params) => <TextField {...params} label="Edition" />}
+            sx={{ minWidth: 200 }}
+        />
+    );
+};
+
 export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: ClassifiedDisc; plan: DiscPlan }> = ({
     agentId,
     drive,
@@ -59,6 +88,8 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
     const change = (index: number, change: Partial<TitlePlan>) =>
         sendPlan(agentId, drive, { titles: plan.titles.map((title) => (title.index === index ? { ...title, ...change } : title)) });
     const numbers = plan.episodes.map((episode) => episode.number);
+    // A film's first selected title is its normal file; the ones after it are editions.
+    const firstSelected = plan.titles.find((title) => title.selected)?.index;
     const complete = plan.titles.filter((title) => title.selected).every((title) => title.episode !== undefined);
     return (
         <Stack spacing={1.5}>
@@ -69,7 +100,7 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
                 </Stack>
             )}
             <Typography variant="caption" color="text.secondary">
-                {isSeries ? "Titles to rip" : "Title to rip"}
+                {isSeries ? "Titles to rip" : "Titles to rip (select more than one for editions of the film)"}
             </Typography>
             {plan.titles.map((title) => {
                 const info = disc.titles.find((candidate) => candidate.index === title.index);
@@ -90,6 +121,9 @@ export const DiscPlanBlock: React.FC<{ agentId: string; drive: string; disc: Cla
                                     {title.episode !== undefined && <Typography variant="caption">{`Episode ${title.episode}`}</Typography>}
                                     <Chip size="small" variant="outlined" label={`This disc: ${STATE_TEXT[title.existing].toLowerCase()}`} />
                                 </>
+                            )}
+                            {!isSeries && title.selected && title.index !== firstSelected && (
+                                <EditionField value={title.edition} onCommit={(edition) => change(title.index, { edition })} />
                             )}
                             {isSeries && title.selected && (
                                 <Select

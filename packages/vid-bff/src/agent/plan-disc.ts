@@ -46,8 +46,23 @@ export const checkPlan = (
     taken: EpisodeTaken
 ): PlanWarning[] => {
     if (plan.match.kind !== "tv") {
+        const warnings: PlanWarning[] = [];
         const by = taken();
-        return by ? [{ type: "filmTaken", by }] : [];
+        if (by) {
+            warnings.push({ type: "filmTaken", by });
+        }
+        // The first selected title is the normal file; each one after it is an edition and needs its own label.
+        const editions = new Set<string>();
+        for (const { index, edition } of plan.titles.filter((title) => title.selected).slice(1)) {
+            const label = edition?.trim().toLowerCase();
+            if (!label) {
+                warnings.push({ type: "noEdition", title: index });
+            } else if (editions.has(label)) {
+                warnings.push({ type: "duplicateEdition", edition: edition as string });
+            }
+            editions.add(label ?? "");
+        }
+        return warnings;
     }
     const warnings: PlanWarning[] = [];
     const seen = new Set<number>();
