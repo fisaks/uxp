@@ -1,6 +1,6 @@
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import MovieIcon from "@mui/icons-material/Movie";
-import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
@@ -11,7 +11,7 @@ import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
-import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
+import { useGetMovieItemQuery, useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime, formatTracks } from "./movieFormat";
 import { MovieSectionCategory } from "./movieSections";
 import { posterUrl } from "./movieUrls";
@@ -29,17 +29,29 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     // The player opens when Play is pressed, and the link to the stream is made then.
     const [watching, setWatching] = useState(false);
     const video = useRef<HTMLVideoElement>(null);
-    useEffect(() => setWatching(false), [id]);
+    // The edition that is picked, null for the default one. The page shows the default; the edition is what plays.
+    const [editionId, setEditionId] = useState<string | null>(null);
+    useEffect(() => {
+        setWatching(false);
+        setEditionId(null);
+    }, [id]);
     const item = items?.find((i) => i.id === id);
+    const { data: other } = useGetMovieItemQuery(editionId ?? "", { skip: editionId === null || editionId === id });
 
     if (!items) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
     if (!item) return <Alert severity="warning">There is no such film.</Alert>;
+    const edition = editionId !== null && editionId !== id && other?.id === editionId ? other : item;
     const rating = formatRating(item.rating);
     const { tmdbId, tmdbKind } = item;
+    const pick = (next: string | null) => {
+        if (!next || next === (editionId ?? id)) return;
+        setWatching(false);
+        setEditionId(next);
+    };
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
-            {watching && <FilmPlayer key={item.id} ref={video} item={item} />}
+            {watching && <FilmPlayer key={edition.id} ref={video} item={edition} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box
                     sx={{
@@ -71,7 +83,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                         {[
                             item.year,
                             ...(item.details ? detailFacts(item.details) : []),
-                            formatRuntime(item.durationSeconds),
+                            formatRuntime(edition.durationSeconds),
                             rating && `★ ${rating}`,
                         ]
                             .filter(Boolean)
@@ -79,11 +91,26 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                     </Typography>
                     <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
                         <Typography variant="body2" color="text.secondary">
-                            {formatTracks(item)}
+                            {formatTracks(edition)}
                         </Typography>
-                        <SubtitleBlock item={item} />
-                        <SubtitleSyncButton item={item} />
+                        <SubtitleBlock item={edition} />
+                        <SubtitleSyncButton item={edition} />
                     </Stack>
+                    {item.editions && (
+                        <ToggleButtonGroup
+                            exclusive
+                            size="small"
+                            value={edition.id}
+                            onChange={(_, next: string | null) => pick(next)}
+                            sx={{ mb: 2, flexWrap: "wrap" }}
+                        >
+                            {item.editions.map((e) => (
+                                <ToggleButton key={e.id} value={e.id}>
+                                    {e.label}
+                                </ToggleButton>
+                            ))}
+                        </ToggleButtonGroup>
+                    )}
                     <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
                     {item.details && <MovieDetailsBlock details={item.details} />}
@@ -107,7 +134,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                             </Button>
                         )}
                         <CastPicker
-                            clipId={item.id}
+                            clipId={edition.id}
                             getPosition={() => video.current?.currentTime ?? 0}
                             onCasting={() => video.current?.pause()}
                             onHandBack={(positionSec) => {

@@ -21,6 +21,11 @@ export const movieApi = vidApi.injectEndpoints({
             transformResponse: (all: MovieItem[]) => [...all].sort(compareMovies),
             providesTags: ["Movies"],
         }),
+        /** One item by id, for an edition of a film: the list has only the default edition of each film. */
+        getMovieItem: builder.query<MovieItem, string>({
+            query: (id) => ({ url: apiUrl(`movies/items/${id}`) }),
+            providesTags: ["Movies"],
+        }),
         /** Starts a scan of the media folders. The status tells when it is done. */
         scanLibrary: builder.mutation<void, void>({
             query: () => ({ url: apiUrl("library/scan"), method: "POST" }),
@@ -70,6 +75,7 @@ export const movieApi = vidApi.injectEndpoints({
 export const {
     useScanLibraryMutation,
     useGetMovieItemsQuery,
+    useGetMovieItemQuery,
     useSearchMoviesQuery,
     useSearchMovieMatchesQuery,
     useSetMovieMatchMutation,
