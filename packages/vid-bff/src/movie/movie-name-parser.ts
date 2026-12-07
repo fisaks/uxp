@@ -6,6 +6,8 @@ export type ParsedMovie = {
     category: MovieCategory;
     title: string;
     year: number | null;
+    /** The label of an edition (`Special Edition`) from `Title (Year) - Special Edition.mp4`, null for the file that has none. */
+    edition: string | null;
     /** The video files relative to the category folder, in play order (CD01, CD02, ...). More than one means the parts are merged. */
     files: string[];
     /** Subtitle files that belong to the film, relative to the category folder. */
@@ -71,10 +73,24 @@ const partNumber = (file: string): number | null => {
     return match ? Number(match[1]) : null;
 };
 
+/** The label in a file name that is the name of its folder and ` - <label>`: `Title (Year) - Special Edition.mp4` in `Title (Year)`. */
+const editionOf = (file: string): string | null => {
+    const parts = file.split("/");
+    if (parts.length < 2) {
+        return null;
+    }
+    const prefix = `${parts[parts.length - 2]} - `;
+    const stem = stripExtension(parts[parts.length - 1]);
+    if (!stem.startsWith(prefix)) {
+        return null;
+    }
+    return stem.slice(prefix.length).replace(PART_PATTERN, "").trim() || null;
+};
+
 const isSample = (parts: string[]) => parts.some((part) => /^sample$/i.test(part) || /\bsample\b/i.test(stripExtension(part)));
 
 /**
- * Places the files of one category folder: films (grouped when a film is split in parts) and episodes.
+ * Places the files of one category folder: films (grouped when a film is split in parts; an edition is a film of its own) and episodes.
  * `files` are paths relative to the category folder with `/` as separator. Anything that is not a video or a subtitle
  * (.jpg, .txt, .rar, .tnj, .id3) is ignored without a mention.
  */
@@ -122,12 +138,13 @@ export const parseMovieFiles = (category: MovieCategory, files: string[]): Parse
             result.skipped.push({ file, reason: "no title" });
             continue;
         }
-        const key = `${title.toLowerCase()}|${year ?? ""}`;
+        const edition = editionOf(file);
+        const key = `${title.toLowerCase()}|${year ?? ""}|${edition ?? ""}`;
         const group = groups.get(key);
         if (group) {
             group.files.push(file);
         } else {
-            groups.set(key, { kind: "movie", category, title, year, files: [file], subtitleFiles: [] });
+            groups.set(key, { kind: "movie", category, title, year, edition, files: [file], subtitleFiles: [] });
         }
     }
 

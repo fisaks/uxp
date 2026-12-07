@@ -1,6 +1,6 @@
 import { AppErrorV2, AppLogger, tryReadJsonFile, writeJsonFile } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { MovieAudioTrack, MovieCategory, MovieDetails, MovieItem, MovieItemUpdate, MovieMatchCandidate, MovieSubtitle } from "@vid/common";
+import { MovieAudioTrack, MovieCategory, MovieDetails, MovieEdition, MovieItem, MovieItemUpdate, MovieMatchCandidate, MovieSubtitle } from "@vid/common";
 import { readdir } from "fs/promises";
 import path from "path";
 import { homeVideoConfig } from "../home-video/home-video.config";
@@ -55,7 +55,7 @@ const kindOf = (item: ScannedItem): TmdbKind => (item.kind === "episode" ? "tv" 
 const matchKind = (item: ScannedItem, match: MovieMatch | undefined): TmdbKind => match?.kind ?? kindOf(item);
 
 /** An episode has the match of its series, so all its episodes share one entry. */
-const matchKey = (item: ScannedItem): string => (item.kind === "episode" ? seriesKey(item.series as string) : `movie:${item.category}/${item.file}`);
+const matchKey = (item: ScannedItem): string => (item.kind === "episode" ? seriesKey(item.series as string) : `movie:${item.category}/${item.defaultFile}`);
 
 const seriesKey = (series: string): string => `series:${series}`;
 
@@ -150,6 +150,9 @@ const subtitleOf = (scanned: ScannedItem, metadata: MovieMetadata | undefined, s
 const toItem = (
     scanned: ScannedItem,
     metadata: MovieMetadata | undefined,
+    /** The metadata of the default edition, where the title and the year of a film are kept for all its editions. */
+    film: MovieMetadata | undefined,
+    editions: MovieEdition[] | null,
     series: MovieMetadata | undefined,
     match: MovieMatch | undefined,
     posters: Set<string>
@@ -157,12 +160,14 @@ const toItem = (
     id: scanned.id,
     category: scanned.category,
     kind: scanned.kind,
-    title: metadata?.title ?? scanned.title,
-    year: metadata?.year !== undefined ? metadata.year : scanned.year,
+    title: film?.title ?? scanned.title,
+    year: film?.year !== undefined ? film.year : scanned.year,
     series: scanned.series,
     season: scanned.season,
     episode: scanned.episode,
     file: scanned.file,
+    edition: scanned.edition,
+    editions,
     durationSeconds: scanned.durationSeconds,
     width: scanned.width,
     height: scanned.height,
@@ -179,9 +184,30 @@ const toItem = (
     hasPoster: match?.posterFile != null && posters.has(match.posterFile),
 });
 
+/** The films that have two or more editions, with their editions by the file of the default one. The default is first, then the others by label. */
+const editionsOf = (items: ScannedItem[]): Map<string, MovieEdition[]> => {
+    const groups = new Map<string, ScannedItem[]>();
+    for (const item of items.filter((candidate) => candidate.kind === "movie")) {
+        const key = `${item.category}/${item.defaultFile}`;
+        groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const editions = new Map<string, MovieEdition[]>();
+    for (const [key, group] of groups) {
+        if (group.length > 1) {
+            const sorted = [...group].sort(
+                (a, b) => Number(a.file !== a.defaultFile) - Number(b.file !== b.defaultFile) || (a.edition ?? "").localeCompare(b.edition ?? "")
+            );
+            editions.set(key, sorted.map((item) => ({ id: item.id, label: item.edition ?? "Theatrical" })));
+        }
+    }
+    return editions;
+};
+
 /** The movies: what the scan finds in the folders of the categories, with the metadata the user has set. */
 export class MovieService {
     private scanned = new Map<string, ScannedItem>();
+    /** The editions of the films that have two or more, by the file of the default edition, the default first. */
+    private editionsByDefault = new Map<string, MovieEdition[]>();
     private readonly store = new MetadataStore<MovieMetadata>("movie", movieConfig.metadataFile);
     private readonly matches = new MetadataStore<MovieMatch>("movie match", movieConfig.matchFile);
     /** The poster files that are in the posters folder. */
@@ -229,6 +255,7 @@ export class MovieService {
             }
         }
         this.scanned = new Map(items.map((item) => [item.id, item]));
+        this.editionsByDefault = editionsOf(items);
         // An empty scan is not saved: the drive may just not be there, and the cache is then still good.
         if (items.length > 0) {
             await writeJsonFile(cacheFile, items, true);
@@ -254,6 +281,10 @@ export class MovieService {
         // One item per match key: the episodes of a series share a key, and the series is looked up once, not once per episode.
         const wanted = new Map<string, ScannedItem>();
         for (const item of this.scanned.values()) {
+            // The editions of a film share the match of the default one.
+            if (item.file !== item.defaultFile) {
+                continue;
+            }
             const key = matchKey(item);
             if (!wanted.has(key)) {
                 wanted.set(key, item);
@@ -297,7 +328,7 @@ export class MovieService {
 
     /** The entry that surely is the item, and where it is. A film that TMDB does not list as a film may be a TV film or a miniseries there. */
     private async findEntry(item: ScannedItem): Promise<{ kind: TmdbKind; entry: TmdbEntry } | undefined> {
-        const metadata = this.store.getMetadata(`${item.category}/${item.file}`);
+        const metadata = this.store.getMetadata(`${item.category}/${item.defaultFile}`);
         const title = item.kind === "episode" ? (item.series as string) : (metadata?.title ?? item.title);
         const year = item.kind === "episode" ? null : metadata?.year !== undefined ? metadata.year : item.year;
         const kinds: TmdbKind[] = item.kind === "episode" ? ["tv"] : ["movie", "tv"];
@@ -395,6 +426,8 @@ export class MovieService {
         return toItem(
             item,
             this.store.getMetadata(`${item.category}/${item.file}`),
+            this.store.getMetadata(`${item.category}/${item.defaultFile}`),
+            this.editionsByDefault.get(`${item.category}/${item.defaultFile}`) ?? null,
             item.kind === "episode" ? this.store.getMetadata(seriesKey(item.series as string)) : undefined,
             this.matches.getMetadata(matchKey(item)),
             this.posters
@@ -409,7 +442,8 @@ export class MovieService {
     }
 
     list(category?: MovieCategory): MovieItem[] {
-        return [...this.scanned.values()].filter((item) => !category || item.category === category).map((item) => this.toMovieItem(item));
+        // A film is listed once, as its default edition.
+        return [...this.scanned.values()].filter((item) => item.file === item.defaultFile && (!category || item.category === category)).map((item) => this.toMovieItem(item));
     }
 
     get(id: string): MovieItem | undefined {
@@ -423,7 +457,8 @@ export class MovieService {
         if (!this.store.canSave()) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
         }
-        this.store.updateMetadata(`${item.category}/${item.file}`, change);
+        // The title and the year are the film's, whichever edition is asked.
+        this.store.updateMetadata(`${item.category}/${item.defaultFile}`, change);
         this.search.reindex();
         return this.toMovieItem(item);
     }

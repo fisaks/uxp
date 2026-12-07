@@ -13,6 +13,10 @@ export type ScannedItem = {
     kind: "movie" | "episode";
     title: string;
     year: number | null;
+    /** The label of the edition the file is, null for a file with no label (and for an episode). */
+    edition: string | null;
+    /** The file of the default edition of the film, which is this file when it is the default or when the film has one file. */
+    defaultFile: string;
     series: string | null;
     season: number | null;
     episode: number | null;
@@ -89,6 +93,8 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
             kind: entry.kind,
             title: entry.title,
             year: entry.kind === "movie" ? entry.year : null,
+            edition: entry.kind === "movie" ? entry.edition : null,
+            defaultFile: file,
             series: entry.kind === "episode" ? entry.series : null,
             season: entry.kind === "episode" ? entry.season : null,
             episode: entry.kind === "episode" ? entry.episode : null,
@@ -96,5 +102,24 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
             subtitleFiles: subtitlesOf(file, files),
         });
     }
+    markDefaultEditions(items);
     return items;
+};
+
+/**
+ * Points the editions of each film at the default one: the file with no label, else the oldest. The editions of a film are the files
+ * that share its title and year.
+ */
+const markDefaultEditions = (items: ScannedItem[]): void => {
+    const films = new Map<string, ScannedItem[]>();
+    for (const item of items.filter((candidate) => candidate.kind === "movie")) {
+        const key = `${item.title.toLowerCase()}|${item.year ?? ""}`;
+        films.set(key, [...(films.get(key) ?? []), item]);
+    }
+    for (const editions of films.values()) {
+        const first = [...editions].sort((a, b) => Number(a.edition !== null) - Number(b.edition !== null) || a.mtimeMs - b.mtimeMs)[0];
+        for (const item of editions) {
+            item.defaultFile = first.file;
+        }
+    }
 };

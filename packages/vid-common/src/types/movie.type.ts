@@ -56,6 +56,14 @@ export type MovieDetails = {
     episodes: number | null;
 };
 
+/** One of the editions (cuts) of a film. */
+export type MovieEdition = {
+    /** The id of the item of the edition. */
+    id: string;
+    /** What the selector shows: the label of the edition, "Theatrical" for the file that has none. */
+    label: string;
+};
+
 /** A film or an episode. */
 export type MovieItem = {
     /** Names the item in the API: `m` and 16 hex characters made from the category and the path of its file. */
@@ -70,6 +78,10 @@ export type MovieItem = {
     episode: number | null;
     /** The path of the file, relative to the folder of its category. */
     file: string;
+    /** The label of the edition the file is, null for a file with no label. */
+    edition: string | null;
+    /** All the editions of the film, the default first, only when it has two or more. Null otherwise. */
+    editions: MovieEdition[] | null;
     durationSeconds: number;
     width: number;
     height: number;
