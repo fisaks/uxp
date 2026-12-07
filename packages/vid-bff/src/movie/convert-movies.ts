@@ -1,6 +1,6 @@
 /**
  * Builds the playable movie files from a source folder (the USB master): files the browser can play are copied with faststart,
- * everything else is converted to h264/aac mp4, split films (CD01/CD02) are merged, text subtitles become WebVTT.
+ * everything else is converted to h264/aac mp4, text subtitles become WebVTT.
  * Originals are not kept with the movies. Rerunning skips what is already done.
  *
  *   tsx src/movie/convert-movies.ts --category movies --source ~/media/Movies --dest /movies/Movies [--dry-run] [--only "Mad Max"] [--original-language kor]
@@ -54,7 +54,7 @@ const main = async () => {
             const name = safeName(movie.year ? `${movie.title} (${movie.year})` : movie.title);
             return {
                 label: name,
-                inputs: movie.files,
+                inputs: [movie.file],
                 subtitleFiles: movie.subtitleFiles,
                 output: path.join(dest, name, `${name}.mp4`),
             };

@@ -73,11 +73,7 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
     const found: Array<ParsedMovie | ParsedEpisode> = [...parsed.movies, ...parsed.episodes];
     const items: ScannedItem[] = [];
     for (const entry of found) {
-        // The converter writes one file per film, so a film with several files is not in the movies yet.
-        const file = entry.kind === "movie" ? entry.files[0] : entry.file;
-        if (entry.kind === "movie" && entry.files.length > 1) {
-            continue;
-        }
+        const { file } = entry;
         const { size, mtimeMs } = await stat(path.join(folder, file));
         const known = previous.get(`${category}/${file}`);
         const cached: Cached =

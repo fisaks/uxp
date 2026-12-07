@@ -29,9 +29,9 @@ files a browser and a Chromecast can play (h264 video with aac or Dolby audio in
 | `KidsMovies` | `kids` | Same as `Movies`. It is a tile of its own, not a filter. |
 | `TvSeries` | `tv` | `Series/Season NN/Series - SxxEyy - Title.mp4` |
 
-- A film's title and year are read from its folder name, else from the file name. Release tags, a `-N` suffix and
-  CD, Part and Disc markers are cut away. Files of the same film (`CD01`, `CD02`, `Part1`, `Part2`) are one film,
-  played in order, and several files without part numbers are skipped, not guessed.
+- A film's title and year are read from its folder name, else from the file name. Release tags and a `-N` suffix
+  are cut away. Two files for the same film (same title, year and edition) are skipped, not guessed; a film split
+  over several discs has to be merged by hand.
 - An episode needs the `SxxEyy` marker. The series is the top folder.
 - A `Sample` folder, and files that are not video or subtitles (`.rar`, `.txt`, `.jpg`), are ignored.
 - The scan runs when the BFF starts, and when the scan button on the home page is pressed, see `library.md`.
