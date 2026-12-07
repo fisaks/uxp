@@ -50,4 +50,6 @@ export const sendStopConvert = (job: string, title: number) => socket().sendMess
 export const sendReconvertItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_reconvert", payload: { job, title } });
 export const sendClearTemp = (id: string) => socket().sendMessageAsync({ action: "agent_clear_temp", payload: { id } });
 export const sendReplaceItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_replace", payload: { job, title } });
+export const sendAddEdition = (job: string, title: number, edition: string) =>
+    socket().sendMessageAsync({ action: "rip_item_add_edition", payload: { job, title, edition } });
 export const sendDiscardItem = (job: string, title: number) => socket().sendMessageAsync({ action: "rip_item_discard", payload: { job, title } });

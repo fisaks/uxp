@@ -21,6 +21,8 @@ const RIP_REFUSALS: Record<RipRefusal, string | ((name: string | number | undefi
     nothingToRetry: "There is nothing to try again in this job.",
     discMissing: "Put the disc back in the drive it was ripped in.",
     notReplaceable: "Only a title that failed because the library has its file, and whose new file still exists, can replace it.",
+    notEditable: "Only a film that failed because the library has its file, and whose new file still exists, can be added as an edition.",
+    noEditionLabel: "An edition needs a label.",
     noMediaFolder: "There is no media folder to put the file in.",
     notDiscardable: "Only a title that is done, failed, stopped or waiting can be discarded.",
 };

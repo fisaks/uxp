@@ -1,5 +1,6 @@
 import {
     Alert,
+    Autocomplete,
     Box,
     Button,
     Card,
@@ -12,15 +13,16 @@ import {
     DialogTitle,
     LinearProgress,
     Stack,
+    TextField,
     Typography,
 } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
-import { MovieCategory, RIP_UPLOAD_STAGE, RipItem, RipItemState, RipJob } from "@vid/common";
+import { EDITION_LABELS, MovieCategory, RIP_UPLOAD_STAGE, RipItem, RipItemState, RipJob } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
 import { sizeText, speedText } from "./DiscIdentityBlock";
 import { languageText } from "./PlanLanguages";
-import { sendCancelRip, sendDiscardItem, sendReplaceItem, sendReconvertItem, sendRetryJob, sendStopConvert } from "./ripActions";
+import { sendAddEdition, sendCancelRip, sendDiscardItem, sendReplaceItem, sendReconvertItem, sendRetryJob, sendStopConvert } from "./ripActions";
 import { useActionError } from "./useActionError";
 import { selectJobs } from "./ripSelectors";
 
@@ -96,6 +98,8 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
     const portalContainer = usePortalContainerRef();
     const [confirmDiscard, setConfirmDiscard] = React.useState(false);
     const [confirmReplace, setConfirmReplace] = React.useState(false);
+    const [addEdition, setAddEdition] = React.useState(false);
+    const [edition, setEdition] = React.useState("");
     return (
         <Stack spacing={0.5}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
@@ -117,6 +121,11 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                     {item.state === "failed" && item.libraryTaken && (
                         <Button size="small" variant="outlined" onClick={() => setConfirmReplace(true)}>
                             Replace
+                        </Button>
+                    )}
+                    {item.state === "failed" && item.libraryTaken && job.match.kind === "movie" && (
+                        <Button size="small" variant="outlined" onClick={() => setAddEdition(true)}>
+                            Add as edition
                         </Button>
                     )}
                     {canStop(item) && (
@@ -202,6 +211,35 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                         }}
                     >
                         Replace
+                    </Button>
+                </DialogActions>
+            </Dialog>
+            <Dialog open={addEdition} container={portalContainer.current} onClose={() => setAddEdition(false)}>
+                <DialogTitle>Add {item.file} as another edition</DialogTitle>
+                <DialogContent>
+                    <DialogContentText sx={{ mb: 2 }}>
+                        The file in the library stays. The new file is filed next to it under this label.
+                    </DialogContentText>
+                    <Autocomplete
+                        freeSolo
+                        size="small"
+                        options={EDITION_LABELS}
+                        inputValue={edition}
+                        onInputChange={(_event, next) => setEdition(next)}
+                        slotProps={{ popper: { container: portalContainer.current } }}
+                        renderInput={(params) => <TextField {...params} label="Edition" />}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAddEdition(false)}>Cancel</Button>
+                    <Button
+                        disabled={!edition.trim()}
+                        onClick={() => {
+                            setAddEdition(false);
+                            run(() => sendAddEdition(job.id, item.title, edition.trim()));
+                        }}
+                    >
+                        Add
                     </Button>
                 </DialogActions>
             </Dialog>

@@ -489,6 +489,44 @@ export class RipQueue {
         }
     }
 
+    /**
+     * For a film that failed because the library has its file already: the new file is filed next to the old one as another edition, under
+     * `edition` (`Title (Year) - Edition.mp4`). The old file stays. The new file is checked and filed again, or made again from the MKV when VID
+     * has lost the MP4.
+     */
+    addEdition(job: string, title: number, edition: string) {
+        const found = this.jobs.find((candidate) => candidate.id === job);
+        const item = found?.items.find((candidate) => candidate.title === title);
+        const id = key(job, title);
+        if (!found || !item || item.state !== "failed" || !item.libraryTaken || found.match.kind !== "movie") {
+            throw invalidState("notEditable", "Only a film that failed because the library has its file already can be added as an edition");
+        }
+        const label = edition.trim();
+        if (!label) {
+            throw invalidState("noEditionLabel", "An edition needs a label");
+        }
+        const folder = this.deps.library.folder(item.category);
+        if (!folder) {
+            throw notReady("noMediaFolder", "There is no media folder to put the file in");
+        }
+        if (!this.ingested.has(id) && !this.probes.has(id)) {
+            throw invalidState("notEditable", "The new file is gone: neither VID nor the agent has it");
+        }
+        const file = filmFile(found.match.title, found.match.year, label);
+        if (this.pending(item.category, file) || fs.existsSync(path.join(folder, file))) {
+            throw refuse(ErrorCodes.ALREADY_EXISTS, "pending", `${file} is in the library or on its way there already`, { name: file });
+        }
+        const staged = this.ingested.get(id);
+        if (!staged) {
+            // The agent's own MP4 is dropped by the reconversion: send first, so that an offline agent refuses before the item changes.
+            this.reconvert(job, title);
+        }
+        this.set(item, { file, error: undefined, ...(staged && { state: "converting" as const }) });
+        if (staged) {
+            void this.finish(found, item);
+        }
+    }
+
     /** Takes the item off its job: its episode is free again. The job goes with its last item. */
     discard(job: string, title: number) {
         const found = this.jobs.find((candidate) => candidate.id === job);

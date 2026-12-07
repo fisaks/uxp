@@ -507,6 +507,11 @@ class AgentService {
         this.queue.replace(job, title);
     }
 
+    /** Files the new file as another edition of the film: see `RipQueue.addEdition`. */
+    addEditionToItem(job: string, title: number, edition: string) {
+        this.queue.addEdition(job, title, edition);
+    }
+
     /** Stops the conversion of the item: see `RipQueue.stopConvert`. */
     stopConvertItem(job: string, title: number) {
         this.queue.stopConvert(job, title);

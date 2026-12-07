@@ -5,6 +5,7 @@ import {
     DiscIdentifySchema,
     DiscPlanSchema,
     AgentParamsSchema,
+    RipItemEditionSchema,
     RipItemSchema,
     RipJobSchema,
     VideoAppRequestMessage,
@@ -124,6 +125,12 @@ export class AgentHandler {
     @WebSocketAction("rip_item_replace", { authenticate: true, schema: RipItemSchema })
     public async replaceItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_replace">) {
         agentService.replaceItem(message.payload.job, message.payload.title);
+        return {};
+    }
+
+    @WebSocketAction("rip_item_add_edition", { authenticate: true, schema: RipItemEditionSchema })
+    public async addEditionToItem(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"rip_item_add_edition">) {
+        agentService.addEditionToItem(message.payload.job, message.payload.title, message.payload.edition);
         return {};
     }
 

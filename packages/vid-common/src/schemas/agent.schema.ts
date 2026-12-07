@@ -104,6 +104,18 @@ export const RipItemSchema = {
     additionalProperties: false,
 };
 
+/** The payload of the add-edition action of an item: the label the new file gets, e.g. `Director's Cut`. */
+export const RipItemEditionSchema = {
+    type: "object",
+    properties: {
+        job: { type: "string", pattern: "^[0-9a-f]{32}$" },
+        title: { type: "integer", minimum: 0, maximum: 999 },
+        edition: { type: "string", minLength: 1, maxLength: 100 },
+    },
+    required: ["job", "title", "edition"],
+    additionalProperties: false,
+};
+
 /** The body of a rip upload. The size is checked against the limit by the service, so the agent gets FILE_TOO_LARGE and not a validation error. */
 export const RipUploadSchema = {
     body: {

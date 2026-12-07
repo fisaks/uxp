@@ -250,7 +250,7 @@ export type RipItem = {
     /** Series only. */
     episode?: number;
     category: MovieCategory;
-    /** Where the converted file goes, inside the folder of the category, e.g. `Title (2001)/Title (2001).mp4`. Decided when the job is made and never changed. */
+    /** Where the converted file goes, inside the folder of the category, e.g. `Title (2001)/Title (2001).mp4`. Decided when the job is made; only Add as edition changes it, for a film whose file the library has already. */
     file: string;
     state: RipItemState;
     /** 0 to 100 of the step the item is in. Not saved. */
@@ -653,6 +653,11 @@ export type RipItemParams = {
     title: number;
 };
 
+export type RipItemEditionParams = RipItemParams & {
+    /** The label of the new edition, e.g. `Director's Cut`. */
+    edition: string;
+};
+
 export type RipJobParams = {
     /** The `id` of the job. */
     job: string;
@@ -682,4 +687,6 @@ export type RipRefusal =
     | "discMissing"
     | "notDiscardable"
     | "notReplaceable"
+    | "notEditable"
+    | "noEditionLabel"
     | "noMediaFolder";
