@@ -1,6 +1,15 @@
 import { AppErrorV2, AppLogger, tryReadJsonFile, writeJsonFile } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { MovieAudioTrack, MovieCategory, MovieDetails, MovieEdition, MovieItem, MovieItemUpdate, MovieMatchCandidate, MovieSubtitle } from "@vid/common";
+import {
+    MovieAudioTrack,
+    MovieCategory,
+    MovieDetails,
+    MovieEdition,
+    MovieItem,
+    MovieItemUpdate,
+    MovieMatchCandidate,
+    MovieSubtitle,
+} from "@vid/common";
 import { readdir } from "fs/promises";
 import path from "path";
 import { homeVideoConfig } from "../home-video/home-video.config";
@@ -56,7 +65,8 @@ const kindOf = (item: ScannedItem): TmdbKind => (item.kind === "episode" ? "tv" 
 const matchKind = (item: ScannedItem, match: MovieMatch | undefined): TmdbKind => match?.kind ?? kindOf(item);
 
 /** An episode has the match of its series, so all its episodes share one entry. */
-const matchKey = (item: ScannedItem): string => (item.kind === "episode" ? seriesKey(item.series as string) : `movie:${item.category}/${item.defaultFile}`);
+const matchKey = (item: ScannedItem): string =>
+    item.kind === "episode" ? seriesKey(item.series as string) : `movie:${item.category}/${item.defaultFile}`;
 
 const seriesKey = (series: string): string => `series:${series}`;
 
@@ -185,7 +195,10 @@ const toItem = (
     hasPoster: match?.posterFile != null && posters.has(match.posterFile),
 });
 
-/** The films that have two or more editions, with their editions by the file of the default one. The default is first, then the others by label. */
+/** The runtime to sort by: a file with no known runtime goes last. */
+const runtimeOrder = (durationSeconds: number): number => (durationSeconds > 0 ? durationSeconds : Infinity);
+
+/** The films that have two or more editions, with their editions by the file of the default one. The default is first, then the others by runtime, shortest first, and by label when the runtime is the same. */
 const editionsOf = (items: ScannedItem[]): Map<string, MovieEdition[]> => {
     const groups = new Map<string, ScannedItem[]>();
     for (const item of items.filter((candidate) => candidate.kind === "movie")) {
@@ -196,9 +209,15 @@ const editionsOf = (items: ScannedItem[]): Map<string, MovieEdition[]> => {
     for (const [key, group] of groups) {
         if (group.length > 1) {
             const sorted = [...group].sort(
-                (a, b) => Number(a.file !== a.defaultFile) - Number(b.file !== b.defaultFile) || (a.edition ?? "").localeCompare(b.edition ?? "")
+                (a, b) =>
+                    Number(a.file !== a.defaultFile) - Number(b.file !== b.defaultFile) ||
+                    runtimeOrder(a.durationSeconds) - runtimeOrder(b.durationSeconds) ||
+                    (a.edition ?? "").localeCompare(b.edition ?? "")
             );
-            editions.set(key, sorted.map((item) => ({ id: item.id, label: item.edition ?? "Theatrical" })));
+            editions.set(
+                key,
+                sorted.map((item) => ({ id: item.id, label: item.edition ?? "Theatrical" }))
+            );
         }
     }
     return editions;
@@ -346,7 +365,14 @@ export class MovieService {
 
     private async keepMatch(key: string, kind: TmdbKind, entry: TmdbEntry): Promise<void> {
         const posterFile = entry.posterPath ? posterFileName(kind, entry.id) : null;
-        this.matches.updateMetadata(key, { tmdbId: entry.id, kind, overview: entry.overview, rating: entry.rating, posterFile, details: entry.details });
+        this.matches.updateMetadata(key, {
+            tmdbId: entry.id,
+            kind,
+            overview: entry.overview,
+            rating: entry.rating,
+            posterFile,
+            details: entry.details,
+        });
         if (posterFile) {
             await this.fetchPoster(kind, entry.id, posterFile, entry);
         }
@@ -392,7 +418,14 @@ export class MovieService {
         }
         const key = matchKey(item);
         if (tmdbId === null) {
-            this.matches.updateMetadata(key, { tmdbId: null, kind: undefined, overview: null, rating: null, posterFile: null, details: undefined });
+            this.matches.updateMetadata(key, {
+                tmdbId: null,
+                kind: undefined,
+                overview: null,
+                rating: null,
+                posterFile: null,
+                details: undefined,
+            });
         } else {
             if (!tmdbClient.available()) {
                 throw new AppErrorV2({ code: ErrorCodes.SERVICE_NOT_CONFIGURED, message: "TMDB is not set up" });
@@ -444,7 +477,9 @@ export class MovieService {
 
     list(category?: MovieCategory): MovieItem[] {
         // A film is listed once, as its default edition.
-        return [...this.scanned.values()].filter((item) => item.file === item.defaultFile && (!category || item.category === category)).map((item) => this.toMovieItem(item));
+        return [...this.scanned.values()]
+            .filter((item) => item.file === item.defaultFile && (!category || item.category === category))
+            .map((item) => this.toMovieItem(item));
     }
 
     get(id: string): MovieItem | undefined {
@@ -534,7 +569,9 @@ export class MovieService {
         moveToTrash(folder, item.file);
         this.scanned.delete(id);
         const own = this.store.deleteMetadata(`${item.category}/${item.file}`);
-        const rest = [...this.scanned.values()].filter((other) => other.kind === "movie" && other.category === item.category && other.defaultFile === item.defaultFile);
+        const rest = [...this.scanned.values()].filter(
+            (other) => other.kind === "movie" && other.category === item.category && other.defaultFile === item.defaultFile
+        );
         if (rest.length === 0) {
             this.matches.deleteMetadata(oldKey);
         } else if (item.file === item.defaultFile) {
