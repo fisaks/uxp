@@ -79,6 +79,13 @@ export class MovieController {
         return movieService.update(req.params.id, req.body);
     }
 
+    /** Deletes an edition of a film (the film, when it has one): the file goes to the trash for 30 days. */
+    @Route("delete", "/movies/items/:id", { authenticate: true, schema: MovieItemParamsSchema })
+    async deleteItem(req: FastifyRequest<{ Params: MovieItemParams }>, reply: FastifyReply) {
+        movieService.removeEdition(req.params.id);
+        return reply.code(204).send();
+    }
+
     /** Sets the audio track of a film. A Chromecast that plays the film loads it again with the new track, from where it is. */
     @Route("put", "/movies/items/:id/audio", { authenticate: true, schema: MovieAudioUpdateSchema })
     async updateAudio(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieAudioUpdate }>): Promise<MovieItem> {

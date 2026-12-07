@@ -30,11 +30,9 @@ import { discSignature } from "./disc-signature";
 import { checkPlan } from "./plan-disc";
 import { planConversion } from "../movie/convert-plan";
 import { episodeFile, filmFile } from "../movie/library-name";
-import { TRASH_FOLDER } from "../movie/movie.config";
+import { moveToTrash } from "../movie/trash";
 
 const SAVE_DELAY_MS = 500;
-/** A file that Replace has moved out of the library is kept in the trash for 30 days (2 592 000 s, 2 592 000 000 ms). */
-const TRASH_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** A job that is all done or canceled is kept this long for the user to see: 7 days (604 800 s, 604 800 000 ms). */
 const FINISHED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A converted file may differ from the length the source had by this much: 5 s, or 2 %, whichever is more. */
@@ -482,7 +480,7 @@ export class RipQueue {
             // The agent's own MP4 is dropped by the reconversion: send first, so that an offline agent refuses before the library changes.
             this.reconvert(job, title);
         }
-        this.moveToTrash(folder, item.file);
+        moveToTrash(folder, item.file);
         if (staged) {
             this.set(item, { state: "converting", error: undefined });
             void this.finish(found, item);
@@ -764,30 +762,6 @@ export class RipQueue {
         const audio = info.streams.filter((stream) => stream.codec_type === "audio").length;
         if (audio !== expected.audioTracks) {
             throw new Error(`The converted file has ${audio} audio tracks, it should have ${expected.audioTracks}`);
-        }
-    }
-
-    /** Moves the file in the library and the subtitle files next to it into the trash folder of the category, and removes what has been there too long. */
-    private moveToTrash(folder: string, file: string) {
-        const trash = path.join(folder, TRASH_FOLDER);
-        fs.mkdirSync(trash, { recursive: true });
-        const dir = path.join(folder, path.dirname(file));
-        const stem = path.basename(file, path.extname(file));
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const now = new Date();
-        const old = fs
-            .readdirSync(dir)
-            .filter((name) => name === path.basename(file) || (name.startsWith(`${stem}.`) && name.toLowerCase().endsWith(".vtt")));
-        for (const name of old) {
-            const target = path.join(trash, `${stamp}-${name}`);
-            fs.renameSync(path.join(dir, name), target);
-            // The time in the trash counts from now, not from when the file was written.
-            fs.utimesSync(target, now, now);
-        }
-        for (const name of fs.readdirSync(trash)) {
-            if (Date.now() - fs.statSync(path.join(trash, name)).mtimeMs > TRASH_KEEP_MS) {
-                fs.rmSync(path.join(trash, name), { force: true });
-            }
         }
     }
 

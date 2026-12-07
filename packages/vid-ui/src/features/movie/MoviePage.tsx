@@ -8,6 +8,7 @@ import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
+import { EditionDelete } from "./EditionDelete";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
@@ -110,6 +111,16 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 </ToggleButton>
                             ))}
                         </ToggleButtonGroup>
+                    )}
+                    {item.editions && (
+                        <Box sx={{ mb: 2 }}>
+                            <EditionDelete
+                                edition={item.editions.find((e) => e.id === edition.id) ?? item.editions[0]}
+                                isDefault={edition.id === item.id}
+                                category={category}
+                                onDeleted={() => pick(item.id)}
+                            />
+                        </Box>
                     )}
                     <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}

@@ -26,6 +26,11 @@ export const movieApi = vidApi.injectEndpoints({
             query: (id) => ({ url: apiUrl(`movies/items/${id}`) }),
             providesTags: ["Movies"],
         }),
+        /** Deletes an edition of a film: its file goes to the trash for 30 days. */
+        deleteMovieEdition: builder.mutation<void, string>({
+            query: (id) => ({ url: apiUrl(`movies/items/${id}`), method: "DELETE" }),
+            invalidatesTags: ["Movies"],
+        }),
         /** Starts a scan of the media folders. The status tells when it is done. */
         scanLibrary: builder.mutation<void, void>({
             query: () => ({ url: apiUrl("library/scan"), method: "POST" }),
@@ -76,6 +81,7 @@ export const {
     useScanLibraryMutation,
     useGetMovieItemsQuery,
     useGetMovieItemQuery,
+    useDeleteMovieEditionMutation,
     useSearchMoviesQuery,
     useSearchMovieMatchesQuery,
     useSetMovieMatchMutation,

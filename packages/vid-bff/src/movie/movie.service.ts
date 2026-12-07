@@ -9,8 +9,9 @@ import { movieConfig } from "./movie.config";
 import { pickMatch } from "./movie-matcher";
 import { audioTrackFile } from "./audio-remux";
 import { movieSearch } from "./movie-search";
-import { ScannedItem, scanCategory } from "./movie-scanner";
+import { markDefaultEditions, ScannedItem, scanCategory } from "./movie-scanner";
 import { posterFileName, TmdbEntry, tmdbClient, TmdbKind } from "./tmdb-client";
+import { moveToTrash } from "./trash";
 import { scanTracker } from "../library/scan-tracker";
 
 const SCAN_CACHE_FILE = "movie-scan.json";
@@ -513,6 +514,43 @@ export class MovieService {
             this.store.updateMetadata(`${item.category}/${item.file}`, { subtitle });
         }
         return this.toMovieItem(item);
+    }
+
+    /**
+     * Deletes an edition of a film: its file and subtitle files go to the trash for 30 days, and the film's own data (title, year, TMDB
+     * entry) stays with the film. When the default edition is deleted the oldest one left becomes the default. Deleting the only edition
+     * removes the film. A Chromecast queue that still has it skips it, as a file that is gone cannot be found.
+     */
+    removeEdition(id: string): void {
+        const item = this.requireItem(id);
+        if (item.kind !== "movie") {
+            throw new AppErrorV2({ code: ErrorCodes.FORBIDDEN, message: "Only a film can be deleted" });
+        }
+        const folder = movieConfig.folder(item.category);
+        if (!folder || !this.store.canSave() || !this.matches.canSave()) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
+        }
+        const oldKey = matchKey(item);
+        moveToTrash(folder, item.file);
+        this.scanned.delete(id);
+        const own = this.store.deleteMetadata(`${item.category}/${item.file}`);
+        const rest = [...this.scanned.values()].filter((other) => other.kind === "movie" && other.category === item.category && other.defaultFile === item.defaultFile);
+        if (rest.length === 0) {
+            this.matches.deleteMetadata(oldKey);
+        } else if (item.file === item.defaultFile) {
+            markDefaultEditions(rest);
+            const next = rest[0];
+            // What the film has of its own (title, year) was kept under the file of the default edition.
+            if (own) {
+                this.store.updateMetadata(`${next.category}/${next.defaultFile}`, own);
+            }
+            const match = this.matches.deleteMetadata(oldKey);
+            if (match) {
+                this.matches.updateMetadata(matchKey(next), match);
+            }
+        }
+        this.editionsByDefault = editionsOf([...this.scanned.values()]);
+        this.search.reindex();
     }
 
     /** The file of the item on disk, undefined when there is no such item. */

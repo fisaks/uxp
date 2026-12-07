@@ -106,7 +106,7 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
  * Points the editions of each film at the default one: the file with no label, else the oldest. The editions of a film are the files
  * that share its title and year.
  */
-const markDefaultEditions = (items: ScannedItem[]): void => {
+export const markDefaultEditions = (items: ScannedItem[]): void => {
     const films = new Map<string, ScannedItem[]>();
     for (const item of items.filter((candidate) => candidate.kind === "movie")) {
         const key = `${item.title.toLowerCase()}|${item.year ?? ""}`;
