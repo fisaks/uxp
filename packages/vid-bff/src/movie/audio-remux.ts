@@ -40,14 +40,15 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
     const indexed = `${target}.indexed.mp4`;
     try {
         // Only the first video and the one audio track. A browser plays the first audio track of a file and cannot switch.
+        // No chapters either: the mp4 muxer would write them as a text track, which a browser can stall on.
         // The track is copied as it is, or for a device that cannot play surround sound encoded again as stereo.
         const audio = stereo ? ["-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "160k"] : ["-c", "copy"];
         // Fragmented, so the start of the file can be played while ffmpeg is still writing the rest.
         const fragments = "frag_keyframe+empty_moov+delay_moov+default_base_moof";
-        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, ...audio, "-movflags", fragments, partial]);
+        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, "-map_chapters", "-1", ...audio, "-movflags", fragments, partial]);
         // A browser seeks in a fragmented file only with an index (sidx) at the start; without it Chrome loops on small range requests.
         // The index cannot be written while the file grows, so a quick copy of the finished file adds it. The growing file stays for the streams reading it.
-        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+default_base_moof+global_sidx", indexed]);
+        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed]);
         await rename(indexed, target);
         await rm(partial, { force: true });
         return target;
