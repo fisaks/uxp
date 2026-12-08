@@ -146,7 +146,7 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
                 </Stack>
                 {subtitles.some((stream) => !isTextSubtitle(stream)) && (
                     <Typography variant="caption" color="text.secondary">
-                        Picture subtitles on a DVD are read into text (about 20 seconds per language), for English, Swedish and Finnish; other languages and Blu-ray pictures are not converted yet.
+                        Picture subtitles are read into text, for English, Swedish and Finnish: about 20 seconds per language on a DVD and about 2 minutes per language on a Blu-ray. Other languages are not converted yet.
                     </Typography>
                 )}
             </Stack>
