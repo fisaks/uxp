@@ -187,6 +187,8 @@ export type DiscPlan = {
     titles: TitlePlan[];
     /** The languages (ISO 639-2) whose audio is kept, one track each. The original language of the match is always one. */
     audioLanguages: string[];
+    /** The language (ISO 639-2) the user made the default (first) track instead of the original language of the match. Always one of `audioLanguages`. */
+    defaultAudioLanguage?: string;
     /** The languages (ISO 639-2) whose subtitles are kept. */
     subtitleLanguages: string[];
     /** A film only: it goes to the kids' movies. */
@@ -283,6 +285,8 @@ export type RipJob = {
     match: Pick<DiscMatch, "tmdbId" | "kind" | "title" | "year" | "originalLanguage">;
     season?: number;
     audioLanguages: string[];
+    /** Overrides the original language of the match as the default audio track. */
+    defaultAudioLanguage?: string;
     subtitleLanguages: string[];
     /** Epoch milliseconds. */
     createdAt: number;
@@ -360,6 +364,8 @@ export type DiscPlanParams = AgentDriveParams & {
     /** Without it only the languages and `kids` change: a series stays confirmed. */
     titles?: TitlePlan[];
     audioLanguages?: string[];
+    /** Makes this language the default audio track instead of the original language; it is kept, and the original language is then not forced. */
+    defaultAudioLanguage?: string;
     subtitleLanguages?: string[];
     kids?: boolean;
 };

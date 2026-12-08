@@ -423,19 +423,21 @@ class AgentService {
 
     /**
      * Replaces which titles are ripped and which episode each is, and the languages and the kids' flag. A change of titles makes a series
-     * be confirmed again; a change of the rest does not touch the confirmation. The original language is always kept.
+     * be confirmed again; a change of the rest does not touch the confirmation. The original language is always kept, unless the user has made another language the default.
      */
-    updatePlan(id: string, drive: string, change: Pick<DiscPlanParams, "titles" | "audioLanguages" | "subtitleLanguages" | "kids">) {
+    updatePlan(id: string, drive: string, change: Pick<DiscPlanParams, "titles" | "audioLanguages" | "defaultAudioLanguage" | "subtitleLanguages" | "kids">) {
         const disc = this.doneDisc(id, drive);
         const plan = this.plans.get(id)?.get(drive);
         if (!disc || !plan || change.titles?.some((title) => !disc.titles.some((t) => t.index === title.index))) {
             throw invalidState("noPlan", "There is no such plan or title");
         }
-        const original = plan.match.originalLanguage;
+        const defaultAudioLanguage = change.defaultAudioLanguage ?? plan.defaultAudioLanguage;
+        const forced = defaultAudioLanguage ?? plan.match.originalLanguage;
         const audioLanguages = change.audioLanguages ?? plan.audioLanguages;
         const changed: DiscPlan = {
             ...plan,
-            audioLanguages: original && !audioLanguages.includes(original) ? [original, ...audioLanguages] : audioLanguages,
+            defaultAudioLanguage,
+            audioLanguages: forced && !audioLanguages.includes(forced) ? [forced, ...audioLanguages] : audioLanguages,
             subtitleLanguages: change.subtitleLanguages ?? plan.subtitleLanguages,
             kids: plan.match.kind === "movie" ? (change.kids ?? plan.kids) : undefined,
         };

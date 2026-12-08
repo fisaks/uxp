@@ -34,7 +34,7 @@ export const videoFilter = (info: ProbeResult): string => {
 
 /** What a conversion keeps of the source: the audio and subtitle languages (ISO 639-2), and the language of the film. */
 export type KeepOptions = {
-    /** The film's own language; without it the first audio track is taken for it. */
+    /** The language whose track goes first (the default): the film's own language, or the one the user chose instead. Without it the first audio track is taken. */
     originalLanguage?: string | null;
     audioLanguages: string[];
     subtitleLanguages: string[];

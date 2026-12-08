@@ -67,6 +67,7 @@ export const DiscPlanSchema = {
         id: { type: "string", pattern: ID_PATTERN },
         drive: { type: "string", pattern: "^[A-Z]:$" },
         audioLanguages: { type: "array", maxItems: 20, items: { type: "string", pattern: "^[a-z]{3}$" } },
+        defaultAudioLanguage: { type: "string", pattern: "^[a-z]{3}$" },
         subtitleLanguages: { type: "array", maxItems: 20, items: { type: "string", pattern: "^[a-z]{3}$" } },
         kids: { type: "boolean" },
         titles: {

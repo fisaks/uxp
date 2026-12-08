@@ -225,6 +225,7 @@ export class RipQueue {
             match: { tmdbId: match.tmdbId, kind: match.kind, title: match.title, year: match.year, originalLanguage: match.originalLanguage },
             season: plan.season,
             audioLanguages: plan.audioLanguages,
+            defaultAudioLanguage: plan.defaultAudioLanguage,
             subtitleLanguages: plan.subtitleLanguages,
             createdAt: Date.now(),
             items,
@@ -655,7 +656,7 @@ export class RipQueue {
     private expectedAudio(job: RipJob, disc: ClassifiedDisc) {
         for (const item of job.items) {
             const streams = disc.titles.find((title) => title.index === item.title)?.streams.filter((stream) => stream.type === "audio") ?? [];
-            this.plannedAudio.set(key(job.id, item.title), selectAudio(streams, { originalLanguage: job.match.originalLanguage, wanted: job.audioLanguages }).length);
+            this.plannedAudio.set(key(job.id, item.title), selectAudio(streams, { originalLanguage: job.defaultAudioLanguage ?? job.match.originalLanguage, wanted: job.audioLanguages }).length);
         }
     }
 
@@ -685,7 +686,7 @@ export class RipQueue {
     /** Asks the agent to convert the title. False when it was not possible, and the item has failed. */
     private convert(job: RipJob, item: RipItem, probe: ProbeResult): boolean {
         try {
-            const plan = planConversion([probe], { originalLanguage: job.match.originalLanguage, audioLanguages: job.audioLanguages, subtitleLanguages: job.subtitleLanguages });
+            const plan = planConversion([probe], { originalLanguage: job.defaultAudioLanguage ?? job.match.originalLanguage, audioLanguages: job.audioLanguages, subtitleLanguages: job.subtitleLanguages });
             const planned = this.plannedAudio.get(key(job.id, item.title));
             if (planned !== undefined && planned !== plan.expected.audioTracks) {
                 AppLogger.warn(undefined, { message: `${item.file}: the plan kept ${planned} audio tracks, the file has ${plan.expected.audioTracks} to keep` });
