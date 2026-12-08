@@ -28,3 +28,7 @@ export const sendSubtitleLines = (item: string, language: string) =>
 /** Rewrites the subtitle file with the times moved, and stretched when the last line is given too. */
 export const sendSubtitleRetime = (params: SubtitleRetimeParams) =>
     socket().sendMessageAsync({ action: "subtitle_retime", payload: params });
+
+/** Deletes a downloaded subtitle and remembers its file as a bad fit for the item. The library is scanned again. */
+export const sendSubtitleRemove = (item: string, language: string) =>
+    socket().sendMessageAsync({ action: "subtitle_remove", payload: { item, language } });

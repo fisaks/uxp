@@ -25,6 +25,8 @@ export type RankedSubtitleCandidate = SubtitleCandidate & {
     runtime?: { seconds: number; fits: boolean };
     /** True when the user removed this file from the item as a bad fit. It is never the best match, and can still be picked by hand. */
     rejected?: boolean;
+    /** Set when this file was downloaded for the item and did not fit the video (its entry is on the queue page as needs-attention), with the fit it got, 0..1. It is never the best match, and can still be picked by hand. */
+    tried?: { score: number };
 };
 
 /** What a search found, and which of it VID would take for "best match" (the same pick a bulk request makes). Missing when there is nothing. */

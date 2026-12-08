@@ -165,8 +165,16 @@ export class SubtitleDownloadService {
         }
         const candidates = await client.search(request);
         const rejected = this.rejectedIds(itemId, language);
-        const ranked = rankCandidates(candidates, item).map((c) => (rejected.has(c.fileId) ? { ...c, rejected: true } : c));
-        return { candidates: ranked, bestFileId: pickCandidate(candidates.filter((c) => !rejected.has(c.fileId)), item)?.fileId };
+        const tried = this.triedScores(itemId, language);
+        const ranked = rankCandidates(candidates, item).map((c) => ({
+            ...c,
+            ...(rejected.has(c.fileId) ? { rejected: true } : {}),
+            ...(tried.has(c.fileId) ? { tried: { score: tried.get(c.fileId)! } } : {}),
+        }));
+        return {
+            candidates: ranked,
+            bestFileId: pickCandidate(candidates.filter((c) => !rejected.has(c.fileId) && !tried.has(c.fileId)), item)?.fileId,
+        };
     }
 
     /** Queues the entries that can be: one that is refused is reported and the others are queued. */
@@ -297,6 +305,16 @@ export class SubtitleDownloadService {
         }
         AppLogger.info(undefined, { message: `[Subtitles] ${label(this.requireItem(itemId))} (${canonical}) file ${fileId} removed and rejected` });
         await this.deps.library.scan();
+    }
+
+    /** The files of the item that were downloaded and did not fit the video, with the fit they got: the needs-attention entries of the queue. */
+    private triedScores(itemId: string, language: string): Map<number, number> {
+        const canonical = canonicalLanguage(language);
+        return new Map(
+            this.downloads
+                .filter((d) => d.item === itemId && d.language === canonical && d.state === "needs-attention")
+                .flatMap((d) => (d.fileId !== undefined && d.score !== undefined ? [[d.fileId, d.score] as const] : []))
+        );
     }
 
     private rejectedIds(itemId: string, language: string): Set<number> {

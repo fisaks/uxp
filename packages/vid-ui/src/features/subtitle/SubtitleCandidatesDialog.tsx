@@ -11,6 +11,8 @@ import {
     ListItem,
     ListItemText,
     Stack,
+    Tab,
+    Tabs,
     ToggleButton,
     ToggleButtonGroup,
     Typography,
@@ -22,8 +24,16 @@ import { formatDuration } from "../home-video/clipFormat";
 import { errorText } from "../../api/errorText";
 import { languageText } from "../rip/PlanLanguages";
 import { sendSubtitleQueue, sendSubtitleSearch } from "./subtitleActions";
+import { SubtitleRemoveTab } from "./SubtitleRemoveTab";
 
-type Props = { item: MovieItem; languages: string[]; onClose: () => void };
+type Props = {
+    item: MovieItem;
+    /** The languages that can be downloaded: the wanted ones the item lacks. Empty without an OpenSubtitles account. */
+    languages: string[];
+    /** The languages of subtitles that were downloaded and can be removed. */
+    removable: string[];
+    onClose: () => void;
+};
 
 const detailText = ({ release, fps, downloads, rating }: SubtitleSearchResult["candidates"][number]) =>
     [release, fps > 0 ? `${fps} fps` : undefined, `${downloads} downloads`, rating > 0 ? `rating ${rating}` : undefined]
@@ -34,9 +44,10 @@ const rejectionError = (rejected: unknown) =>
     errorText(rejected instanceof Error && "error" in rejected ? { error: rejected.error } : rejected);
 
 /** The subtitles of OpenSubtitles for a film or an episode: one button for the best match, and below it the list to pick from. Searching costs no download. */
-export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onClose }) => {
+export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, removable, onClose }) => {
     const portalContainer = usePortalContainerRef();
     // With several languages to pick from, nothing is searched until one is chosen.
+    const [tab, setTab] = useState<"download" | "remove">(languages.length > 0 ? "download" : "remove");
     const [language, setLanguage] = useState<string | undefined>(languages.length === 1 ? languages[0] : undefined);
     const [result, setResult] = useState<SubtitleSearchResult>();
     const [error, setError] = useState<string>();
@@ -62,9 +73,25 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
 
     return (
         <Dialog open container={portalContainer.current} onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle>Download subtitles</DialogTitle>
+            <DialogTitle>Subtitles</DialogTitle>
             <DialogContent>
-                {languages.length > 1 && (
+                {languages.length > 0 && removable.length > 0 && (
+                    <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ mb: 2 }}>
+                        <Tab value="download" label="Download" />
+                        <Tab value="remove" label="Remove" />
+                    </Tabs>
+                )}
+                {tab === "remove" && (
+                    <SubtitleRemoveTab
+                        item={item}
+                        languages={removable}
+                        onRemoved={(removed) => {
+                            setLanguage(removed);
+                            setTab("download");
+                        }}
+                    />
+                )}
+                {tab === "download" && languages.length > 1 && (
                     <ToggleButtonGroup
                         exclusive
                         size="small"
@@ -79,23 +106,23 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
                         ))}
                     </ToggleButtonGroup>
                 )}
-                {error && (
+                {tab === "download" && error && (
                     <Alert severity="error" sx={{ mb: 1 }}>
                         {error}
                     </Alert>
                 )}
-                {!language && <Typography color="text.secondary">Pick a language to search for.</Typography>}
-                {language && !result && !error && <CircularProgress size={24} sx={{ display: "block", mx: "auto", my: 2 }} />}
-                {language && result?.candidates.length === 0 && (
+                {tab === "download" && !language && <Typography color="text.secondary">Pick a language to search for.</Typography>}
+                {tab === "download" && language && !result && !error && <CircularProgress size={24} sx={{ display: "block", mx: "auto", my: 2 }} />}
+                {tab === "download" && language && result?.candidates.length === 0 && (
                     <Typography color="text.secondary">Nothing found for {languageText(language)}.</Typography>
                 )}
-                {result && result.bestFileId !== undefined && (
+                {tab === "download" && result && result.bestFileId !== undefined && (
                     <Typography variant="subtitle2" color="text.secondary">
                         Pick one yourself
                     </Typography>
                 )}
                 <List disablePadding>
-                    {result?.candidates.map((c) => (
+                    {tab === "download" && result?.candidates.map((c) => (
                         <ListItem
                             key={c.fileId}
                             disableGutters
@@ -127,6 +154,10 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
                                             label={`Runtime ${formatDuration(c.runtime.seconds)}`}
                                         />
                                     )}
+                                    {c.tried && (
+                                        <Chip size="small" color="error" label={`Tried: fit ${c.tried.score.toFixed(2)}`} />
+                                    )}
+                                    {c.rejected && <Chip size="small" color="error" label="Removed" />}
                                     {c.trusted && <Chip size="small" color="success" label="Trusted" />}
                                     {c.machineTranslated && <Chip size="small" color="warning" label="Machine translated" />}
                                     {c.hearingImpaired && <Chip size="small" label="Hearing impaired" />}
@@ -141,7 +172,7 @@ export const SubtitleCandidatesDialog: React.FC<Props> = ({ item, languages, onC
                 </List>
             </DialogContent>
             <DialogActions>
-                {result?.bestFileId !== undefined && (
+                {tab === "download" && result?.bestFileId !== undefined && (
                     <Button variant="contained" onClick={() => queue(result.bestFileId)}>
                         Download best match
                     </Button>
