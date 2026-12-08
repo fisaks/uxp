@@ -40,7 +40,8 @@ import { AudioButton } from "../movie/AudioButton";
 import { useSetMovieAudioMutation } from "../movie/movie.api";
 import { filmStreamUrl } from "../movie/movieUrls";
 import { ToggleIconButton } from "../shared/ToggleIconButton";
-import { BrowserPlayerCommand, FromPlayerMessage, openChannel, showMainWindow, ToPlayerMessage } from "./browserPlayerLink";
+import { useReportResume } from "../resume/useReportResume";
+import { BrowserPlayerCommand, FromPlayerMessage, openChannel, PLAYER_TAB_ID, showMainWindow, ToPlayerMessage } from "./browserPlayerLink";
 import { followAction } from "./followSkew";
 import { GroupFollower } from "./GroupFollower";
 
@@ -138,6 +139,8 @@ export const BrowserPlayerPage: React.FC = () => {
     // What shows is decided by the video, which the app is told of: a subtitle picked in its menu is as good as one picked in the app.
     const subtitles = useSubtitleTracks(video, clipId, info?.subtitle, src, () => latest.current.report());
     const next = nextIndex(queue);
+    // Where the user is goes to the resume. A group that the tab follows is recorded by the BFF, which plays it.
+    useReportResume(video, clipId, PLAYER_TAB_ID, Boolean(src) && !followGroup);
 
     const report = () => {
         const element = video.current;

@@ -191,7 +191,7 @@ export const SubtitleSyncDialog: React.FC<{ item: MovieItem; languages: string[]
                     {tab === "sync" && (
                         <>
                             <Box>
-                                <FilmPlayer ref={video} item={item} />
+                                <FilmPlayer ref={video} item={item} resume={false} />
                             </Box>
                             <Typography variant="body2" color="text.secondary">
                                 Find the first line in the film, pause where it is spoken and press "This line is spoken here". Turn on the

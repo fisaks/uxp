@@ -1,4 +1,4 @@
-import { Route } from "@uxp/bff-common";
+import { Route, Token } from "@uxp/bff-common";
 import {
     CastGroup,
     CastGroupParams,
@@ -40,7 +40,7 @@ export class CastGroupController {
 
     @Route("post", "/cast/groups/:id/start", { authenticate: true, schema: CastGroupStartSchema })
     async start(req: FastifyRequest<{ Params: CastGroupParams; Body: CastGroupStartRequest }>): Promise<CastGroupRun> {
-        return castService.startGroup(req.params.id, req.body.clipId, req.body.positionSec);
+        return castService.startGroup((req.user as Token).username, req.params.id, req.body.clipId, req.body.positionSec);
     }
 
     @Route("get", "/cast/groups/:id/run", { authenticate: true, schema: CastGroupParamsSchema })

@@ -1,5 +1,5 @@
 import { Alert, Box, Stack, Typography } from "@mui/material";
-import { BROWSER_PLAYBACK_RATES, MovieItem } from "@vid/common";
+import { BROWSER_PLAYBACK_RATES, INLINE_PLAYER_ID, MovieItem } from "@vid/common";
 import React, { forwardRef, useState } from "react";
 import { useAppSelector } from "../../hooks";
 import { selectSubtitleRevision } from "../subtitle/subtitleSelectors";
@@ -11,11 +11,12 @@ import { useSubtitleTracks } from "../video/useSubtitleTracks";
 import { AudioButton } from "./AudioButton";
 import { filmStreamUrl, posterUrl } from "./movieUrls";
 import { useSetMovieAudioMutation } from "./movie.api";
+import { useReportResume } from "../resume/useReportResume";
 import { Resume } from "./resume.type";
 import { useCopySwap } from "./useCopySwap";
 
 /** The film or episode in a 16:9 player of the page, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
-export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ item }, video) => {
+export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume?: boolean }>(({ item, resume: remember = true }, video) => {
     const revision = useAppSelector((root) => selectSubtitleRevision(root, item.id));
     const [rate, setRate] = useState(1);
     const { url: streamLink, failed } = useStreamUrl(item.id);
@@ -29,6 +30,8 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem }>(({ i
     const { src, copying, ready } = useCopySwap(url, videoRef, setResume);
     // The film starts with the subtitle it keeps, and a pick here, in the buttons or the menu of the video, is kept for the next time.
     const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, src);
+    // Where the user is goes to the resume, unless the player only serves to check something, as when a subtitle is synced.
+    useReportResume(videoRef, item.id, INLINE_PLAYER_ID, remember && Boolean(src));
 
     return (
         <Box sx={{ mb: 2 }}>

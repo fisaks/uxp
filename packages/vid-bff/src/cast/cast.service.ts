@@ -16,6 +16,7 @@ import { ErrorCodes } from "@uxp/common";
 import { WebSocket } from "ws";
 import { audioTrackFile } from "../movie/audio-remux";
 import { movieService } from "../movie/movie.service";
+import { resumeService } from "../resume/resume.service";
 import { signStreamQuery } from "../stream/signed-url";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { CastConfig, castConfig } from "./cast.config";
@@ -35,6 +36,8 @@ const RESTART_GAP_MS = 2000;
 const FINISHED_KEEP_MS = 5000;
 /** After the last cast ended, a TV that the cast woke stays on this long, so that the next cast or a look at the TV can follow. */
 const POWER_OFF_DELAY_MS = 60000;
+/** While a film or episode plays, its position is saved this often. A pause saves it at once. */
+const RESUME_SAVE_MS = 10000;
 /** The app in front is read this long after the cast ended, when the receiver has let go. */
 const POWER_OFF_BASELINE_MS = 10000;
 
@@ -66,6 +69,10 @@ export class CastService {
     /** The groups that play, by group id. */
     private readonly groupSessions = new Map<string, CastGroupSession>();
     private readonly powerOffTimers = new Map<string, NodeJS.Timeout>();
+    /** Who watches on each device or group: the user who last cast or changed the queue there. The position goes to that user's resume. */
+    private readonly watchers = new Map<string, string>();
+    /** When the position of a session or group run was last saved, and in which state. */
+    private readonly resumeSaved = new WeakMap<object, { at: number; state: string }>();
     private last = "";
 
     constructor(
@@ -143,11 +150,12 @@ export class CastService {
     }
 
     /** Starts the clip on each device, as a queue of that one clip. A device that has a session gets the new clip in its place. */
-    startOn(clipId: string, deviceIds: string[], positionSec = 0): CastState {
+    startOn(username: string, clipId: string, deviceIds: string[], positionSec = 0): CastState {
         this.requireClips([clipId]);
         const devices = deviceIds.map((id) => this.device(id));
         for (const device of devices) {
             this.leaveGroupOf(device.id);
+            this.watchers.set(device.id, username);
             this.queues.set(device.id, { clipIds: [clipId], index: 0, repeat: false });
             this.startQueued(device, positionSec);
         }
@@ -156,7 +164,7 @@ export class CastService {
     }
 
     /** Changes the queue of a device. `replace` starts the clips there, every other action needs a queue that plays. */
-    editQueue(deviceId: string, request: CastQueueRequest): CastState {
+    editQueue(username: string, deviceId: string, request: CastQueueRequest): CastState {
         if (request.action === "replace") {
             this.requireClips(request.clipIds);
             this.requireTarget(deviceId);
@@ -165,6 +173,7 @@ export class CastService {
             }
             // Keeps the repeat of the queue that is replaced.
             this.queues.set(deviceId, { clipIds: [...request.clipIds], index: 0, repeat: this.queues.get(deviceId)?.repeat ?? false });
+            this.watchers.set(deviceId, username);
             this.playQueue(deviceId);
             this.publish();
             return this.getState();
@@ -193,6 +202,7 @@ export class CastService {
         }
         this.queues.set(deviceId, queue);
         if (playChanged) {
+            this.watchers.set(deviceId, username);
             if (queue.clipIds.length === 0) {
                 this.stopPlayer(deviceId);
             } else {
@@ -204,8 +214,9 @@ export class CastService {
     }
 
     /** Skips to the next clip of the queue, or to the first when it repeats. At the end of one that does not, it stops. */
-    next(deviceId: string): CastState {
+    next(username: string, deviceId: string): CastState {
         this.playerSession(deviceId);
+        this.watchers.set(deviceId, username);
         const queue = this.queues.get(deviceId);
         const index = queue && nextIndex(queue);
         if (!queue || index === undefined) {
@@ -387,7 +398,11 @@ export class CastService {
             language,
             url: `${baseUrl}${clip.subtitleRoute}${clip.id}/${index}?exp=${exp}&sig=${sig}`,
         }));
-        this.sessions.get(device.id)?.release();
+        const old = this.sessions.get(device.id);
+        if (old && !old.finished) {
+            this.recordResume(device.id, old, old, true);
+        }
+        old?.release();
         this.cancelPowerOff(device.id);
         // Read before the launch, which wakes the TV. The first clip of a run decides, the following ones find a TV that is on.
         if (!this.wokenByCast.has(device.id)) {
@@ -416,12 +431,13 @@ export class CastService {
      * Plays the clip on every device of the group, as a queue of that one clip. See `startGroupQueued`. A group that already plays
      * gets the clip in its place.
      */
-    startGroup(groupId: string, clipId: string, positionSec = 0): CastGroupRun {
+    startGroup(username: string, groupId: string, clipId: string, positionSec = 0): CastGroupRun {
         if (!castGroupService.get(groupId)) {
             throw new AppErrorV2({code: ErrorCodes.NOT_FOUND, message: "There is no such group", params: { resource: "group" } });
         }
         this.requireClips([clipId]);
         this.queues.set(groupId, { clipIds: [clipId], index: 0, repeat: false });
+        this.watchers.set(groupId, username);
         this.playQueue(groupId, positionSec);
         this.publish();
         return this.groupRun(groupId);
@@ -453,10 +469,15 @@ export class CastService {
             AppLogger.warn(undefined, { message: `[CastGroup] ${group.id} has devices that play stereo only: the whole group plays stereo` });
         }
         devices.forEach((device) => this.leaveGroupOf(device.id, group.id));
-        this.groupSessions.get(group.id)?.release();
+        const old = this.groupSessions.get(group.id);
+        if (old && !old.ended) {
+            this.recordResume(group.id, old.referenceSession, old, true);
+        }
+        old?.release();
         const members = devices.map((device) => {
             // A member has no queue of its own, the group has it.
             this.queues.delete(device.id);
+            this.watchers.delete(device.id);
             return {
                 deviceId: device.id,
                 name: device.name,
@@ -490,6 +511,7 @@ export class CastService {
         if (!run) {
             return;
         }
+        this.recordResume(groupId, run.referenceSession, run, true);
         this.queues.delete(groupId);
         this.failures.delete(groupId);
         run.release();
@@ -521,6 +543,7 @@ export class CastService {
         if (run.phaseNow === "SYNCING" || run.phaseNow === "PLAYING") {
             this.failures.delete(run.groupId);
         }
+        this.recordResume(run.groupId, run.referenceSession, run);
         this.publish();
     }
 
@@ -530,6 +553,10 @@ export class CastService {
             return;
         }
         const { groupId } = run;
+        const watcher = this.watchers.get(groupId);
+        if (watcher && outcome === "ended") {
+            resumeService.finished(watcher, run.clipId);
+        }
         const queue = this.queues.get(groupId);
         const group = castGroupService.get(groupId);
         if (queue && group && outcome !== "gone") {
@@ -743,6 +770,7 @@ export class CastService {
                 void this.noteActivity(deviceId);
             }
         }
+        this.recordResume(deviceId, session);
         if (session.finished && this.advance(deviceId, session)) {
             return;
         }
@@ -756,6 +784,34 @@ export class CastService {
             }, FINISHED_KEEP_MS);
         }
         this.publish();
+    }
+
+    /**
+     * Tells the resume of the watcher where the clip is: while it plays about every `RESUME_SAVE_MS`, at a pause, and when it
+     * ends. A clip played to its end is finished, a failed one leaves what was saved. `force` saves a live clip that is
+     * replaced or stopped, whose last status may be old.
+     */
+    private recordResume(playerId: string, session: CastSession, key: object = session, force = false) {
+        const username = this.watchers.get(playerId);
+        const { clipId, state, durationSec } = session.snapshot;
+        if (!username) {
+            return;
+        }
+        if (session.finished && session.endedNaturally) {
+            resumeService.finished(username, clipId);
+            return;
+        }
+        if (state === "FAILED" || durationSec <= 0) {
+            return;
+        }
+        const last = this.resumeSaved.get(key);
+        const due =
+            force || session.finished || (state === "PLAYING" ? !last || Date.now() - last.at >= RESUME_SAVE_MS : state === "PAUSED" && last?.state !== "PAUSED");
+        if (!due) {
+            return;
+        }
+        resumeService.report(username, clipId, { positionSec: session.currentPositionSec, durationSec, deviceId: playerId });
+        this.resumeSaved.set(key, { at: Date.now(), state });
     }
 
     /**

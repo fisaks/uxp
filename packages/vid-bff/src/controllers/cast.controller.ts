@@ -1,4 +1,4 @@
-import { Route } from "@uxp/bff-common";
+import { Route, Token } from "@uxp/bff-common";
 import {
     CastDeviceParams,
     CastDeviceParamsSchema,
@@ -31,7 +31,7 @@ export class CastController {
     @Route("post", "/cast/sessions", { authenticate: true, schema: CastStartSchema })
     async start(req: FastifyRequest<{ Body: CastStartRequest }>): Promise<CastState> {
         const { clipId, deviceIds, positionSec } = req.body;
-        return castService.startOn(clipId, deviceIds, positionSec);
+        return castService.startOn((req.user as Token).username, clipId, deviceIds, positionSec);
     }
 
     @Route("post", "/cast/sessions/:deviceId/play", { authenticate: true, schema: CastDeviceParamsSchema })
@@ -66,12 +66,12 @@ export class CastController {
 
     @Route("post", "/cast/sessions/:deviceId/next", { authenticate: true, schema: CastDeviceParamsSchema })
     async next(req: FastifyRequest<{ Params: CastDeviceParams }>): Promise<CastState> {
-        return castService.next(req.params.deviceId);
+        return castService.next((req.user as Token).username, req.params.deviceId);
     }
 
     @Route("post", "/cast/players/:deviceId/queue", { authenticate: true, schema: CastQueueSchema })
     async editQueue(req: FastifyRequest<{ Params: CastDeviceParams; Body: CastQueueRequest }>): Promise<CastState> {
-        return castService.editQueue(req.params.deviceId, req.body);
+        return castService.editQueue((req.user as Token).username, req.params.deviceId, req.body);
     }
 
     @Route("post", "/cast/sessions/:deviceId/stop", { authenticate: true, schema: CastDeviceParamsSchema })

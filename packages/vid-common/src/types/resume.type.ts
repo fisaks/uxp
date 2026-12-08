@@ -10,3 +10,10 @@ export type ResumeEntry = {
 
 /** At this share of the film watched it counts as finished: the entry is removed instead of resuming at the credits. */
 export const RESUME_FINISHED_SHARE = 0.9;
+
+/** What the browser tells while it plays: the inline player of a page, or the player tab. A Chromecast is followed by the BFF itself. */
+export type ResumeReportParams = { itemId: string };
+export type ResumeReportRequest = Pick<ResumeEntry, "positionSec" | "durationSec" | "deviceId">;
+
+/** The id the inline player of a page has among the places a video plays, where a Chromecast has its device id and the player tab `player-tab`. */
+export const INLINE_PLAYER_ID = "inline";

@@ -2,7 +2,7 @@ import NavigateBeforeIcon from "@mui/icons-material/NavigateBefore";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import React, { useEffect, useRef, useState } from "react";
-import { BROWSER_PLAYBACK_RATES } from "@vid/common";
+import { BROWSER_PLAYBACK_RATES, INLINE_PLAYER_ID } from "@vid/common";
 import { Link, useParams } from "react-router-dom";
 import { thumbnailUrl } from "../../api/home-video-api";
 import { CastPicker } from "../cast/CastPicker";
@@ -12,6 +12,7 @@ import { ClipForm } from "./ClipForm";
 import { clipPath } from "./ClipTile";
 import { clipName, formatDate } from "./clipFormat";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { useReportResume } from "../resume/useReportResume";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useGetClipsQuery } from "./home-video.api";
 
@@ -29,6 +30,8 @@ export const ClipPage: React.FC = () => {
     useEffect(() => setRate(1), [id]);
     const index = clips?.findIndex((c) => c.id === id) ?? -1;
     const clip = clips?.[index];
+    // Where the user is in the clip goes to the resume.
+    useReportResume(video, clip?.id, INLINE_PLAYER_ID, Boolean(url));
 
     if (!clips) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
     if (!clip) return <Alert severity="warning">There is no such clip.</Alert>;
