@@ -6,6 +6,8 @@ export type MovieSectionCategory = Exclude<MovieCategory, "tv">;
 
 export const MOVIE_SECTION_PATHS: Record<MovieSectionCategory, string> = { movies: MOVIES_PATH, kids: KIDS_PATH };
 
-export const moviePath = (category: MovieSectionCategory, id: string) => `${MOVIE_SECTION_PATHS[category]}/items/${id}`;
+/** The page of a film. `edition` is the id of an edition other than the default, which the page then opens on. */
+export const moviePath = (category: MovieSectionCategory, id: string, edition?: string) =>
+    `${MOVIE_SECTION_PATHS[category]}/items/${id}${edition ? `?edition=${edition}` : ""}`;
 
 export const seriesPath = (series: string) => `${TV_PATH}/series/${encodeURIComponent(series)}`;

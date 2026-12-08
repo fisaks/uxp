@@ -1,4 +1,5 @@
 import { ResumeEntry, ResumeReportRequest, ResumeState } from "@vid/common";
+import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 import { movieService } from "../movie/movie.service";
 import { resumeConfig } from "./resume.config";
 import { ResumeStore } from "./resume-store";
@@ -6,9 +7,25 @@ import { ResumeStore } from "./resume-store";
 /** Less than this into an item is not worth a resume: the item is started over and an older entry stays. */
 const RESUME_MIN_SEC = 10;
 
+const RESUME_TOPIC = "resume";
+
+/** A place that is saved often (every device that plays) is told to the pages at most this often. */
+const NOTIFY_DELAY_MS = 1000;
+
 /** Where the users stopped in the films, episodes and home video clips. */
 export class ResumeService {
     private readonly store = new ResumeStore(resumeConfig.file);
+
+    private notifyTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** Tells the pages that a place was saved, so that those of the same user on other devices ask for it again. */
+    private notify() {
+        if (this.notifyTimer) return;
+        this.notifyTimer = setTimeout(() => {
+            this.notifyTimer = undefined;
+            VideoServerWebSocketManager.getInstance().broadcastToTopic(RESUME_TOPIC, { action: "resume_state", success: true, payload: {} });
+        }, NOTIFY_DELAY_MS);
+    }
 
     load(): Promise<void> {
         return this.store.load();
@@ -23,6 +40,7 @@ export class ResumeService {
         if (positionSec >= RESUME_MIN_SEC) {
             this.noteEpisode(username, itemId);
             this.store.save(username, { itemId, positionSec, durationSec, deviceId, updatedAt: Date.now() });
+            this.notify();
         }
     }
 
@@ -30,6 +48,7 @@ export class ResumeService {
     finished(username: string, itemId: string) {
         this.noteEpisode(username, itemId);
         this.store.delete(username, itemId);
+        this.notify();
     }
 
     /** An episode that is played is the place of the user in its series. */
@@ -51,3 +70,9 @@ export class ResumeService {
 }
 
 export const resumeService = new ResumeService();
+
+/** Adds the socket to the ones that get `resume_state`. */
+export const subscribeToResume = (socket: Parameters<VideoServerWebSocketManager["joinTopic"]>[0]) => {
+    VideoServerWebSocketManager.getInstance().joinTopic(socket, RESUME_TOPIC);
+    return {};
+};

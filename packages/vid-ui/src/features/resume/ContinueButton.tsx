@@ -14,14 +14,14 @@ import { ContinueTarget } from "./continueTarget";
 
 type ContinueButtonProps = {
     target: ContinueTarget;
-    label?: string;
+    label?: React.ReactNode;
     /** Plays the target in the inline player of the page. The page plays the first clip, from the position. */
     onInline: (target: ContinueTarget) => void;
 };
 
 /**
- * Plays on from where the user stopped. It starts on the place the user played on last when that is free, and otherwise asks
- * where to play: the place is busy with something else, or is gone (a Chromecast that does not answer).
+ * Plays on from where the user stopped. It always asks where to play, with the place played on last first, so a continue
+ * can as easily be moved to another place.
  */
 export const ContinueButton: React.FC<ContinueButtonProps> = ({ target, label = "Continue", onInline }) => {
     const portalContainer = usePortalContainerRef();
@@ -31,12 +31,15 @@ export const ContinueButton: React.FC<ContinueButtonProps> = ({ target, label = 
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
     const sessions = state?.sessions.filter((s) => s.deviceId !== PLAYER_TAB_ID) ?? [];
-    const places = [
+    const all = [
         { id: INLINE_PLAYER_ID, name: "This page", secondary: "Plays here", busy: false },
         { id: PLAYER_TAB_ID, name: "Player tab", secondary: "A tab of this browser", busy: playerTab !== undefined },
         ...groups.map((g) => ({ id: g.id, name: g.name, secondary: groupMembersText(g), busy: sessions.some((s) => s.deviceId === g.id) })),
         ...(state?.devices ?? []).map((d) => ({ id: d.id, name: d.name, secondary: d.model, busy: sessions.some((s) => s.deviceId === d.id) })),
     ];
+
+    // The place the user played on last is the first of the list.
+    const places = [...all.filter((p) => p.id === target.deviceId), ...all.filter((p) => p.id !== target.deviceId)];
 
     // The player tab opens from the click, so it is asked for before anything is waited for.
     const playOn = async (id: string) => {
@@ -49,15 +52,9 @@ export const ContinueButton: React.FC<ContinueButtonProps> = ({ target, label = 
         await editQueue(id, { action: "replace", clipIds, positionSec });
     };
 
-    const onClick = (event: React.MouseEvent<HTMLElement>) => {
-        const last = places.find((p) => p.id === target.deviceId);
-        if (last && !last.busy) void playOn(last.id);
-        else setAnchor(event.currentTarget);
-    };
-
     return (
         <>
-            <Button size="small" startIcon={<ReplayIcon />} onClick={onClick}>
+            <Button size="small" startIcon={<ReplayIcon />} onClick={(event) => setAnchor(event.currentTarget)}>
                 {label}
             </Button>
             <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} container={() => portalContainer.current}>

@@ -7,10 +7,11 @@ export const resumeApi = vidApi.injectEndpoints({
         /** Where the logged in user stopped in what they watched, for the continue. */
         getResumeState: builder.query<ResumeState, void>({
             query: () => ({ url: apiUrl("resume"), method: "GET" }),
+            providesTags: ["Resume"],
         }),
         /** Tells the BFF where the user is in a film or episode that plays in the browser. */
         reportResume: builder.mutation<void, { itemId: string } & ResumeReportRequest>({
-            query: ({ itemId, ...body }) => ({ url: apiUrl(`resume/${itemId}`), method: "PUT", body }),
+            query: ({ itemId, ...data }) => ({ url: apiUrl(`resume/${itemId}`), method: "PUT", data }),
         }),
     }),
 });

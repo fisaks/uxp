@@ -18,6 +18,7 @@ import { LOCAL_ERROR_ACTIONS } from "../rip/useActionError";
 import { saveFailed } from "../home-video/saveErrorSlice";
 import { errorText } from "../../api/errorText";
 import { serverStateReceived } from "../upload/uploadSlice";
+import { resumeApi } from "../resume/resume.api";
 import { castStateReceived } from "./castSlice";
 
 const getPageWebSocket = () => VideoAppBrowserWebSocketManager.getInstance();
@@ -48,6 +49,9 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             },
             agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),
+            // Someone's place was saved, maybe a device of this user: what can be continued is asked for again.
+            resume_subscribe: () => undefined,
+            resume_state: () => dispatch(resumeApi.util.invalidateTags(["Resume"])),
             subtitles_subscribe: (message) => message.payload && dispatch(subtitlesReceived(message.payload)),
             subtitles_state: (message) => message.payload && dispatch(subtitlesReceived(message.payload)),
             upload_state: (message) => {
@@ -81,6 +85,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             ws.sendMessage({ action: "library_subscribe", payload: {} });
             ws.sendMessage({ action: "agents_subscribe", payload: {} });
             ws.sendMessage({ action: "subtitles_subscribe", payload: {} });
+            ws.sendMessage({ action: "resume_subscribe", payload: {} });
         }, 500);
     }, [ws]);
 

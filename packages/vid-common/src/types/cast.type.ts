@@ -231,6 +231,8 @@ export type VideoAppActionPayloadRequestMap = {
     rip_item_stop_convert: RipItemParams;
     /** Starts the live updates of the subtitle downloads. The response is the current state. */
     subtitles_subscribe: Record<string, never>;
+    /** Starts the hints that what a user can continue has changed. */
+    resume_subscribe: Record<string, never>;
     /** Searches the subtitles of a language for a film or episode. Searching costs no download. */
     subtitle_search: SubtitleSearchParams;
     /** Puts subtitles in the download queue. An entry without a file id gets the best subtitle the worker finds. */
@@ -290,6 +292,9 @@ export type VideoAppActionPayloadResponseMap = {
     rip_item_reconvert: Record<string, never>;
     rip_item_stop_convert: Record<string, never>;
     subtitles_subscribe: SubtitleDownloadsState;
+    resume_subscribe: Record<string, never>;
+    /** Pushed to subscribers when someone's place in a film, episode or clip is saved. It tells nothing of whose: the pages ask for their own user again. */
+    resume_state: Record<string, never>;
     /** Pushed to subscribers whenever a download is added, changes or is removed. */
     subtitles_state: SubtitleDownloadsState;
     subtitle_search: SubtitleSearchResult;

@@ -1,5 +1,6 @@
 import { RefObject, useEffect, useRef } from "react";
-import { useReportResumeMutation } from "./resume.api";
+import { useAppDispatch } from "../../hooks";
+import { resumeApi, useReportResumeMutation } from "./resume.api";
 
 /** While the item plays, its position is sent this often. A pause and the end send it at once. */
 const REPORT_EVERY_MS = 10000;
@@ -10,6 +11,7 @@ const REPORT_EVERY_MS = 10000;
  */
 export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: string | undefined, deviceId: string, enabled = true) => {
     const [report] = useReportResumeMutation();
+    const dispatch = useAppDispatch();
     const reportRef = useRef(report);
     reportRef.current = report;
 
@@ -20,9 +22,9 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
         let latest: { positionSec: number; durationSec: number } | undefined;
         let sentAt = 0;
         const send = () => {
-            if (!latest) return;
+            if (!latest) return Promise.resolve();
             sentAt = Date.now();
-            reportRef.current({ itemId, deviceId, ...latest }).catch(() => undefined);
+            return reportRef.current({ itemId, deviceId, ...latest }).unwrap().catch(() => undefined);
         };
         const look = () => {
             if (element.duration > 0) latest = { positionSec: element.currentTime, durationSec: element.duration };
@@ -31,9 +33,10 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
             look();
             if (Date.now() - sentAt >= REPORT_EVERY_MS) send();
         };
+        // A pause or the end changes what can be continued, so the pages that show it ask again.
         const onNow = () => {
             look();
-            send();
+            void send().then(() => dispatch(resumeApi.util.invalidateTags(["Resume"])));
         };
         element.addEventListener("timeupdate", onTimeUpdate);
         element.addEventListener("pause", onNow);
@@ -44,5 +47,5 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
             element.removeEventListener("ended", onNow);
             send();
         };
-    }, [video, itemId, deviceId, enabled]);
+    }, [video, itemId, deviceId, enabled, dispatch]);
 };

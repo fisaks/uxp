@@ -1,6 +1,6 @@
 import { Alert, Box, Stack, Typography } from "@mui/material";
 import { BROWSER_PLAYBACK_RATES, INLINE_PLAYER_ID, MovieItem } from "@vid/common";
-import React, { forwardRef, useState } from "react";
+import React, { forwardRef, useRef, useState } from "react";
 import { useAppSelector } from "../../hooks";
 import { selectSubtitleRevision } from "../subtitle/subtitleSelectors";
 import { RateButton } from "../cast/RateButton";
@@ -15,14 +15,16 @@ import { useReportResume } from "../resume/useReportResume";
 import { Resume } from "./resume.type";
 import { useCopySwap } from "./useCopySwap";
 
-/** The film or episode in a 16:9 player of the page, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
-export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume?: boolean }>(({ item, resume: remember = true }, video) => {
+/** The film or episode in a 16:9 player of the page, which starts at `startAt` seconds when it is given, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
+export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume?: boolean; startAt?: number }>(({ item, resume: remember = true, startAt }, video) => {
     const revision = useAppSelector((root) => selectSubtitleRevision(root, item.id));
     const [rate, setRate] = useState(1);
     const { url: streamLink, failed } = useStreamUrl(item.id);
     const { audio } = item;
     const [setMovieAudio] = useSetMovieAudioMutation();
     const [resume, setResume] = useState<Resume>();
+    // The start position counts for the first load only, not for the loads after a pick of audio or when the finished copy is ready.
+    const started = useRef(false);
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the picked track.
     const url = streamLink && filmStreamUrl(streamLink, audio);
     const videoRef = video as React.RefObject<HTMLVideoElement>;
@@ -54,7 +56,8 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                                 if (resume) {
                                     event.currentTarget.currentTime = resume.time;
                                     setResume(undefined);
-                                }
+                                } else if (startAt && !started.current) event.currentTarget.currentTime = startAt;
+                                started.current = true;
                             }}
                             style={{ display: "block", width: "100%", height: "100%" }}
                         >

@@ -19,6 +19,7 @@ import {
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import { MovieItem } from "@vid/common";
 import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PlayAllButton } from "../cast/PlayAllButton";
@@ -32,12 +33,18 @@ import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
 import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime } from "./movieFormat";
+import { ContinueButton } from "../resume/ContinueButton";
+import { seriesTarget } from "../resume/continueTarget";
+import { useGetResumeStateQuery } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { TmdbMenu } from "./TmdbMenu";
 
 const POSTER_WIDTH = 280;
+
+/** `S2E4`, with the part that is not known left out. */
+const episodeCode = ({ season, episode }: MovieItem) => `${season === null ? "" : `S${season}`}${episode === null ? "" : `E${episode}`}`;
 
 const seasonLabel = (season: number) => (season === 0 ? "Specials" : `Season ${season}`);
 
@@ -49,6 +56,9 @@ export const SeriesPage: React.FC = () => {
     const [picking, setPicking] = useState(false);
     // The episode in the player of the page.
     const [watchingId, setWatchingId] = useState<string>();
+    // Where the player starts when the episode opens from Continue, for that episode.
+    const [startAt, setStartAt] = useState<{ id: string; positionSec: number }>();
+    const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
     const video = useRef<HTMLVideoElement>(null);
     // The season on show, by its index in the seasons of the series.
     const [seasonIndex, setSeasonIndex] = useState(0);
@@ -65,11 +75,13 @@ export const SeriesPage: React.FC = () => {
     const lastSeasonIndex = series.seasons.length - 1;
     const shownIndex = Math.min(seasonIndex, lastSeasonIndex);
     const shown = series.seasons[shownIndex];
+    const target = resume && seriesTarget(resume, series);
+    const targetEpisode = series.episodes.find((e) => e.id === target?.clipIds[0]);
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <SubtitleDownloadNotice items={series.episodes.map((e) => e.id)} />
-            {watching && <FilmPlayer key={watching.id} ref={video} item={watching} />}
+            {watching && <FilmPlayer key={watching.id} ref={video} item={watching} startAt={startAt?.id === watching.id ? startAt.positionSec : undefined} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box
                     sx={{
@@ -118,6 +130,22 @@ export const SeriesPage: React.FC = () => {
                         />
                     </Stack>
                     <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 2, flexWrap: "nowrap", overflow: "hidden" }}>
+                        {target && targetEpisode && (
+                            <ContinueButton
+                                target={target}
+                                label={`Continue ${episodeCode(targetEpisode)}`}
+                                onInline={({ clipIds, positionSec }) => {
+                                    // The episode that is open seeks; otherwise the player of the episode opens at the position.
+                                    if (clipIds[0] === watchingId && video.current) {
+                                        video.current.currentTime = positionSec;
+                                        void video.current.play().catch(() => undefined);
+                                    } else {
+                                        setStartAt({ id: clipIds[0], positionSec });
+                                        setWatchingId(clipIds[0]);
+                                    }
+                                }}
+                            />
+                        )}
                         <PlayAllButton clipIds={series.episodes.map((e) => e.id)} label="Play all" />
                         {tmdbId !== null && (
                             <TmdbMenu

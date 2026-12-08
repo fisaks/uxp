@@ -52,7 +52,23 @@ export const useVideos = (): ((id: string | undefined) => VideoInfo | undefined)
                 );
             }
             const item = movies?.find((m) => m.id === id);
-            if (!item) return undefined;
+            if (!item) {
+                // The list has a film once, as its default edition, so another edition is found by the film it belongs to.
+                const film = movies?.find((m) => m.editions?.some((e) => e.id === id));
+                const label = film?.editions?.find((e) => e.id === id)?.label;
+                if (!film || !(film.category in MOVIE_SECTION_PATHS)) return undefined;
+                return {
+                    name: `${movieName(film)} (${label})`,
+                    imageUrl: film.hasPoster ? posterUrl(film.id) : undefined,
+                    portrait: true,
+                    durationSeconds: film.durationSeconds,
+                    path: moviePath(film.category as keyof typeof MOVIE_SECTION_PATHS, film.id, id),
+                    subtitles: [],
+                    audioTracks: [],
+                    audio: 0,
+                    subtitle: null,
+                };
+            }
             return {
                 name: movieName(item),
                 imageUrl: item.hasPoster ? posterUrl(id) : undefined,

@@ -1,4 +1,5 @@
 import UploadIcon from "@mui/icons-material/Upload";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { Box, ButtonBase, Paper, Typography } from "@mui/material";
 import React from "react";
@@ -23,6 +24,7 @@ import { posterUrl } from "../movie/movieUrls";
 import { groupSeries } from "../movie/series";
 import { Mosaic } from "../shared/Mosaic";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { useContinueItems } from "../resume/useContinueItems";
 import { ScanLibrary } from "./ScanLibrary";
 
 const MOSAIC_CLIPS = 4;
@@ -41,9 +43,11 @@ type TileProps = {
     /** Lines of live information, the first one the most important. */
     lines: (string | undefined)[];
     picture?: React.ReactNode;
+    /** The first line may take three lines, as a title of a film does, instead of being cut at one. */
+    wrapFirst?: boolean;
 };
 
-const Tile: React.FC<TileProps> = ({ to, icon, title, lines, picture }) => (
+const Tile: React.FC<TileProps> = ({ to, icon, title, lines, picture, wrapFirst }) => (
     <Paper variant="outlined" sx={{ overflow: "hidden" }}>
         <ButtonBase
             component={Link}
@@ -59,7 +63,13 @@ const Tile: React.FC<TileProps> = ({ to, icon, title, lines, picture }) => (
                 </Box>
                 <Box>
                     {lines.filter(Boolean).map((line, index) => (
-                        <Typography key={index} variant="body2" color={index === 0 ? "text.primary" : "text.secondary"} noWrap>
+                        <Typography
+                            key={index}
+                            variant="body2"
+                            color={index === 0 ? "text.primary" : "text.secondary"}
+                            noWrap={!(wrapFirst && index === 0)}
+                            sx={wrapFirst && index === 0 ? { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" } : undefined}
+                        >
                             {line}
                         </Typography>
                     ))}
@@ -91,6 +101,9 @@ export const HomePage: React.FC = () => {
     const tvTile = MENU_ITEMS[6];
     const ripTile = MENU_ITEMS[7];
     const subtitlesTile = MENU_ITEMS[8];
+    const continueTile = MENU_ITEMS[9];
+    const continueItems = useContinueItems();
+    const latest = continueItems?.[0];
     const subtitleDownloads = useAppSelector(selectSubtitleDownloads);
     const subtitlesWaiting = subtitleDownloads?.downloads.filter((d) => d.state === "queued" || d.state === "waiting-for-quota").length;
     const subtitlesAttention = subtitleDownloads?.downloads.filter((d) => d.state === "needs-attention" || d.state === "failed").length;
@@ -175,6 +188,25 @@ export const HomePage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: 1.5 }}>
+                {latest && (
+                    <Tile
+                        to={latest.path}
+                        icon={<PlayArrowIcon />}
+                        title="Continue"
+                        lines={[latest.video.name]}
+                        wrapFirst
+                        picture={latest.video.imageUrl && <Mosaic urls={[latest.video.imageUrl]} />}
+                    />
+                )}
+                {continueItems && continueItems.length > 1 && (
+                    <Tile
+                        to={continueTile.path}
+                        icon={continueTile.icon}
+                        title={continueTile.label}
+                        lines={[`${continueItems.length} started`]}
+                        picture={<Mosaic urls={continueItems.flatMap((i) => (i.video.imageUrl ? [i.video.imageUrl] : [])).slice(0, MOSAIC_CLIPS)} />}
+                    />
+                )}
                 <Tile
                     to={homeVideos.path}
                     icon={homeVideos.icon}
@@ -182,20 +214,12 @@ export const HomePage: React.FC = () => {
                     lines={[info]}
                     picture={clips && clips.length > 0 && <Mosaic urls={spreadPosters(clips)} />}
                 />
-                <Tile to={UPLOAD_PATH} icon={<UploadIcon />} title="Upload" lines={[uploadInfo]} />
                 <Tile
                     to={moviesTile.path}
                     icon={moviesTile.icon}
                     title={moviesTile.label}
                     lines={[movies && plural(movies.length, "film")]}
                     picture={movies && filmPosters(movies).length > 0 && <Mosaic urls={filmPosters(movies)} />}
-                />
-                <Tile
-                    to={kidsTile.path}
-                    icon={kidsTile.icon}
-                    title={kidsTile.label}
-                    lines={[kids && plural(kids.length, "film")]}
-                    picture={kids && filmPosters(kids).length > 0 && <Mosaic urls={filmPosters(kids)} />}
                 />
                 <Tile
                     to={tvTile.path}
@@ -210,12 +234,14 @@ export const HomePage: React.FC = () => {
                     }
                 />
                 <Tile
-                    to={chromecastsTile.path}
-                    icon={chromecastsTile.icon}
-                    title={chromecastsTile.label}
-                    lines={[chromecastInfo]}
-                    picture={castArt.length > 0 && <Mosaic urls={castArt} />}
+                    to={kidsTile.path}
+                    icon={kidsTile.icon}
+                    title={kidsTile.label}
+                    lines={[kids && plural(kids.length, "film")]}
+                    picture={kids && filmPosters(kids).length > 0 && <Mosaic urls={filmPosters(kids)} />}
                 />
+                <Tile to={UPLOAD_PATH} icon={<UploadIcon />} title="Upload" lines={[uploadInfo]} />
+                <Tile to={ripTile.path} icon={ripTile.icon} title={ripTile.label} lines={[ripInfo]} />
                 <Tile
                     to={playlistsTile.path}
                     icon={playlistsTile.icon}
@@ -223,8 +249,14 @@ export const HomePage: React.FC = () => {
                     lines={[playlists && plural(playlists.length, "playlist")]}
                     picture={playlistPosters.length > 0 && <Mosaic urls={playlistPosters} />}
                 />
-                <Tile to={ripTile.path} icon={ripTile.icon} title={ripTile.label} lines={[ripInfo]} />
                 {subtitleDownloads?.enabled && <Tile to={subtitlesTile.path} icon={subtitlesTile.icon} title={subtitlesTile.label} lines={[subtitlesInfo]} />}
+                <Tile
+                    to={chromecastsTile.path}
+                    icon={chromecastsTile.icon}
+                    title={chromecastsTile.label}
+                    lines={[chromecastInfo]}
+                    picture={castArt.length > 0 && <Mosaic urls={castArt} />}
+                />
                 <Tile to={groupsTile.path} icon={groupsTile.icon} title={groupsTile.label} lines={[groupsInfo]} />
                 {playingTiles.map(({ id, title, to, lines, picture }) => (
                     <Tile key={id} to={to} icon={<PlayCircleOutlineIcon />} title={title} lines={lines} picture={picture} />

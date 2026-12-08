@@ -1,9 +1,8 @@
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import MovieIcon from "@mui/icons-material/Movie";
-import { Alert, Box, Button, CircularProgress, MenuItem, Select, Stack, Typography } from "@mui/material";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
@@ -11,12 +10,16 @@ import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { EditionDelete } from "./EditionDelete";
+import { EditionPicker } from "./EditionPicker";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
 import { useGetMovieItemQuery, useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime, formatTracks } from "./movieFormat";
 import { MovieSectionCategory } from "./movieSections";
+import { ContinueButton } from "../resume/ContinueButton";
+import { itemTarget } from "../resume/continueTarget";
+import { useGetResumeStateQuery } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { TmdbMenu } from "./TmdbMenu";
@@ -26,11 +29,13 @@ const POSTER_WIDTH = 280;
 /** A film: its poster, what TMDB says about it, and the ways to fetch that again or pick another entry. */
 export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ category }) => {
     const { id = "" } = useParams();
+    // A link can open the film on one of its editions.
+    const [searchParams] = useSearchParams();
+    const linkedEdition = searchParams.get("edition");
     const { data: items } = useGetMovieItemsQuery(category);
     const [setMatch, { isLoading: refreshing, error }] = useSetMovieMatchMutation();
     const [picking, setPicking] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const portalContainer = usePortalContainerRef();
     // The player opens when Play is pressed, and the link to the stream is made then.
     const [watching, setWatching] = useState(false);
     const video = useRef<HTMLVideoElement>(null);
@@ -38,9 +43,13 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     const [editionId, setEditionId] = useState<string | null>(null);
     useEffect(() => {
         setWatching(false);
-        setEditionId(null);
-    }, [id]);
+        setEditionId(linkedEdition);
+        setStartAt(undefined);
+    }, [id, linkedEdition]);
     const item = items?.find((i) => i.id === id);
+    // Where the player of the page starts when it opens from Continue.
+    const [startAt, setStartAt] = useState<number>();
+    const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
     const { data: other } = useGetMovieItemQuery(editionId ?? "", { skip: editionId === null || editionId === id });
 
     if (!items) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
@@ -48,16 +57,18 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     const edition = editionId !== null && editionId !== id && other?.id === editionId ? other : item;
     const rating = formatRating(item.rating);
     const { tmdbId, tmdbKind } = item;
+    const target = resume && itemTarget(resume, edition.id);
     const pick = (next: string | null) => {
         if (!next || next === (editionId ?? id)) return;
         setWatching(false);
+        setStartAt(undefined);
         setEditionId(next);
     };
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <SubtitleDownloadNotice items={[item.id, ...(item.editions ?? []).map((e) => e.id)]} />
-            {watching && <FilmPlayer key={edition.id} ref={video} item={edition} />}
+            {watching && <FilmPlayer key={edition.id} ref={video} item={edition} startAt={startAt} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box
                     sx={{
@@ -85,11 +96,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                 </Box>
                 <Box sx={{ minWidth: 0, flex: 1, width: { xs: "100%", sm: "auto" } }}>
                     <Typography variant="h5">{item.title}</Typography>
-                    {item.editions && (
-                        <Typography color="text.secondary">
-                            {item.editions.find((e) => e.id === edition.id)?.label ?? item.editions[0].label}
-                        </Typography>
-                    )}
+                    {item.editions && <EditionPicker editions={item.editions} selectedId={edition.id} onPick={pick} />}
                     <Typography color="text.secondary" sx={{ mb: 0.5 }}>
                         {[
                             item.year,
@@ -118,6 +125,21 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 Play
                             </Button>
                         )}
+                        {target && (
+                            <ContinueButton
+                                target={target}
+                                onInline={({ positionSec }) => {
+                                    // A player that is open seeks; otherwise it opens at the position.
+                                    if (watching && video.current) {
+                                        video.current.currentTime = positionSec;
+                                        void video.current.play().catch(() => undefined);
+                                    } else {
+                                        setStartAt(positionSec);
+                                        setWatching(true);
+                                    }
+                                }}
+                            />
+                        )}
                         <CastPicker
                             clipId={edition.id}
                             getPosition={() => video.current?.currentTime ?? 0}
@@ -128,26 +150,6 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 void video.current.play().catch(() => undefined);
                             }}
                         />
-                        {item.editions && (
-                            <Select
-                                size="small"
-                                value={edition.id}
-                                onChange={(e) => pick(e.target.value)}
-                                aria-label="Edition"
-                                MenuProps={{ container: () => portalContainer.current }}
-                                sx={{
-                                    minWidth: 0,
-                                    "&&": { flexShrink: 1 },
-                                    "& .MuiSelect-select": { overflow: "hidden", textOverflow: "ellipsis" },
-                                }}
-                            >
-                                {item.editions.map((e) => (
-                                    <MenuItem key={e.id} value={e.id}>
-                                        {e.label}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        )}
                         {(tmdbId !== null || item.editions) && (
                             <TmdbMenu
                                 refreshing={refreshing}

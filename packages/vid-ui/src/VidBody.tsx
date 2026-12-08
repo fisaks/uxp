@@ -24,6 +24,7 @@ import { useAppDispatch, useAppSelector } from "./hooks";
 import {
     CAST_GROUPS_PATH,
     CHROMECASTS_PATH,
+    CONTINUE_PATH,
     HOME_PATH,
     HOME_VIDEOS_PATH,
     KIDS_PATH,
@@ -37,6 +38,7 @@ import {
     SEARCH_PATH,
     SUBTITLES_PATH,
 } from "./menu";
+import { ContinueWatchingPage } from "./features/resume/ContinueWatchingPage";
 import { RipPage } from "./features/rip/RipPage";
 import { SubtitleQueuePage } from "./features/subtitle/SubtitleQueuePage";
 import { UploadPage } from "./features/upload/UploadPage";
@@ -76,6 +78,7 @@ const Pages = () => {
                 <Route path={`${KIDS_PATH}/items/:id`} element={<MoviePage category="kids" />} />
                 <Route path={TV_PATH} element={<SeriesListPage />} />
                 <Route path={`${TV_PATH}/series/:name`} element={<SeriesPage />} />
+                <Route path={CONTINUE_PATH} element={<ContinueWatchingPage />} />
                 <Route path={RIP_PATH} element={<RipPage />} />
                 <Route path={SUBTITLES_PATH} element={<SubtitleQueuePage />} />
                 <Route path={SEARCH_PATH} element={<SearchPage />} />

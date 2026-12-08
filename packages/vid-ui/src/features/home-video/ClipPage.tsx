@@ -12,6 +12,9 @@ import { ClipForm } from "./ClipForm";
 import { clipPath } from "./ClipTile";
 import { clipName, formatDate } from "./clipFormat";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { ContinueButton } from "../resume/ContinueButton";
+import { itemTarget } from "../resume/continueTarget";
+import { useGetResumeStateQuery } from "../resume/resume.api";
 import { useReportResume } from "../resume/useReportResume";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useGetClipsQuery } from "./home-video.api";
@@ -32,6 +35,8 @@ export const ClipPage: React.FC = () => {
     const clip = clips?.[index];
     // Where the user is in the clip goes to the resume.
     useReportResume(video, clip?.id, INLINE_PLAYER_ID, Boolean(url));
+    const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
+    const target = resume && clip && itemTarget(resume, clip.id);
 
     if (!clips) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
     if (!clip) return <Alert severity="warning">There is no such clip.</Alert>;
@@ -82,6 +87,22 @@ export const ClipPage: React.FC = () => {
                         {index + 1} of {clips.length}
                     </Typography>
                 </Box>
+                {target && (
+                    <ContinueButton
+                        target={target}
+                        // On a phone the button is only its icon, so the row has the room.
+                        label={
+                            <Box component="span" sx={STEP_LABEL_SX}>
+                                Continue
+                            </Box>
+                        }
+                        onInline={({ positionSec }) => {
+                            if (!video.current) return;
+                            video.current.currentTime = positionSec;
+                            void video.current.play().catch(() => undefined);
+                        }}
+                    />
+                )}
                 <RateButton
                     rates={BROWSER_PLAYBACK_RATES}
                     rate={rate}
