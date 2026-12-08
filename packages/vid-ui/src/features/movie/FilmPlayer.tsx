@@ -1,10 +1,12 @@
-import { Alert, Box, Stack, Typography } from "@mui/material";
+import FullscreenIcon from "@mui/icons-material/Fullscreen";
+import { Alert, Box, Button, IconButton, Stack, Typography } from "@mui/material";
 import { BROWSER_PLAYBACK_RATES, INLINE_PLAYER_ID, MovieItem } from "@vid/common";
-import React, { forwardRef, useRef, useState } from "react";
+import React, { forwardRef, useEffect, useRef, useState } from "react";
 import { useAppSelector } from "../../hooks";
 import { selectSubtitleRevision } from "../subtitle/subtitleSelectors";
 import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
+import { fullscreenFrameSx, toggleFullscreen } from "../video/fullscreen";
 import { SubtitleTracks } from "../video/SubtitleTracks";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useSubtitleTracks } from "../video/useSubtitleTracks";
@@ -15,16 +17,20 @@ import { useReportResume } from "../resume/useReportResume";
 import { Resume } from "./resume.type";
 import { useCopySwap } from "./useCopySwap";
 
+/** Seconds the countdown to the next episode runs before it starts. */
+const NEXT_COUNTDOWN_SEC = 8;
+
 /** The film or episode in a 16:9 player of the page, which starts at `startAt` seconds when it is given, with the speed button and, when the film has them, the subtitle button and the audio button. It makes the link to the stream when it opens, and starts playing. */
-export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume?: boolean; startAt?: number }>(({ item, resume: remember = true, startAt }, video) => {
+export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume?: boolean; startAt?: number; next?: { label: string; onPlay: () => void } }>(({ item, resume: remember = true, startAt, next }, video) => {
     const revision = useAppSelector((root) => selectSubtitleRevision(root, item.id));
     const [rate, setRate] = useState(1);
     const { url: streamLink, failed } = useStreamUrl(item.id);
     const { audio } = item;
     const [setMovieAudio] = useSetMovieAudioMutation();
     const [resume, setResume] = useState<Resume>();
-    // The start position counts for the first load only, not for the loads after a pick of audio or when the finished copy is ready.
-    const started = useRef(false);
+    // The start position counts for the first load of an item only, not for the loads after a pick of audio or when the finished copy is ready.
+    const started = useRef<string>();
+    const frame = useRef<HTMLDivElement>(null);
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the picked track.
     const url = streamLink && filmStreamUrl(streamLink, audio);
     const videoRef = video as React.RefObject<HTMLVideoElement>;
@@ -34,10 +40,24 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
     const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, src);
     // Where the user is goes to the resume, unless the player only serves to check something, as when a subtitle is synced.
     useReportResume(videoRef, item.id, INLINE_PLAYER_ID, remember && Boolean(src));
+    // Seconds left to the next episode once this one has ended, or nothing while it plays or when the countdown is cancelled.
+    const [countdown, setCountdown] = useState<number>();
+    const onPlayNext = useRef(next?.onPlay);
+    onPlayNext.current = next?.onPlay;
+    useEffect(() => {
+        if (countdown === undefined) return;
+        if (countdown <= 0) {
+            setCountdown(undefined);
+            onPlayNext.current?.();
+            return;
+        }
+        const timer = window.setTimeout(() => setCountdown(countdown - 1), 1000);
+        return () => window.clearTimeout(timer);
+    }, [countdown]);
 
     return (
         <Box sx={{ mb: 2 }}>
-            <Box sx={{ bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9" }}>
+            <Box ref={frame} sx={{ position: "relative", bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9", ...fullscreenFrameSx }}>
                 {failed ? (
                     <Alert severity="error">The video could not be opened.</Alert>
                 ) : (
@@ -49,21 +69,39 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                             poster={item.hasPoster ? posterUrl(item.id) : undefined}
                             controls
                             autoPlay={resume?.playing ?? true}
+                            controlsList="nofullscreen"
                             playsInline
+                            onEnded={() => next && setCountdown(NEXT_COUNTDOWN_SEC)}
+                            onPlay={() => setCountdown(undefined)}
                             onLoadedMetadata={(event) => {
                                 event.currentTarget.playbackRate = rate;
                                 subtitles.sync();
                                 if (resume) {
                                     event.currentTarget.currentTime = resume.time;
                                     setResume(undefined);
-                                } else if (startAt && !started.current) event.currentTarget.currentTime = startAt;
-                                started.current = true;
+                                } else if (startAt && started.current !== item.id) event.currentTarget.currentTime = startAt;
+                                started.current = item.id;
                             }}
-                            style={{ display: "block", width: "100%", height: "100%" }}
+                            style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
                         >
                             <SubtitleTracks id={item.id} subtitles={item.subtitles} active={item.subtitle} revision={revision} />
                         </video>
                     )
+                )}
+                {next && countdown !== undefined && (
+                    <Stack
+                        direction="row"
+                        alignItems="center"
+                        gap={1}
+                        sx={{ position: "absolute", right: 8, bottom: 56, bgcolor: "rgba(0,0,0,0.75)", color: "common.white", borderRadius: 1, px: 1.5, py: 0.5 }}
+                    >
+                        <Typography variant="body2">
+                            Next: {next.label} in {countdown}
+                        </Typography>
+                        <Button size="small" color="inherit" onClick={() => setCountdown(undefined)}>
+                            Cancel
+                        </Button>
+                    </Stack>
                 )}
             </Box>
             <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
@@ -91,6 +129,9 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                         }}
                     />
                 )}
+                <IconButton aria-label="Full screen" onClick={() => void toggleFullscreen(frame.current)}>
+                    <FullscreenIcon />
+                </IconButton>
                 <RateButton
                     rates={BROWSER_PLAYBACK_RATES}
                     rate={rate}

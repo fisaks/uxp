@@ -77,6 +77,8 @@ export const SeriesPage: React.FC = () => {
     const shownIndex = Math.min(seasonIndex, lastSeasonIndex);
     const shown = series.seasons[shownIndex];
     const autoplay = resume?.seriesAutoplay[series.name] ?? true;
+    // With autoplay on, the episode that is open goes on with the next one (specials are left out unless it is a special).
+    const nextEpisode = autoplay && watching ? episodesFrom(series, watching.id)[1] : undefined;
     const target = resume && seriesTarget(resume, series);
     const targetEpisode = series.episodes.find((e) => e.id === target?.clipIds[0]);
 
@@ -85,10 +87,10 @@ export const SeriesPage: React.FC = () => {
             <SubtitleDownloadNotice items={series.episodes.map((e) => e.id)} />
             {watching && (
                 <FilmPlayer
-                    key={watching.id}
                     ref={video}
                     item={watching}
                     startAt={startAt?.id === watching.id ? startAt.positionSec : undefined}
+                    next={nextEpisode && { label: `${episodeCode(nextEpisode)} ${nextEpisode.title}`, onPlay: () => setWatchingId(nextEpisode.id) }}
                 />
             )}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>

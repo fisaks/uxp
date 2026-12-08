@@ -19,6 +19,7 @@ import {
     nextIndex,
     QueueEditError,
 } from "@vid/common";
+import { fullscreenFrameSx, toggleFullscreen } from "../video/fullscreen";
 import React, { useEffect, useRef, useState } from "react";
 import { createStreamLink, streamUrl } from "../../api/home-video-api";
 import {
@@ -109,6 +110,7 @@ export const BrowserPlayerPage: React.FC = () => {
     const [finished, setFinished] = useState<Extract<CastPlayerState, "ENDED" | "FAILED">>();
     const [playing, setPlaying] = useState(false);
     const video = useRef<HTMLVideoElement>(null);
+    const frame = useRef<HTMLDivElement>(null);
     // The speed stays for the next clip of the queue: it is picked to get through the clips.
     const [rate, setRate] = useState(1);
     const channel = useRef<BroadcastChannel>();
@@ -386,7 +388,10 @@ export const BrowserPlayerPage: React.FC = () => {
             {followGroup && (
                 <GroupFollower groupId={followGroup} onRow={(row, receivedAt) => latest.current.groupRowReceived(row, receivedAt)} />
             )}
-            <Box sx={{ bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9" }}>
+            <Box
+                ref={frame}
+                sx={{ bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9", ...fullscreenFrameSx }}
+            >
                 {url && (
                     <video
                         key={playToken}
@@ -395,8 +400,9 @@ export const BrowserPlayerPage: React.FC = () => {
                         poster={info?.imageUrl}
                         controls={!followGroup}
                         autoPlay={!startPaused.current}
+                        controlsList="nofullscreen"
                         playsInline
-                        style={{ display: "block", width: "100%", height: "100%" }}
+                        style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
                         onLoadedMetadata={(event) => {
                             event.currentTarget.playbackRate = rate;
                             subtitles.sync();
@@ -437,59 +443,63 @@ export const BrowserPlayerPage: React.FC = () => {
                         {queue.index + 1} / {queue.clipIds.length}
                     </Typography>
                 )}
-                <Stack direction="row" alignItems="center" justifyContent="center" spacing={1} sx={{ mt: 0.5 }}>
-                    <LabelledIconButton label={`Back ${SKIP_SECONDS} s`} onClick={() => skip(-SKIP_SECONDS)}>
-                        <Replay30Icon />
-                    </LabelledIconButton>
-                    <LabelledIconButton label={playing ? "Pause" : "Play"} onClick={playing ? pause : play}>
-                        {playing ? <PauseIcon /> : <PlayArrowIcon />}
-                    </LabelledIconButton>
-                    <LabelledIconButton label={`Forward ${SKIP_SECONDS} s`} onClick={() => skip(SKIP_SECONDS)}>
-                        <Forward30Icon />
-                    </LabelledIconButton>
-                    {next !== undefined && (
-                        <LabelledIconButton label="Next clip" onClick={nextClip}>
-                            <SkipNextIcon />
+                <Stack direction={{ xs: "column", sm: "row" }} alignItems="center" justifyContent="center" gap={1} sx={{ mt: 0.5 }}>
+                    <Stack direction="row" alignItems="center" justifyContent="center" gap={1}>
+                        <LabelledIconButton label={`Back ${SKIP_SECONDS} s`} onClick={() => skip(-SKIP_SECONDS)}>
+                            <Replay30Icon />
                         </LabelledIconButton>
-                    )}
-                    {info && info.subtitles.length > 0 && (
-                        <SubtitleButton subtitles={info.subtitles} selected={subtitles.subtitle} onChange={subtitles.show} />
-                    )}
-                    {!followGroup && info && info.audioTracks.length > 1 && (
-                        <AudioButton tracks={info.audioTracks} selected={info.audio} onChange={changeAudio} compact />
-                    )}
-                    {!followGroup && (
-                        <RateButton
-                            rates={BROWSER_PLAYBACK_RATES}
-                            rate={rate}
-                            onChange={(value) => {
-                                setRate(value);
-                                if (video.current) video.current.playbackRate = value;
+                        <LabelledIconButton label={playing ? "Pause" : "Play"} onClick={playing ? pause : play}>
+                            {playing ? <PauseIcon /> : <PlayArrowIcon />}
+                        </LabelledIconButton>
+                        <LabelledIconButton
+                            label="Stop and close"
+                            onClick={() => {
+                                writeSaved(undefined);
+                                window.close();
                             }}
-                        />
-                    )}
-                    <ToggleIconButton
-                        active={queue.repeat}
-                        label={queue.repeat ? "Repeat the queue: on" : "Repeat the queue: off"}
-                        onClick={() => edit({ action: "repeat", repeat: !queue.repeat })}
-                    >
-                        <RepeatIcon />
-                    </ToggleIconButton>
-                    <LabelledIconButton label="Full screen" onClick={() => void video.current?.requestFullscreen().catch(() => undefined)}>
-                        <FullscreenIcon />
-                    </LabelledIconButton>
-                    <LabelledIconButton label="Show the video app" onClick={showMainWindow}>
-                        <HomeIcon />
-                    </LabelledIconButton>
-                    <LabelledIconButton
-                        label="Stop and close"
-                        onClick={() => {
-                            writeSaved(undefined);
-                            window.close();
-                        }}
-                    >
-                        <StopIcon />
-                    </LabelledIconButton>
+                        >
+                            <StopIcon />
+                        </LabelledIconButton>
+                        <LabelledIconButton label={`Forward ${SKIP_SECONDS} s`} onClick={() => skip(SKIP_SECONDS)}>
+                            <Forward30Icon />
+                        </LabelledIconButton>
+                        {next !== undefined && (
+                            <LabelledIconButton label="Next clip" onClick={nextClip}>
+                                <SkipNextIcon />
+                            </LabelledIconButton>
+                        )}
+                    </Stack>
+                    <Stack direction="row" alignItems="center" justifyContent="center" gap={1}>
+                        {info && info.subtitles.length > 0 && (
+                            <SubtitleButton subtitles={info.subtitles} selected={subtitles.subtitle} onChange={subtitles.show} />
+                        )}
+                        {!followGroup && info && info.audioTracks.length > 1 && (
+                            <AudioButton tracks={info.audioTracks} selected={info.audio} onChange={changeAudio} compact />
+                        )}
+                        {!followGroup && (
+                            <RateButton
+                                rates={BROWSER_PLAYBACK_RATES}
+                                rate={rate}
+                                onChange={(value) => {
+                                    setRate(value);
+                                    if (video.current) video.current.playbackRate = value;
+                                }}
+                            />
+                        )}
+                        <ToggleIconButton
+                            active={queue.repeat}
+                            label={queue.repeat ? "Repeat the queue: on" : "Repeat the queue: off"}
+                            onClick={() => edit({ action: "repeat", repeat: !queue.repeat })}
+                        >
+                            <RepeatIcon />
+                        </ToggleIconButton>
+                        <LabelledIconButton label="Full screen" onClick={() => void toggleFullscreen(frame.current)}>
+                            <FullscreenIcon />
+                        </LabelledIconButton>
+                        <LabelledIconButton label="Show the video app" onClick={showMainWindow}>
+                            <HomeIcon />
+                        </LabelledIconButton>
+                    </Stack>
                 </Stack>
             </Box>
             {queue.clipIds.length > 1 && (
