@@ -1,5 +1,5 @@
 import { Checkbox, Chip, FormControlLabel, Stack, Typography } from "@mui/material";
-import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, isTextSubtitleCodec, selectAudio, toIso639_2 } from "@vid/common";
+import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, isTextSubtitleCodec, selectAudio } from "@vid/common";
 import React from "react";
 import { sendPlan } from "./ripActions";
 
@@ -51,7 +51,7 @@ const toggled = (list: string[], language: string, on: boolean) => {
 const keptAudio = (title: DiscTitle, plan: DiscPlan) =>
     selectAudio(
         title.streams.filter((stream) => stream.type === "audio"),
-        { originalLanguage: toIso639_2(plan.match.originalLanguage), wanted: plan.audioLanguages }
+        { originalLanguage: plan.match.originalLanguage, wanted: plan.audioLanguages }
     );
 
 const trackText = (track: DiscStream) =>
@@ -75,7 +75,7 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
     const subtitles = streamsOf(titles, "subtitles");
     // The track the conversion takes for the original: the one of the film's language, else the first track of the disc.
     const original =
-        audio.length > 0 ? selectAudio(audio, { originalLanguage: toIso639_2(plan.match.originalLanguage), wanted: [] })[0] : undefined;
+        audio.length > 0 ? selectAudio(audio, { originalLanguage: plan.match.originalLanguage, wanted: [] })[0] : undefined;
     const originalLanguage = original?.language && original.language !== "und" ? canonicalLanguage(original.language) : undefined;
     const wanted = new Set(plan.audioLanguages.map(canonicalLanguage));
     const wantedSubtitles = new Set(plan.subtitleLanguages.map(canonicalLanguage));
