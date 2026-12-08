@@ -15,7 +15,7 @@ Chromecast, a group, the player tab (`player-tab`) or the inline player of a pag
 - For an episode the store also keeps the episode played last of each series (by series name), because a
   finished episode has no entry and the series page still has to know where to go on.
 - The data is `resume.json` in the cache folder (`homeVideoConfig.cacheDir`), `{users: {name: {entries,
-  lastEpisodes, seriesAutoplay}}}`, written debounced like the other stores and flushed on stop.
+  lastEpisode, seriesAutoplay}}}`, written debounced like the other stores and flushed on stop.
 
 ## Who reports
 
@@ -38,10 +38,13 @@ second), and the pages of the same account ask for the state again.
 - **Film and clip pages** show **Continue** when an entry exists. Opening the page does not seek: playing
   starts from the beginning until **Continue** is used.
 - **Series page** shows **Continue S2E4** before **Play all**: the episode left off at, or the one after the
-  last finished episode. **Play all** starts from episode 1. Both queue the series to the end (specials, season 0,
-  are skipped unless the start is one) and ignore the autoplay setting.
-- **Continue watching** is a tile on the home page with the name and poster of the latest item and a play
-  shortcut in its corner. It opens a page with the 10 latest items (one per series) and their progress.
+  last finished episode, queued to the end of the series (specials, season 0, are skipped unless the start is one).
+  **Play all** queues every episode, specials included, from the first. Neither depends on the autoplay setting
+  when it plays on a Chromecast, a group or the tab. Played on **This page**, the countdown to the next episode does
+  follow the setting.
+- **Home page**: a **Continue** tile with the name and poster of the latest item, opening its page, and, when more
+  than one item is started, a **Continue watching** tile with the count that opens a page with up to 20 items (one
+  per series, latest first) and their progress.
 
 **Continue** always asks where to play, in a **Continue on** menu: This page, Player tab, groups and
 Chromecasts. The device it last played on is first and marked "Played here last", and a device that is busy is
