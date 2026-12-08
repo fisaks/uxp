@@ -26,6 +26,7 @@ home videos and films alike.
 - [Queues and playlists](./queues.md): the players, their queues, and saved playlists
 - [Cast groups](./groups.md): several Chromecasts playing the same video in step
 - [Player tab](./player-tab.md): the browser as a player in a tab of its own
+- [Resume and autoplay](./resume.md): where each account stopped, Continue on a device, and the next episode of a series
 
 ---
 

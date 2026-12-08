@@ -308,7 +308,8 @@ other sections.
 The player on a page starts at once and has a subtitle button, an audio button (when the film has more than one
 track) and a speed button, besides the controls of the video. **Play all** and **Play season**
 ask for a player and queue the episodes in order (see `queues.md`). Films and episodes can be added to queues and
-playlists like clips, and a queue can mix both.
+playlists like clips, and a queue can mix both. Where an account stopped, **Continue** and the autoplay of the
+next episode are described in `resume.md`.
 
 ## API
 
