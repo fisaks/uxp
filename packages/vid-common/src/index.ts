@@ -20,3 +20,4 @@ export * from "./languages";
 export * from "./audio-selection";
 export * from "./types/subtitle.type";
 export * from "./schemas/subtitle.schema";
+export * from "./types/resume.type";
