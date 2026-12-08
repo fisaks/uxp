@@ -28,6 +28,13 @@ export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onC
                 {refreshing ? <CircularProgress size={24} /> : <MoreVertIcon />}
             </IconButton>
             <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} container={() => portalContainer.current}>
+                {autoplay && (
+                    <MenuItem onClick={() => autoplay.onChange(!autoplay.value)}>
+                        <ListItemText>Autoplay next episode</ListItemText>
+                        <Switch edge="end" checked={autoplay.value} disableRipple tabIndex={-1} />
+                    </MenuItem>
+                )}
+                {autoplay && (onRefresh || onChange) && <Divider />}
                 {onRefresh && (
                     <MenuItem onClick={choose(onRefresh)}>
                         <ListItemText>Refresh from TMDB</ListItemText>
@@ -41,13 +48,6 @@ export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onC
                 {onDeleteEdition && (
                     <MenuItem onClick={choose(onDeleteEdition)}>
                         <ListItemText sx={{ color: "error.main" }}>Delete edition</ListItemText>
-                    </MenuItem>
-                )}
-                {autoplay && (onRefresh || onChange) && <Divider />}
-                {autoplay && (
-                    <MenuItem onClick={() => autoplay.onChange(!autoplay.value)}>
-                        <ListItemText>Autoplay next episode</ListItemText>
-                        <Switch edge="end" checked={autoplay.value} disableRipple tabIndex={-1} />
                     </MenuItem>
                 )}
             </Menu>

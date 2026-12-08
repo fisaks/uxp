@@ -19,6 +19,8 @@ const PLAYER_TAB = PLAYER_TAB_ID;
 
 type CastPickerProps = {
     clipId: string;
+    /** The clips to play from this one to the end, when the clip goes on with the next ones (series with autoplay). Otherwise only the clip plays. */
+    queue?: string[];
     /** Where the browser is in the clip, for the handover to a Chromecast. */
     getPosition: () => number;
     /** Takes the clip over from the cast at that position. The cast is stopped by the picker. */
@@ -31,7 +33,7 @@ type CastPickerProps = {
  * The choice of where the clip plays: this browser or a Chromecast. A click on a Chromecast starts the clip there from the
  * place the browser has reached, and the menu closes. "This browser" takes the clip back.
  */
-export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onHandBack, onCasting }) => {
+export const CastPicker: React.FC<CastPickerProps> = ({ clipId, queue, getPosition, onHandBack, onCasting }) => {
     const portalContainer = usePortalContainerRef();
     const { state, start, startGroup, stop, refresh, editQueue } = useCast();
     const { data: groups = [] } = useGetCastGroupsQuery();
@@ -60,6 +62,8 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
     const onThisClip = sessions.filter((s) => s.clipId === clipId);
     const casting = onThisClip.length > 0;
     const position = () => (onThisClip[0] ? undefined : getPosition());
+    // A queue of one is the clip alone, which starts as a single clip.
+    const clips = queue && queue.length > 1 ? queue : undefined;
     // The places to play: the player tab, and the Chromecasts. A place that plays something is asked what to do with the clip.
     const targets = [
         {
@@ -89,6 +93,10 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
     // A group with the player tab asks for the tab first, from the click, which then plays along with the group.
     const startOn = (id: string) => {
         const group = groups.find((g) => g.id === id);
+        if (clips) {
+            if (group?.browser) sendToPlayerTab({ action: "replace", clipIds: clips, positionSec: position(), follow: id });
+            return editQueue(id, { action: "replace", clipIds: clips, positionSec: position() });
+        }
         if (!group) return start(clipId, [id], position());
         if (group.browser) sendToPlayerTab({ action: "replace", clipIds: [clipId], positionSec: position(), follow: id });
         return startGroup(id, clipId, position());
@@ -105,7 +113,7 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
             return;
         }
         if (target.id === PLAYER_TAB) {
-            sendToPlayerTab({ action: "replace", clipIds: [clipId], positionSec: getPosition() });
+            sendToPlayerTab({ action: "replace", clipIds: clips ?? [clipId], positionSec: getPosition() });
             onCasting();
             setAnchor(null);
         } else if (await startOn(target.id)) {
@@ -117,7 +125,7 @@ export const CastPicker: React.FC<CastPickerProps> = ({ clipId, getPosition, onH
     const playNow = async (id: string) => {
         setChoosing(undefined);
         if (id === PLAYER_TAB) {
-            sendToPlayerTab({ action: "replace", clipIds: [clipId], positionSec: getPosition() });
+            sendToPlayerTab({ action: "replace", clipIds: clips ?? [clipId], positionSec: getPosition() });
             onCasting();
             setAnchor(null);
         } else if (await startOn(id)) {

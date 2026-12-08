@@ -34,7 +34,7 @@ import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
 import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime } from "./movieFormat";
 import { ContinueButton } from "../resume/ContinueButton";
-import { seriesTarget } from "../resume/continueTarget";
+import { episodesFrom, seriesTarget } from "../resume/continueTarget";
 import { useGetResumeStateQuery, useSetSeriesAutoplayMutation } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
@@ -76,6 +76,7 @@ export const SeriesPage: React.FC = () => {
     const lastSeasonIndex = series.seasons.length - 1;
     const shownIndex = Math.min(seasonIndex, lastSeasonIndex);
     const shown = series.seasons[shownIndex];
+    const autoplay = resume?.seriesAutoplay[series.name] ?? true;
     const target = resume && seriesTarget(resume, series);
     const targetEpisode = series.episodes.find((e) => e.id === target?.clipIds[0]);
 
@@ -162,7 +163,7 @@ export const SeriesPage: React.FC = () => {
                             }
                             onChange={tmdbId === null ? undefined : () => setPicking(true)}
                             autoplay={{
-                                value: resume?.seriesAutoplay[series.name] ?? true,
+                                value: autoplay,
                                 onChange: (value) => void setSeriesAutoplay({ series: series.name, autoplay: value ? null : false }),
                             }}
                         />
@@ -233,6 +234,7 @@ export const SeriesPage: React.FC = () => {
                                     <SubtitleSyncButton item={e} />
                                     <CastPicker
                                         clipId={e.id}
+                                        queue={autoplay ? episodesFrom(series, e.id).map((x) => x.id) : undefined}
                                         getPosition={() => (e.id === watchingId ? (video.current?.currentTime ?? 0) : 0)}
                                         onCasting={() => {
                                             if (e.id === watchingId) video.current?.pause();
