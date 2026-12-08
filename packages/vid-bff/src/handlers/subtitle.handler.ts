@@ -1,5 +1,5 @@
 import { WebSocketAction, WebSocketDetails } from "@uxp/bff-common";
-import { SubtitleDownloadSchema, SubtitleLinesSchema, SubtitleRemoveSchema, SubtitleRetimeSchema, SubtitleQueueSchema, SubtitleSearchSchema, VideoAppRequestMessage } from "@vid/common";
+import { SubtitleCuesSchema, SubtitleDownloadSchema, SubtitleEditSchema, SubtitleLinesSchema, SubtitleRemoveSchema, SubtitleRetimeSchema, SubtitleQueueSchema, SubtitleSearchSchema, VideoAppRequestMessage } from "@vid/common";
 import { subscribeToSubtitles, subtitleDownloadService } from "../subtitle/subtitle-download.service";
 
 export class SubtitleHandler {
@@ -50,6 +50,17 @@ export class SubtitleHandler {
     @WebSocketAction("subtitle_remove", { authenticate: true, schema: SubtitleRemoveSchema })
     public async remove(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_remove">) {
         await subtitleDownloadService.remove(message.payload.item, message.payload.language);
+        return {};
+    }
+
+    @WebSocketAction("subtitle_cues", { authenticate: true, schema: SubtitleCuesSchema })
+    public cues(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_cues">) {
+        return subtitleDownloadService.cues(message.payload.item, message.payload.language);
+    }
+
+    @WebSocketAction("subtitle_edit", { authenticate: true, schema: SubtitleEditSchema })
+    public async edit(_wsDetails: WebSocketDetails, message: VideoAppRequestMessage<"subtitle_edit">) {
+        await subtitleDownloadService.edit(message.payload);
         return {};
     }
 }

@@ -14,7 +14,7 @@ import {
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
-import { SubtitleSearchResult, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams, SubtitleLines, SubtitleLinesParams, SubtitleRetimeParams, SubtitleRemoveParams } from "./subtitle.type";
+import { SubtitleSearchResult, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams, SubtitleLines, SubtitleLinesParams, SubtitleRetimeParams, SubtitleRemoveParams, SubtitleCue, SubtitleCuesParams, SubtitleEditParams } from "./subtitle.type";
 
 /** A Chromecast found on the network. */
 export type CastDevice = {
@@ -247,6 +247,10 @@ export type VideoAppActionPayloadRequestMap = {
     subtitle_retime: SubtitleRetimeParams;
     /** Deletes a downloaded subtitle of an item and remembers its file as rejected for the item. A subtitle that was not downloaded is refused. */
     subtitle_remove: SubtitleRemoveParams;
+    /** Every line of a subtitle of an item as it is in the file, for editing the text. */
+    subtitle_cues: SubtitleCuesParams;
+    /** Changes the text of lines of a subtitle of an item, any subtitle. The file is rewritten in one go, the times stay. */
+    subtitle_edit: SubtitleEditParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -297,4 +301,6 @@ export type VideoAppActionPayloadResponseMap = {
     subtitle_lines: SubtitleLines;
     subtitle_retime: Record<string, never>;
     subtitle_remove: Record<string, never>;
+    subtitle_cues: SubtitleCue[];
+    subtitle_edit: Record<string, never>;
 };

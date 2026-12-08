@@ -6,6 +6,8 @@ import {
     SubtitleSearchResult,
     SubtitleDownload,
     SubtitleDownloadsState,
+    SubtitleCue,
+    SubtitleEditParams,
     SubtitleLines,
     SubtitleQueueEntry,
     SubtitleQueueResult,
@@ -230,6 +232,31 @@ export class SubtitleDownloadService {
             throw refuse("noSubtitle", "The subtitle has no lines", ErrorCodes.NOT_FOUND);
         }
         return { first: cues.slice(0, LINES_AT_EACH_END), last: cues.slice(-LINES_AT_EACH_END) };
+    }
+
+    /** Every line of the subtitle file as it is, so that an edit can name a line by its index. */
+    async cues(itemId: string, language: string): Promise<SubtitleCue[]> {
+        const text = decodeSubtitle(await readFile(this.requireSubtitleFile(itemId, language)));
+        return parseCues(text).map((cue, index) => ({ ...cue, index }));
+    }
+
+    /** Changes the text of lines of the subtitle file, all or none. Times and the download note stay. */
+    async edit({ item: itemId, language, edits }: SubtitleEditParams) {
+        const file = this.requireSubtitleFile(itemId, language);
+        const text = decodeSubtitle(await readFile(file));
+        const cues = parseCues(text);
+        for (const { index, text: newText } of edits) {
+            if (index >= cues.length) {
+                throw refuse("noSubtitle", `The subtitle has no line ${index}`, ErrorCodes.NOT_FOUND);
+            }
+            const clean = newText.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim();
+            if (clean === "") {
+                throw refuse("badEdit", `Line ${index} would have no text`);
+            }
+            cues[index].text = clean;
+        }
+        await this.rewrite(file, toWebVtt(cues, originOf(text)));
+        AppLogger.info(undefined, { message: `[Subtitles] ${label(this.requireItem(itemId))} (${language}) ${edits.length} line(s) edited` });
     }
 
     /** Rewrites the subtitle file with the times moved, and stretched when two lines are given. It can be done again and again, the file is not kept. */

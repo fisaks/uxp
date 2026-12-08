@@ -88,7 +88,8 @@ export type SubtitleRefusal =
     | "notRetryable"
     | "noSubtitle"
     | "badRetime"
-    | "notDownloaded";
+    | "notDownloaded"
+    | "badEdit";
 
 export type SubtitleSearchParams = { item: string; language: string };
 
@@ -108,6 +109,15 @@ export type SubtitleQueueResult = {
 export type SubtitleRemoveParams = { item: string; language: string };
 
 export type SubtitleLinesParams = { item: string; language: string };
+
+/** Asks for every line of a subtitle, as it is in the file. */
+export type SubtitleCuesParams = { item: string; language: string };
+
+/** One line of a subtitle file. `index` is its place in the file, which an edit names it by. */
+export type SubtitleCue = SubtitleLine & { index: number };
+
+/** New texts for lines of a subtitle, named by their index in the file. The times stay. */
+export type SubtitleEditParams = { item: string; language: string; edits: Array<{ index: number; text: string }> };
 
 /** One line of a subtitle with the time it is shown, in seconds. */
 export type SubtitleLine = { start: number; end: number; text: string };

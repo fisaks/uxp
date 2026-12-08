@@ -42,6 +42,29 @@ export const SubtitleDownloadSchema = {
 
 export const SubtitleLinesSchema = SubtitleSearchSchema;
 
+export const SubtitleCuesSchema = SubtitleSearchSchema;
+
+export const SubtitleEditSchema = {
+    type: "object",
+    properties: {
+        item: { type: "string", pattern: MOVIE_ID_PATTERN },
+        language: { type: "string", pattern: LANGUAGE_PATTERN },
+        edits: {
+            type: "array",
+            minItems: 1,
+            maxItems: 5000,
+            items: {
+                type: "object",
+                properties: { index: { type: "integer", minimum: 0 }, text: { type: "string", minLength: 1, maxLength: 1000 } },
+                required: ["index", "text"],
+                additionalProperties: false,
+            },
+        },
+    },
+    required: ["item", "language", "edits"],
+    additionalProperties: false,
+};
+
 export const SubtitleRemoveSchema = SubtitleSearchSchema;
 
 const SECONDS = { type: "number", minimum: 0, maximum: 100000 };
