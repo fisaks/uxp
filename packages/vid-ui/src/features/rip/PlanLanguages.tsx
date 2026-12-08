@@ -1,5 +1,6 @@
-import { Checkbox, Chip, FormControlLabel, Stack, Typography } from "@mui/material";
+import { Checkbox, Chip, FormControlLabel, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import { canonicalLanguage, ClassifiedDisc, DiscPlan, DiscStream, DiscTitle, isTextSubtitleCodec, selectAudio } from "@vid/common";
+import { usePortalContainerRef } from "@uxp/ui-lib";
 import React from "react";
 import { sendPlan } from "./ripActions";
 
@@ -70,6 +71,8 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
     disc,
     plan,
 }) => {
+    const portalContainer = usePortalContainerRef();
+    const [menu, setMenu] = React.useState<{ anchor: HTMLElement; language: string }>();
     const titles = plannedTitles(disc, plan);
     const audio = streamsOf(titles, "audio");
     const subtitles = streamsOf(titles, "subtitles");
@@ -104,17 +107,40 @@ export const PlanLanguages: React.FC<{ agentId: string; drive: string; disc: Cla
                                 color={isOriginal || wanted.has(language) ? "primary" : "default"}
                                 variant={isOriginal || wanted.has(language) ? "filled" : "outlined"}
                                 label={isOriginal ? `${languageText(language)} · default` : languageText(language)}
-                                onClick={
-                                    isOriginal
-                                        ? undefined
-                                        : () =>
-                                              sendPlan(agentId, drive, {
-                                                  audioLanguages: toggled(plan.audioLanguages, language, !wanted.has(language)),
-                                              })
-                                }
+                                onClick={isOriginal ? undefined : (event) => setMenu({ anchor: event.currentTarget, language })}
                             />
                         );
                     })}
+                    <Menu
+                        open={!!menu}
+                        anchorEl={menu?.anchor}
+                        onClose={() => setMenu(undefined)}
+                        container={portalContainer.current}
+                    >
+                        {menu && (
+                            <MenuItem
+                                onClick={() => {
+                                    sendPlan(agentId, drive, { audioLanguages: toggled(plan.audioLanguages, menu.language, !wanted.has(menu.language)) });
+                                    setMenu(undefined);
+                                }}
+                            >
+                                {wanted.has(menu.language) ? "Remove" : "Keep"}
+                            </MenuItem>
+                        )}
+                        {menu && (
+                            <MenuItem
+                                onClick={() => {
+                                    sendPlan(agentId, drive, {
+                                        defaultAudioLanguage: menu.language,
+                                        audioLanguages: toggled(plan.audioLanguages, menu.language, true),
+                                    });
+                                    setMenu(undefined);
+                                }}
+                            >
+                                Make default
+                            </MenuItem>
+                        )}
+                    </Menu>
                 </Stack>
             </Stack>
             <Stack spacing={0.5}>
