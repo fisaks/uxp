@@ -75,7 +75,7 @@ export type CastStartRequest = {
 
 /** Changes the queue of a device. `replace` starts the clips on the device, the others need a queue that plays. */
 export type CastQueueRequest =
-    | { action: "replace"; clipIds: string[] }
+    | { action: "replace"; clipIds: string[]; positionSec?: number }
     /** Puts the clips after the one that plays. */
     | { action: "next"; clipIds: string[] }
     | { action: "append"; clipIds: string[] }

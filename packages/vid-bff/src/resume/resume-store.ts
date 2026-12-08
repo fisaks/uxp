@@ -6,6 +6,8 @@ type UserResume = {
     entries: Record<string, ResumeEntry>;
     /** Autoplay of the next episode set on a series, by series key. A series that is not here follows the default of the user. */
     seriesAutoplay: Record<string, boolean>;
+    /** The episode played last in each series, by series name. It stays when the episode is finished and its entry is gone, so that a continue goes on with the next. */
+    lastEpisode: Record<string, string>;
 };
 type ResumeFile = { users: Record<string, UserResume> };
 
@@ -25,7 +27,9 @@ export class ResumeStore {
     async load(): Promise<void> {
         try {
             const { users } = JSON.parse(await readFile(this.file, "utf8")) as ResumeFile;
-            this.users = new Map(Object.entries(users ?? {}));
+            this.users = new Map(
+                Object.entries(users ?? {}).map(([name, user]) => [name, { ...user, seriesAutoplay: user.seriesAutoplay ?? {}, lastEpisode: user.lastEpisode ?? {} }])
+            );
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
                 AppLogger.warn(undefined, { message: "Could not read the resume positions, starting empty", error });
@@ -60,6 +64,16 @@ export class ResumeStore {
         }
     }
 
+    /** The place of the user in each series: the episode played last, by series name. */
+    lastEpisodes(username: string): Record<string, string> {
+        return { ...this.users.get(username)?.lastEpisode };
+    }
+
+    setLastEpisode(username: string, series: string, itemId: string) {
+        this.user(username).lastEpisode[series] = itemId;
+        this.scheduleSave();
+    }
+
     getSeriesAutoplay(username: string, seriesKey: string): boolean | undefined {
         return this.users.get(username)?.seriesAutoplay[seriesKey];
     }
@@ -78,7 +92,7 @@ export class ResumeStore {
     private user(username: string): UserResume {
         let user = this.users.get(username);
         if (!user) {
-            user = { entries: {}, seriesAutoplay: {} };
+            user = { entries: {}, seriesAutoplay: {}, lastEpisode: {} };
             this.users.set(username, user);
         }
         return user;

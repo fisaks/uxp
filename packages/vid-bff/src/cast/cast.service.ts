@@ -174,7 +174,7 @@ export class CastService {
             // Keeps the repeat of the queue that is replaced.
             this.queues.set(deviceId, { clipIds: [...request.clipIds], index: 0, repeat: this.queues.get(deviceId)?.repeat ?? false });
             this.watchers.set(deviceId, username);
-            this.playQueue(deviceId);
+            this.playQueue(deviceId, request.positionSec);
             this.publish();
             return this.getState();
         }

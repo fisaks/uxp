@@ -90,6 +90,7 @@ export const CastQueueSchema = {
             from: queueIndex,
             to: queueIndex,
             repeat: { type: "boolean" },
+            positionSec: { type: "number", minimum: 0 },
         },
         required: ["action"],
         additionalProperties: false,

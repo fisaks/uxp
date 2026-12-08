@@ -17,3 +17,9 @@ export type ResumeReportRequest = Pick<ResumeEntry, "positionSec" | "durationSec
 
 /** The id the inline player of a page has among the places a video plays, where a Chromecast has its device id and the player tab `player-tab`. */
 export const INLINE_PLAYER_ID = "inline";
+
+/** What a user can continue: where they stopped, the one played last first, and the episode played last of each series by series name. */
+export type ResumeState = {
+    entries: ResumeEntry[];
+    lastEpisodes: Record<string, string>;
+};
