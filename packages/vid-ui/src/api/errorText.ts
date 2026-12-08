@@ -35,6 +35,7 @@ const SUBTITLE_REFUSALS: Record<SubtitleRefusal, string> = {
     unknownLanguage: "That language is not known.",
     noSubtitle: "The film has no subtitle in that language.",
     badRetime: "The two lines do not give a believable change of speed. Pick lines at least a minute apart, and check that both are marked.",
+    notDownloaded: "Only a subtitle that was downloaded can be removed.",
     notRetryable: "Only a download that failed, was not found or needs attention can be tried again.",
 };
 

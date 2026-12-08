@@ -19,7 +19,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "fs/promis
 import path from "path";
 import { movieService } from "../movie/movie.service";
 import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
-import { cleanCues, decodeSubtitle, parseCues, toWebVtt } from "./subtitle-cues";
+import { cleanCues, decodeSubtitle, originOf, parseCues, toWebVtt } from "./subtitle-cues";
 import { QuotaExhaustedError, OpenSubtitlesClient, SubtitleQuery } from "./opensubtitles-client";
 import { pickCandidate, rankCandidates } from "./subtitle-pick";
 import { retimingFromPoints } from "./subtitle-retime";
@@ -49,7 +49,10 @@ const LINES_AT_EACH_END = 10;
 /** The language the others are fitted to when the item has it, since it is the one most files are timed for. */
 const PREFERRED_REFERENCE = "eng";
 
-type DownloadsFile = { downloads: SubtitleDownload[] };
+/** A file the user removed from an item as a bad fit. */
+type Rejected = { item: string; language: string; fileId: number };
+
+type DownloadsFile = { downloads: SubtitleDownload[]; rejected?: Rejected[] };
 
 const refuse = (reason: SubtitleRefusal, message: string, code: ErrorCode = ErrorCodes.INVALID_STATE) =>
     new AppErrorV2({ code, message, params: { reason } });
@@ -97,6 +100,7 @@ const query = (item: MovieItem, language: string): SubtitleQuery | undefined => 
  */
 export class SubtitleDownloadService {
     private downloads: SubtitleDownload[] = [];
+    private rejected: Rejected[] = [];
     private remaining?: number;
     private readable = true;
     private running = false;
@@ -117,7 +121,8 @@ export class SubtitleDownloadService {
     async load(): Promise<void> {
         if (this.deps.file) {
             try {
-                const { downloads } = JSON.parse(await readFile(this.deps.file, "utf8")) as DownloadsFile;
+                const { downloads, rejected } = JSON.parse(await readFile(this.deps.file, "utf8")) as DownloadsFile;
+                this.rejected = rejected ?? [];
                 const limit = Date.now() - FINISHED_KEEP_MS;
                 this.downloads = (downloads ?? []).filter((d) => ACTIVE.includes(d.state) || d.createdAt > limit);
                 for (const download of this.downloads.filter((d) => d.state === "searching" || d.state === "downloading")) {
@@ -141,7 +146,7 @@ export class SubtitleDownloadService {
         }
         clearTimeout(this.saveTimer);
         this.saveTimer = undefined;
-        await this.writer.write({ downloads: this.downloads } satisfies DownloadsFile);
+        await this.writer.write({ downloads: this.downloads, rejected: this.rejected } satisfies DownloadsFile);
     }
 
     state(): SubtitleDownloadsState {
@@ -157,7 +162,9 @@ export class SubtitleDownloadService {
             throw refuse("noTmdbMatch", "The item has no TMDB match to search with");
         }
         const candidates = await client.search(request);
-        return { candidates: rankCandidates(candidates, item), bestFileId: pickCandidate(candidates, item)?.fileId };
+        const rejected = this.rejectedIds(itemId, language);
+        const ranked = rankCandidates(candidates, item).map((c) => (rejected.has(c.fileId) ? { ...c, rejected: true } : c));
+        return { candidates: ranked, bestFileId: pickCandidate(candidates.filter((c) => !rejected.has(c.fileId)), item)?.fileId };
     }
 
     /** Queues the entries that can be: one that is refused is reported and the others are queued. */
@@ -238,18 +245,48 @@ export class SubtitleDownloadService {
                 `The two lines do not give a believable change of speed (first ${firstFrom} -> ${firstTo}, last ${lastFrom} -> ${lastTo})`
             );
         }
-        const cues = applyRetiming(parseCues(decodeSubtitle(await readFile(file))), retiming);
+        const text = decodeSubtitle(await readFile(file));
+        await this.rewrite(file, toWebVtt(applyRetiming(parseCues(text), retiming), originOf(text)));
+        AppLogger.info(undefined, {
+            message: `[Subtitles] ${label(this.requireItem(itemId))} (${language}) retimed: x${retiming.a.toFixed(4)} ${retiming.b >= 0 ? "+" : ""}${retiming.b.toFixed(2)} s`,
+        });
+    }
+
+    /**
+     * Deletes the downloaded subtitle of a language and remembers its file as rejected for the item, so that the next search does not
+     * pick it again. A subtitle without the download note (one made by ripping) is refused. The library is scanned again before it returns.
+     */
+    async remove(itemId: string, language: string) {
+        const file = this.requireSubtitleFile(itemId, language);
+        const fileId = originOf(decodeSubtitle(await readFile(file)));
+        if (fileId === undefined) {
+            throw refuse("notDownloaded", "The subtitle was not downloaded, so it is not removed");
+        }
+        await rm(file);
+        const canonical = canonicalLanguage(language);
+        if (!this.rejectedIds(itemId, canonical).has(fileId)) {
+            this.rejected.push({ item: itemId, language: canonical, fileId });
+            this.changed();
+        }
+        AppLogger.info(undefined, { message: `[Subtitles] ${label(this.requireItem(itemId))} (${canonical}) file ${fileId} removed and rejected` });
+        await this.deps.library.scan();
+    }
+
+    private rejectedIds(itemId: string, language: string): Set<number> {
+        const canonical = canonicalLanguage(language);
+        return new Set(this.rejected.filter((r) => r.item === itemId && r.language === canonical).map((r) => r.fileId));
+    }
+
+    /** Replaces the file by a rename, so that a half-written file is never scanned. */
+    private async rewrite(file: string, vtt: string) {
         const temp = `${file}.part`;
         try {
-            await writeFile(temp, toWebVtt(cues), "utf8");
+            await writeFile(temp, vtt, "utf8");
             await rename(temp, file);
         } catch (error) {
             await rm(temp, { force: true });
             throw error;
         }
-        AppLogger.info(undefined, {
-            message: `[Subtitles] ${label(this.requireItem(itemId))} (${language}) retimed: x${retiming.a.toFixed(4)} ${retiming.b >= 0 ? "+" : ""}${retiming.b.toFixed(2)} s`,
-        });
     }
 
     private requireSubtitleFile(itemId: string, language: string): string {
@@ -377,7 +414,8 @@ export class SubtitleDownloadService {
             let fileId = download.fileId;
             if (fileId === undefined) {
                 this.set(download, { state: "searching" });
-                fileId = pickCandidate(await this.deps.client.search(request), item)?.fileId;
+                const rejected = this.rejectedIds(download.item, download.language);
+                fileId = pickCandidate((await this.deps.client.search(request)).filter((c) => !rejected.has(c.fileId)), item)?.fileId;
                 if (fileId === undefined) {
                     this.set(download, { state: "not-found" });
                     return undefined;
@@ -404,7 +442,7 @@ export class SubtitleDownloadService {
                 AppLogger.info(undefined, {
                     message: `[Subtitles] ${download.label} (${download.language}) file ${fileId}: ${cues.length} cues, no subtitle to fit to, saved as it is`,
                 });
-                await this.writeSubtitle(videoFile, download.language, toWebVtt(cues));
+                await this.writeSubtitle(videoFile, download.language, toWebVtt(cues, fileId));
                 this.set(download, { state: "done", error: "Saved without a fit: the item has no other subtitle to fit it to" });
                 this.rescanSoon();
                 return undefined;
@@ -427,7 +465,7 @@ export class SubtitleDownloadService {
                 });
                 return undefined;
             }
-            await this.writeSubtitle(videoFile, download.language, toWebVtt(applyRetiming(cues, retiming)));
+            await this.writeSubtitle(videoFile, download.language, toWebVtt(applyRetiming(cues, retiming), fileId));
             this.set(download, { state: "done", score: retiming.score, stretch: retiming.a, offset: retiming.b, error: undefined });
             this.rescanSoon();
             return undefined;
@@ -496,15 +534,7 @@ export class SubtitleDownloadService {
     /** Written beside the video as `<name>.<language>.vtt`, by a rename so that a half-written file is never scanned. */
     private async writeSubtitle(videoFile: string, language: string, vtt: string) {
         const stem = videoFile.slice(0, videoFile.length - path.extname(videoFile).length);
-        const target = `${stem}.${language}.vtt`;
-        const temp = `${target}.part`;
-        try {
-            await writeFile(temp, vtt, "utf8");
-            await rename(temp, target);
-        } catch (error) {
-            await rm(temp, { force: true });
-            throw error;
-        }
+        await this.rewrite(`${stem}.${language}.vtt`, vtt);
     }
 
     private rescanSoon() {

@@ -14,6 +14,8 @@ export type MovieSubtitle = {
     label: string;
     /** The language code in the file name, when there is one. */
     language: string | null;
+    /** The OpenSubtitles file id when the subtitle was downloaded (the file says so), null for any other, such as one made by ripping. Only a downloaded subtitle can be removed. */
+    downloadedFileId: number | null;
 };
 
 /** An audio track of a video file. */

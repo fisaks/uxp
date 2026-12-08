@@ -39,8 +39,19 @@ const timestamp = (value: number): string => {
     return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
 };
 
-export const toWebVtt = (cues: Cue[]): string =>
-    `WEBVTT\n\n${cues.map((cue) => `${timestamp(cue.start)} --> ${timestamp(cue.end)}\n${cue.text}`).join("\n\n")}\n`;
+const ORIGIN = /^WEBVTT[^\n]*\nNOTE opensubtitles (\d+)[ \t]*(?:\n|$)/;
+/** The note is the first thing in the file, so no more than this is looked at. */
+const HEADER_LENGTH = 256;
+
+/** The OpenSubtitles file id a WebVTT text was downloaded as, from the note in its header. Undefined for any other subtitle. */
+export const originOf = (text: string): number | undefined => {
+    const match = ORIGIN.exec(text.slice(0, HEADER_LENGTH).replace(/\r/g, ""));
+    return match ? Number(match[1]) : undefined;
+};
+
+/** A WebVTT text. With `origin` the header notes the OpenSubtitles file it came from, which marks it as removable. */
+export const toWebVtt = (cues: Cue[], origin?: number): string =>
+    `WEBVTT\n${origin === undefined ? "" : `NOTE opensubtitles ${origin}\n`}\n${cues.map((cue) => `${timestamp(cue.start)} --> ${timestamp(cue.end)}\n${cue.text}`).join("\n\n")}\n`;
 
 /** Credit and advertising cues that the subtitle sites add at the start and end. */
 const ADVERTISING = /opensubtitles|osdb|subtitles? by|advertise your product|become a vip|synced (and|&) corrected|\bsubscene\b|\byts\b/i;

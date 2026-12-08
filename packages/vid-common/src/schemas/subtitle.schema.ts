@@ -42,6 +42,8 @@ export const SubtitleDownloadSchema = {
 
 export const SubtitleLinesSchema = SubtitleSearchSchema;
 
+export const SubtitleRemoveSchema = SubtitleSearchSchema;
+
 const SECONDS = { type: "number", minimum: 0, maximum: 100000 };
 
 export const SubtitleRetimeSchema = {

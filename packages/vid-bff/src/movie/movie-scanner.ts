@@ -1,9 +1,10 @@
 import { MOVIE_ID_PREFIX, MovieCategory } from "@vid/common";
 import { createHash } from "crypto";
-import { readdir, stat } from "fs/promises";
+import { open, readdir, stat } from "fs/promises";
 import path from "path";
 import { VIDEO_EXTENSIONS } from "../home-video/home-video.config";
 import { ProbedAudioTrack, probe } from "../home-video/home-video-scanner";
+import { originOf } from "../subtitle/subtitle-cues";
 import { TRASH_FOLDER } from "./movie.config";
 import { ParsedEpisode, ParsedMovie, parseMovieFiles } from "./movie-name-parser";
 
@@ -24,6 +25,8 @@ export type ScannedItem = {
     file: string;
     /** Subtitle files next to the video, relative to the folder of the category, in the order the API numbers them. */
     subtitleFiles: string[];
+    /** For each of `subtitleFiles`, the OpenSubtitles file id it was downloaded as (its header says so), null for any other. */
+    subtitleOrigins: Array<number | null>;
     durationSeconds: number;
     width: number;
     height: number;
@@ -63,6 +66,22 @@ const subtitlesOf = (file: string, files: string[]): string[] => {
     return files.filter((other) => other.startsWith(`${stem}.`) && other.toLowerCase().endsWith(".vtt")).sort();
 };
 
+/** The OpenSubtitles file id a subtitle file was downloaded as, null when it has no such note or cannot be read. */
+const originOfFile = async (file: string): Promise<number | null> => {
+    try {
+        const handle = await open(file, "r");
+        try {
+            const buffer = Buffer.alloc(256);
+            const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+            return originOf(buffer.toString("utf8", 0, bytesRead)) ?? null;
+        } finally {
+            await handle.close();
+        }
+    } catch {
+        return null;
+    }
+};
+
 /** The items in the folder of a category. An item whose file is unchanged since `previous` (same size and time) is not probed again. */
 export const scanCategory = async (category: MovieCategory, folder: string, previous: ScanCache): Promise<ScannedItem[]> => {
     const files = await listFiles(folder);
@@ -81,6 +100,7 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
             known && known.audioTracks?.every((track) => track.title !== undefined && track.codec !== undefined) && known.sizeBytes === size && known.mtimeMs === mtimeMs
                 ? known
                 : { ...(await probe(path.join(folder, file))), sizeBytes: size, mtimeMs };
+        const subtitleFiles = subtitlesOf(file, files);
         items.push({
             // The cached item can be a whole earlier item: what is read from the folders now has to win over it.
             ...cached,
@@ -95,7 +115,8 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
             season: entry.kind === "episode" ? entry.season : null,
             episode: entry.kind === "episode" ? entry.episode : null,
             file,
-            subtitleFiles: subtitlesOf(file, files),
+            subtitleFiles,
+            subtitleOrigins: await Promise.all(subtitleFiles.map((subtitle) => originOfFile(path.join(folder, subtitle)))),
         });
     }
     markDefaultEditions(items);

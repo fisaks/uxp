@@ -23,6 +23,8 @@ export type RankedSubtitleCandidate = SubtitleCandidate & {
     sameCut?: boolean;
     /** The running time the release text gives, in seconds, and whether it is within reach of the video's. Missing when it gives none. */
     runtime?: { seconds: number; fits: boolean };
+    /** True when the user removed this file from the item as a bad fit. It is never the best match, and can still be picked by hand. */
+    rejected?: boolean;
 };
 
 /** What a search found, and which of it VID would take for "best match" (the same pick a bulk request makes). Missing when there is nothing. */
@@ -85,7 +87,8 @@ export type SubtitleRefusal =
     | "unknownLanguage"
     | "notRetryable"
     | "noSubtitle"
-    | "badRetime";
+    | "badRetime"
+    | "notDownloaded";
 
 export type SubtitleSearchParams = { item: string; language: string };
 
@@ -100,6 +103,9 @@ export type SubtitleQueueResult = {
     queued: number;
     refused: Array<SubtitleQueueEntry & { reason: SubtitleRefusal }>;
 };
+
+/** Removes the subtitle of a language that was downloaded, and remembers its file as a bad fit for the item. */
+export type SubtitleRemoveParams = { item: string; language: string };
 
 export type SubtitleLinesParams = { item: string; language: string };
 

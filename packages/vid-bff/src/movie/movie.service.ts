@@ -91,11 +91,12 @@ const subtitlesOf = (scanned: ScannedItem): MovieSubtitle[] => {
     let numbered = 0;
     return scanned.subtitleFiles.map((file, index) => {
         const language = languageOf(file, scanned.file);
+        const downloadedFileId = scanned.subtitleOrigins[index] ?? null;
         if (language) {
-            return { index, label: languageNames.of(language) ?? language, language };
+            return { index, label: languageNames.of(language) ?? language, language, downloadedFileId };
         }
         numbered++;
-        return { index, label: unlabelled > 1 ? `Subtitles ${numbered}` : "Subtitles", language: null };
+        return { index, label: unlabelled > 1 ? `Subtitles ${numbered}` : "Subtitles", language: null, downloadedFileId };
     });
 };
 

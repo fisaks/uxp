@@ -14,7 +14,7 @@ import {
 import { CastGroupMemberRun } from "./cast-group.type";
 import { LibraryState } from "./status.type";
 import { UploadSession } from "./upload.type";
-import { SubtitleSearchResult, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams, SubtitleLines, SubtitleLinesParams, SubtitleRetimeParams } from "./subtitle.type";
+import { SubtitleSearchResult, SubtitleDownloadParams, SubtitleDownloadsState, SubtitleQueueParams, SubtitleQueueResult, SubtitleSearchParams, SubtitleLines, SubtitleLinesParams, SubtitleRetimeParams, SubtitleRemoveParams } from "./subtitle.type";
 
 /** A Chromecast found on the network. */
 export type CastDevice = {
@@ -245,6 +245,8 @@ export type VideoAppActionPayloadRequestMap = {
     subtitle_lines: SubtitleLinesParams;
     /** Moves the times of a subtitle of an item, and stretches them when two lines are given. The file is rewritten. */
     subtitle_retime: SubtitleRetimeParams;
+    /** Deletes a downloaded subtitle of an item and remembers its file as rejected for the item. A subtitle that was not downloaded is refused. */
+    subtitle_remove: SubtitleRemoveParams;
 };
 
 export type VideoAppActionPayloadResponseMap = {
@@ -294,4 +296,5 @@ export type VideoAppActionPayloadResponseMap = {
     subtitle_clear_done: Record<string, never>;
     subtitle_lines: SubtitleLines;
     subtitle_retime: Record<string, never>;
+    subtitle_remove: Record<string, never>;
 };
