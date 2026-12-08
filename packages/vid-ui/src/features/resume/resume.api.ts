@@ -1,4 +1,4 @@
-import { ResumeReportRequest, ResumeState } from "@vid/common";
+import { ResumeReportRequest, ResumeState, SeriesAutoplayRequest } from "@vid/common";
 import { apiUrl } from "../../api/home-video-api";
 import { vidApi } from "../../app/vidApi";
 
@@ -13,7 +13,12 @@ export const resumeApi = vidApi.injectEndpoints({
         reportResume: builder.mutation<void, { itemId: string } & ResumeReportRequest>({
             query: ({ itemId, ...data }) => ({ url: apiUrl(`resume/${itemId}`), method: "PUT", data }),
         }),
+        /** Turns the autoplay of the next episode on or off for a series, or back to the default. */
+        setSeriesAutoplay: builder.mutation<void, SeriesAutoplayRequest>({
+            query: (data) => ({ url: apiUrl("series-autoplay"), method: "PUT", data }),
+            invalidatesTags: ["Resume"],
+        }),
     }),
 });
 
-export const { useGetResumeStateQuery, useReportResumeMutation } = resumeApi;
+export const { useGetResumeStateQuery, useReportResumeMutation, useSetSeriesAutoplayMutation } = resumeApi;

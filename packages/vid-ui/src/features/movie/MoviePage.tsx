@@ -22,7 +22,7 @@ import { itemTarget } from "../resume/continueTarget";
 import { useGetResumeStateQuery } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { TmdbAttribution } from "./TmdbAttribution";
-import { TmdbMenu } from "./TmdbMenu";
+import { MovieMenu } from "./MovieMenu";
 
 const POSTER_WIDTH = 280;
 
@@ -151,7 +151,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                             }}
                         />
                         {(tmdbId !== null || item.editions) && (
-                            <TmdbMenu
+                            <MovieMenu
                                 refreshing={refreshing}
                                 onRefresh={
                                     tmdbId !== null ? () => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined }) : undefined

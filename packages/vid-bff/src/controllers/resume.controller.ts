@@ -1,5 +1,5 @@
 import { Route, Token } from "@uxp/bff-common";
-import { ResumeReportParams, ResumeReportRequest, ResumeReportSchema, ResumeState } from "@vid/common";
+import { ResumeReportParams, ResumeReportRequest, ResumeReportSchema, ResumeState, SeriesAutoplayRequest, SeriesAutoplaySchema } from "@vid/common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { resumeService } from "../resume/resume.service";
 
@@ -14,6 +14,13 @@ export class ResumeController {
     @Route("put", "/resume/:itemId", { authenticate: true, schema: ResumeReportSchema })
     async report(req: FastifyRequest<{ Params: ResumeReportParams; Body: ResumeReportRequest }>, reply: FastifyReply) {
         resumeService.report((req.user as Token).username, req.params.itemId, req.body);
+        return reply.code(204).send();
+    }
+
+    /** The user turns the autoplay of the next episode on or off for one series, or back to the default. */
+    @Route("put", "/series-autoplay", { authenticate: true, schema: SeriesAutoplaySchema })
+    async setSeriesAutoplay(req: FastifyRequest<{ Body: SeriesAutoplayRequest }>, reply: FastifyReply) {
+        resumeService.setSeriesAutoplay((req.user as Token).username, req.body.series, req.body.autoplay);
         return reply.code(204).send();
     }
 }

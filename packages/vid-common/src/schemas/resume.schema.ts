@@ -1,6 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { VIDEO_ID_PATTERN } from "../types/video-id";
-import { ResumeReportParams, ResumeReportRequest } from "../types/resume.type";
+import { ResumeReportParams, ResumeReportRequest, SeriesAutoplayRequest } from "../types/resume.type";
 
 export const ResumeReportSchema = {
     params: {
@@ -21,3 +21,15 @@ export const ResumeReportSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<ResumeReportRequest, undefined, ResumeReportParams>;
+
+export const SeriesAutoplaySchema = {
+    body: {
+        type: "object",
+        properties: {
+            series: { type: "string", minLength: 1, maxLength: 256 },
+            autoplay: { type: ["boolean", "null"] },
+        },
+        required: ["series", "autoplay"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<SeriesAutoplayRequest>;

@@ -35,11 +35,11 @@ import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime } from "./movieFormat";
 import { ContinueButton } from "../resume/ContinueButton";
 import { seriesTarget } from "../resume/continueTarget";
-import { useGetResumeStateQuery } from "../resume/resume.api";
+import { useGetResumeStateQuery, useSetSeriesAutoplayMutation } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
 import { TmdbAttribution } from "./TmdbAttribution";
-import { TmdbMenu } from "./TmdbMenu";
+import { MovieMenu } from "./MovieMenu";
 
 const POSTER_WIDTH = 280;
 
@@ -59,6 +59,7 @@ export const SeriesPage: React.FC = () => {
     // Where the player starts when the episode opens from Continue, for that episode.
     const [startAt, setStartAt] = useState<{ id: string; positionSec: number }>();
     const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
+    const [setSeriesAutoplay] = useSetSeriesAutoplayMutation();
     const video = useRef<HTMLVideoElement>(null);
     // The season on show, by its index in the seasons of the series.
     const [seasonIndex, setSeasonIndex] = useState(0);
@@ -81,7 +82,14 @@ export const SeriesPage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             <SubtitleDownloadNotice items={series.episodes.map((e) => e.id)} />
-            {watching && <FilmPlayer key={watching.id} ref={video} item={watching} startAt={startAt?.id === watching.id ? startAt.positionSec : undefined} />}
+            {watching && (
+                <FilmPlayer
+                    key={watching.id}
+                    ref={video}
+                    item={watching}
+                    startAt={startAt?.id === watching.id ? startAt.positionSec : undefined}
+                />
+            )}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box
                     sx={{
@@ -147,13 +155,17 @@ export const SeriesPage: React.FC = () => {
                             />
                         )}
                         <PlayAllButton clipIds={series.episodes.map((e) => e.id)} label="Play all" />
-                        {tmdbId !== null && (
-                            <TmdbMenu
-                                refreshing={refreshing}
-                                onRefresh={() => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })}
-                                onChange={() => setPicking(true)}
-                            />
-                        )}
+                        <MovieMenu
+                            refreshing={refreshing}
+                            onRefresh={
+                                tmdbId === null ? undefined : () => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })
+                            }
+                            onChange={tmdbId === null ? undefined : () => setPicking(true)}
+                            autoplay={{
+                                value: resume?.seriesAutoplay[series.name] ?? true,
+                                onChange: (value) => void setSeriesAutoplay({ series: series.name, autoplay: value ? null : false }),
+                            }}
+                        />
                     </Stack>
                     <Tagline details={first.details} />
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}

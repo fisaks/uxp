@@ -63,9 +63,14 @@ export class ResumeService {
         return this.store.get(username, itemId);
     }
 
-    /** Everything the continue needs: the places in the items, the one played last first, and the episode played last of each series. */
+    /** Everything the continue needs: the places in the items, the one played last first, the episode played last of each series, and the autoplay set on series. */
     state(username: string): ResumeState {
-        return { entries: this.store.list(username), lastEpisodes: this.store.lastEpisodes(username) };
+        return { entries: this.store.list(username), lastEpisodes: this.store.lastEpisodes(username), seriesAutoplay: this.store.seriesAutoplay(username) };
+    }
+
+    /** Sets the autoplay of the next episode on a series for the user, or null to follow the default again. */
+    setSeriesAutoplay(username: string, series: string, autoplay: boolean | null) {
+        this.store.setSeriesAutoplay(username, series, autoplay ?? undefined);
     }
 }
 

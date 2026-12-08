@@ -22,4 +22,9 @@ export const INLINE_PLAYER_ID = "inline";
 export type ResumeState = {
     entries: ResumeEntry[];
     lastEpisodes: Record<string, string>;
+    /** The autoplay of the next episode the user has set on a series, by series name. A series that is not here follows the default, which is on. */
+    seriesAutoplay: Record<string, boolean>;
 };
+
+/** `autoplay` null goes back to the default of the user. */
+export type SeriesAutoplayRequest = { series: string; autoplay: boolean | null };

@@ -74,8 +74,9 @@ export class ResumeStore {
         this.scheduleSave();
     }
 
-    getSeriesAutoplay(username: string, seriesKey: string): boolean | undefined {
-        return this.users.get(username)?.seriesAutoplay[seriesKey];
+    /** The autoplay the user has set on series, by series name. */
+    seriesAutoplay(username: string): Record<string, boolean> {
+        return { ...this.users.get(username)?.seriesAutoplay };
     }
 
     /** `undefined` goes back to the default of the user. */
