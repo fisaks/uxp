@@ -13,7 +13,7 @@ export const SubtitleSyncButton: React.FC<{ item: MovieItem }> = ({ item }) => {
 
     return (
         <>
-            <TooltipIconButton size="small" tooltip="Sync subtitles" tooltipPortal={portalContainer} onClick={() => setOpen(true)}>
+            <TooltipIconButton size="small" tooltip="Sync & edit subtitles" tooltipPortal={portalContainer} onClick={() => setOpen(true)}>
                 <MoreTimeIcon fontSize="small" sx={{ color: "text.secondary" }} />
             </TooltipIconButton>
             {open && <SubtitleSyncDialog item={item} languages={languages} onClose={() => setOpen(false)} />}

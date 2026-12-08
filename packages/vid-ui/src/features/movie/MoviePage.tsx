@@ -8,6 +8,7 @@ import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
+import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { EditionDelete } from "./EditionDelete";
 import { FilmPlayer } from "./FilmPlayer";
@@ -55,6 +56,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
+            <SubtitleDownloadNotice items={[item.id, ...(item.editions ?? []).map((e) => e.id)]} />
             {watching && <FilmPlayer key={edition.id} ref={video} item={edition} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box

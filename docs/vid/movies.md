@@ -190,6 +190,22 @@ Without all three nothing can be downloaded and the subtitle download icons are 
   23.976 fps film is 4 % shorter). The two lines must be at least a minute apart and imply a stretch of at most 15 %.
   **Apply** rewrites the `.vtt` file in place (no backup, so it can be done again) and the players load it again.
   Credits and ads in the first lines are not filtered out; skip them with the line buttons.
+- **Edit text:** the sync popup has two tabs, **Sync** and **Edit** (the preview player is only on Sync tab). Edit lists
+  every line of the subtitle, with a search box. Tap a line, change the text and **Save**; the times stay as they
+  are. It works on any subtitle, also one read from a disc by OCR, so recognition errors can be fixed. A line cannot be
+  saved empty. The file is rewritten at once and the players load it again. Timing is fixed on the Sync tab.
+- **Origin and Remove:** a downloaded file has a `NOTE opensubtitles <file id>` line under `WEBVTT` (kept by sync and
+  edit). A file without it (ripped, or put there by hand) counts as not downloaded. The caption icon dialog has two
+  tabs, **Download** and **Remove**; Remove lists only the downloaded languages and deletes the `.vtt`, and the file id
+  is remembered as rejected for that item and language (`rejected` in `subtitle-downloads.json`). The best match and
+  the series queue skip it, the candidate list shows it as "Removed" and it can still be picked by hand. After Remove
+  the language is missing again, so the Download tab replaces it. Ripped subtitles cannot be removed. Files downloaded
+  before the marker existed need the line added by hand.
+- **Tried:** a download with a fit below 0.5 stays on the queue page as "Needs a look". The next time the candidate
+  list of that item (an edition counts as its own item) is opened, that candidate shows "Tried: fit 0.xx", and the best
+  match skips it. It can still be picked. The mark goes when the entry is removed from the queue page.
+- **Live notice:** a snackbar on the movie or series page tells when a download for it ends: saved (with the fit),
+  saved without a fit check, or not saved (needs a look). Only downloads that finish while the page is open.
 - The file is saved as `<video name>.<lang>.vtt` (encoding detected, SRT turned into WebVTT, ads and hearing-impaired
   tags removed). Each result is logged as `[Subtitles] ... fit 0.xx, saved|not saved`.
 

@@ -1,4 +1,11 @@
-import { SubtitleLines, SubtitleQueueEntry, SubtitleRetimeParams, SubtitleSearchResult } from "@vid/common";
+import {
+    SubtitleCue,
+    SubtitleEditParams,
+    SubtitleLines,
+    SubtitleQueueEntry,
+    SubtitleRetimeParams,
+    SubtitleSearchResult,
+} from "@vid/common";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 
 const socket = () => VideoAppBrowserWebSocketManager.getInstance();
@@ -32,3 +39,12 @@ export const sendSubtitleRetime = (params: SubtitleRetimeParams) =>
 /** Deletes a downloaded subtitle and remembers its file as a bad fit for the item. The library is scanned again. */
 export const sendSubtitleRemove = (item: string, language: string) =>
     socket().sendMessageAsync({ action: "subtitle_remove", payload: { item, language } });
+
+/** Every cue of a subtitle file as it is in the file, in order. */
+export const sendSubtitleCues = (item: string, language: string) =>
+    socket()
+        .sendMessageAsync({ action: "subtitle_cues", payload: { item, language } })
+        .then((response) => (response.payload ?? []) as SubtitleCue[]);
+
+/** Rewrites the text of the cues given by index. The times stay. */
+export const sendSubtitleEdit = (params: SubtitleEditParams) => socket().sendMessageAsync({ action: "subtitle_edit", payload: params });

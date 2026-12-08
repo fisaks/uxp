@@ -8,6 +8,8 @@ import {
     DialogTitle,
     Stack,
     Switch,
+    Tab,
+    Tabs,
     FormControlLabel,
     ToggleButton,
     ToggleButtonGroup,
@@ -21,6 +23,7 @@ import { useAppDispatch } from "../../hooks";
 import { FilmPlayer } from "../movie/FilmPlayer";
 import { languageText } from "../rip/PlanLanguages";
 import { sendSubtitleLines, sendSubtitleRetime } from "./subtitleActions";
+import { SubtitleEditTab } from "./SubtitleEditTab";
 import { subtitleRetimed } from "./subtitleSlice";
 
 /** A film made for 23.976 fps cinema runs this much shorter as a 25 fps PAL rip, and a subtitle made for the cinema film is this much too long. */
@@ -95,9 +98,14 @@ const LineBlock: React.FC<LineBlockProps> = ({ title, mark, video, onMark, onSte
  * Fixes the times of a subtitle by what the viewer hears: the first line is marked where it is spoken, which moves the subtitle, and
  * a last line marked too also stretches it. The file is rewritten and the film shows it at once. It can be done again.
  */
-export const SubtitleSyncDialog: React.FC<{ item: MovieItem; languages: string[]; onClose: () => void }> = ({ item, languages, onClose }) => {
+export const SubtitleSyncDialog: React.FC<{ item: MovieItem; languages: string[]; onClose: () => void }> = ({
+    item,
+    languages,
+    onClose,
+}) => {
     const portalContainer = usePortalContainerRef();
     const dispatch = useAppDispatch();
+    const [tab, setTab] = useState<"sync" | "edit">("sync");
     const video = useRef<HTMLVideoElement>(null);
     const [language, setLanguage] = useState(languages[0]);
     const [first, setFirst] = useState<Mark>();
@@ -156,11 +164,16 @@ export const SubtitleSyncDialog: React.FC<{ item: MovieItem; languages: string[]
 
     return (
         <Dialog open container={portalContainer.current} onClose={onClose} fullWidth maxWidth="md">
-            <DialogTitle>Sync subtitles</DialogTitle>
+            <DialogTitle>Subtitles</DialogTitle>
             <DialogContent>
                 <Stack gap={2}>
                     {languages.length > 1 && (
-                        <ToggleButtonGroup exclusive size="small" value={language} onChange={(_, value: string | null) => value && setLanguage(value)}>
+                        <ToggleButtonGroup
+                            exclusive
+                            size="small"
+                            value={language}
+                            onChange={(_, value: string | null) => value && setLanguage(value)}
+                        >
                             {languages.map((l) => (
                                 <ToggleButton key={l} value={l}>
                                     {languageText(l)}
@@ -168,46 +181,72 @@ export const SubtitleSyncDialog: React.FC<{ item: MovieItem; languages: string[]
                             ))}
                         </ToggleButtonGroup>
                     )}
-                    <Box>
-                        <FilmPlayer ref={video} item={item} />
-                    </Box>
-                    <Typography variant="body2" color="text.secondary">
-                        Find the first line in the film, pause where it is spoken and press "This line is spoken here". Turn on the subtitles in
-                        the player to see how they fit.
-                    </Typography>
-                    {error && <Alert severity="error">{error}</Alert>}
-                    {done && !error && <Alert severity="success">The subtitles are changed. Mark the lines again to change them more.</Alert>}
-                    {first && <LineBlock title="First line" mark={first} video={video} onMark={(to) => setFirst({ ...first, to })}
-                            onStep={(index) => {
-                                setFirst({ ...first, index, to: undefined });
-                                setLast(last && { ...last, to: undefined });
-                            }}
-                        />}
-                    <FormControlLabel
-                        control={<Switch checked={fixEnd} onChange={(_, checked) => setFixEnd(checked)} />}
-                        label="The end is off too (the speed is wrong)"
-                    />
-                    {fixEnd && last && (
+                    <Tabs value={tab} onChange={(_, value: "sync" | "edit") => setTab(value)}>
+                        <Tab value="sync" label="Sync" />
+                        <Tab value="edit" label="Edit" />
+                    </Tabs>
+                    {tab === "edit" && (
+                        <SubtitleEditTab item={item.id} language={language} onEdited={() => dispatch(subtitleRetimed(item.id))} />
+                    )}
+                    {tab === "sync" && (
                         <>
-                            <LineBlock title="Last line" mark={last} video={video} onMark={(to) => setLast({ ...last, to })}
-                                onStep={(index) => setLast({ ...last, index, to: undefined })}
-                            />
                             <Box>
-                                <Button size="small" variant="outlined" disabled={first?.to === undefined} onClick={palFix}>
-                                    Fix PAL speed
-                                </Button>
-                                <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                                    For a film that is 4 % shorter than the subtitle. Mark the first line, then use this to find the last.
-                                </Typography>
+                                <FilmPlayer ref={video} item={item} />
                             </Box>
+                            <Typography variant="body2" color="text.secondary">
+                                Find the first line in the film, pause where it is spoken and press "This line is spoken here". Turn on the
+                                subtitles in the player to see how they fit.
+                            </Typography>
+                            {error && <Alert severity="error">{error}</Alert>}
+                            {done && !error && (
+                                <Alert severity="success">The subtitles are changed. Mark the lines again to change them more.</Alert>
+                            )}
+                            {first && (
+                                <LineBlock
+                                    title="First line"
+                                    mark={first}
+                                    video={video}
+                                    onMark={(to) => setFirst({ ...first, to })}
+                                    onStep={(index) => {
+                                        setFirst({ ...first, index, to: undefined });
+                                        setLast(last && { ...last, to: undefined });
+                                    }}
+                                />
+                            )}
+                            <FormControlLabel
+                                control={<Switch checked={fixEnd} onChange={(_, checked) => setFixEnd(checked)} />}
+                                label="The end is off too (the speed is wrong)"
+                            />
+                            {fixEnd && last && (
+                                <>
+                                    <LineBlock
+                                        title="Last line"
+                                        mark={last}
+                                        video={video}
+                                        onMark={(to) => setLast({ ...last, to })}
+                                        onStep={(index) => setLast({ ...last, index, to: undefined })}
+                                    />
+                                    <Box>
+                                        <Button size="small" variant="outlined" disabled={first?.to === undefined} onClick={palFix}>
+                                            Fix PAL speed
+                                        </Button>
+                                        <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                                            For a film that is 4 % shorter than the subtitle. Mark the first line, then use this to find the
+                                            last.
+                                        </Typography>
+                                    </Box>
+                                </>
+                            )}
                         </>
                     )}
                 </Stack>
             </DialogContent>
             <DialogActions>
-                <Button disabled={!ready || busy} onClick={apply}>
-                    Apply
-                </Button>
+                {tab === "sync" && (
+                    <Button disabled={!ready || busy} onClick={apply}>
+                        Apply
+                    </Button>
+                )}
                 <Button onClick={onClose}>Close</Button>
             </DialogActions>
         </Dialog>

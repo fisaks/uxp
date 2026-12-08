@@ -25,6 +25,7 @@ import { PlayAllButton } from "../cast/PlayAllButton";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { SeriesSubtitleButton } from "../subtitle/SeriesSubtitleButton";
+import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
@@ -67,6 +68,7 @@ export const SeriesPage: React.FC = () => {
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
+            <SubtitleDownloadNotice items={series.episodes.map((e) => e.id)} />
             {watching && <FilmPlayer key={watching.id} ref={video} item={watching} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
                 <Box
