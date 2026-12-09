@@ -1,6 +1,8 @@
 import {
     MovieAudioUpdate,
     MovieCategory,
+    MovieCopyRequest,
+    MovieCopyState,
     MovieItem,
     MovieMatchCandidate,
     MovieSearchQuery,
@@ -63,6 +65,10 @@ export const movieApi = vidApi.injectEndpoints({
                 }
             },
         }),
+        /** Starts making the copy of a film with an audio track, `stereo` for a device that cannot play surround sound or Dolby. Returns at once. */
+        requestMovieCopy: builder.mutation<MovieCopyState, { id: string } & MovieCopyRequest>({
+            query: ({ id, audio, stereo }) => ({ url: apiUrl(`movies/items/${id}/copies`), method: "POST", data: { audio, stereo } }),
+        }),
         /** Sets the audio track of a film. The BFF has a Chromecast that plays the film load it again with the track. */
         setMovieAudio: builder.mutation<MovieItem, { id: string } & MovieAudioUpdate>({
             query: ({ id, audio }) => ({ url: apiUrl(`movies/items/${id}/audio`), method: "PUT", data: { audio } }),
@@ -85,6 +91,7 @@ export const {
     useSearchMoviesQuery,
     useSearchMovieMatchesQuery,
     useSetMovieMatchMutation,
+    useRequestMovieCopyMutation,
     useSetMovieAudioMutation,
     useSetMovieSubtitleMutation,
 } = movieApi;

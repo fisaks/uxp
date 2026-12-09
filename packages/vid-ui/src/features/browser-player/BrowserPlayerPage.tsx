@@ -38,8 +38,8 @@ import { LabelledIconButton } from "../shared/LabelledIconButton";
 import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
 import { AudioButton } from "../movie/AudioButton";
-import { useSetMovieAudioMutation } from "../movie/movie.api";
-import { filmStreamUrl } from "../movie/movieUrls";
+import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "../movie/movie.api";
+import { filmStreamUrl, playsAc3 } from "../movie/movieUrls";
 import { ToggleIconButton } from "../shared/ToggleIconButton";
 import { useReportResume } from "../resume/useReportResume";
 import { BrowserPlayerCommand, FromPlayerMessage, openChannel, PLAYER_TAB_ID, showMainWindow, ToPlayerMessage } from "./browserPlayerLink";
@@ -136,6 +136,7 @@ export const BrowserPlayerPage: React.FC = () => {
     const clipId = queue.clipIds[queue.index];
     const info = findVideo(clipId);
     const [setMovieAudio] = useSetMovieAudioMutation();
+    const [requestMovieCopy] = useRequestMovieCopyMutation();
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the chosen track.
     const src = url && info && clipId && isMovieId(clipId) ? filmStreamUrl(url, info.audio) : url;
     // What shows is decided by the video, which the app is told of: a subtitle picked in its menu is as good as one picked in the app.
@@ -372,8 +373,9 @@ export const BrowserPlayerPage: React.FC = () => {
             startAt.current = element.currentTime;
             startPaused.current = element.paused;
         }
-        setMovieAudio({ id: clipId, audio: index })
+        requestMovieCopy({ id: clipId, audio: index, stereo: !playsAc3() })
             .unwrap()
+            .then(() => setMovieAudio({ id: clipId, audio: index }).unwrap())
             .catch(() => {
                 startAt.current = 0;
             });

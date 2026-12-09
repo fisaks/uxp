@@ -11,8 +11,8 @@ import { SubtitleTracks } from "../video/SubtitleTracks";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useSubtitleTracks } from "../video/useSubtitleTracks";
 import { AudioButton } from "./AudioButton";
-import { filmStreamUrl, posterUrl } from "./movieUrls";
-import { useSetMovieAudioMutation } from "./movie.api";
+import { filmStreamUrl, playsAc3, posterUrl } from "./movieUrls";
+import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "./movie.api";
 import { useReportResume } from "../resume/useReportResume";
 import { Resume } from "./resume.type";
 import { useCopySwap } from "./useCopySwap";
@@ -27,6 +27,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
     const { url: streamLink, failed } = useStreamUrl(item.id);
     const { audio } = item;
     const [setMovieAudio] = useSetMovieAudioMutation();
+    const [requestMovieCopy] = useRequestMovieCopyMutation();
     const [resume, setResume] = useState<Resume>();
     // The start position counts for the first load of an item only, not for the loads after a pick of audio or when the finished copy is ready.
     const started = useRef<string>();
@@ -123,8 +124,9 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                             const element = videoRef.current;
                             setResume(element ? { time: element.currentTime, playing: !element.paused } : undefined);
                             // The choice is kept by the BFF, which makes the copy of the film with the track. The film reloads when it is made.
-                            setMovieAudio({ id: item.id, audio: index })
+                            requestMovieCopy({ id: item.id, audio: index, stereo: !playsAc3() })
                                 .unwrap()
+                                .then(() => setMovieAudio({ id: item.id, audio: index }).unwrap())
                                 .catch(() => setResume(undefined));
                         }}
                     />

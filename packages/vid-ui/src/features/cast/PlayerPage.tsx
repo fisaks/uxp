@@ -21,7 +21,7 @@ import { PLAYER_TAB_ID } from "../browser-player/browserPlayerLink";
 import { useBrowserPlayer } from "../browser-player/useBrowserPlayer";
 import { CAST_PLAYBACK_RATES } from "@vid/common";
 import { AudioButton } from "../movie/AudioButton";
-import { useSetMovieAudioMutation } from "../movie/movie.api";
+import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "../movie/movie.api";
 import { RateButton } from "./RateButton";
 import { SubtitleButton } from "./SubtitleButton";
 import { membersText, sessionPosition, sessionStateText } from "./castText";
@@ -40,6 +40,7 @@ export const PlayerPage: React.FC = () => {
     const { data: castGroups } = useGetCastGroupsQuery();
     const findVideo = useVideos();
     const [setMovieAudio] = useSetMovieAudioMutation();
+    const [requestMovieCopy] = useRequestMovieCopyMutation();
     const session = state?.sessions.find((s) => s.deviceId === deviceId);
     const now = useNow(session?.state === "PLAYING");
     const [dragging, setDragging] = useState<number | undefined>(undefined);
@@ -153,7 +154,13 @@ export const PlayerPage: React.FC = () => {
                             tracks={video.audioTracks}
                             selected={video.audio}
                             compact
-                            onChange={(audio) => void setMovieAudio({ id: session.clipId, audio })}
+                            onChange={(audio) => {
+                                // The TV gets the plain copy, or the stereo one when it cannot play surround sound.
+                                const stereo = state?.devices.find((device) => device.id === deviceId)?.stereoOnly ?? false;
+                                void requestMovieCopy({ id: session.clipId, audio, stereo })
+                                    .unwrap()
+                                    .then(() => setMovieAudio({ id: session.clipId, audio }));
+                            }}
                         />
                     )}
                     {/* The subtitle shows at once, on the TV or in the player tab. A group's members start with the kept one. */}
