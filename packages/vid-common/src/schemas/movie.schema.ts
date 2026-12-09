@@ -12,6 +12,14 @@ export const MovieItemParamsSchema: SchemaValidate<undefined, undefined, MovieIt
     },
 };
 
+/** The id of the film, as a message payload. */
+export const MovieCopiesSchema = {
+    type: "object",
+    properties: { id: { type: "string", pattern: MOVIE_ID_PATTERN } },
+    required: ["id"],
+    additionalProperties: false,
+};
+
 export const MovieItemsSchema = {
     querystring: {
         type: "object",

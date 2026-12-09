@@ -162,6 +162,19 @@ export type MovieStreamReady = {
     ready: boolean;
 };
 
+/** Where the making of a copy of a film with one audio track stands. `idle` is a copy that is not made and not being made. */
+export type MovieCopyStatus = "idle" | "queued" | "copying" | "indexing" | "done" | "failed";
+
+/** A copy of a film with one audio track: plain, or `stereo` as AAC for a device that cannot play surround sound or Dolby. */
+export type MovieCopyState = {
+    id: string;
+    audio: number;
+    stereo: boolean;
+    status: MovieCopyStatus;
+    /** How much of the film is copied, 0 to 100, while `copying` or `indexing`; undefined when it is not known. */
+    percent?: number;
+};
+
 /** At least one of the three. The values of `person` and `genre` all have to match. */
 export type MovieSearchQuery = {
     q?: string;

@@ -1,9 +1,11 @@
 import { AppLogger } from "@uxp/bff-common";
+import { MovieCopyState } from "@vid/common";
 import { spawn } from "child_process";
 import { mkdir, open, readdir, rename, rm, stat, utimes } from "fs/promises";
 import path from "path";
 import { Readable } from "stream";
 import { homeVideoConfig } from "../home-video/home-video.config";
+import { VideoServerWebSocketManager } from "../ws/VideoServerWebSocketManager";
 
 const REMUX_DIR = path.join(homeVideoConfig.cacheDir, "audio-remux");
 
@@ -16,8 +18,14 @@ const REMUX_IN_USE_MS = 6 * 60 * 60 * 1000;
 /** How often the cache is looked through: 3 hours (10 800 s, 10 800 000 ms). */
 const REMUX_SWEEP_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
+type Job = { done: Promise<string>; partial: string; state: MovieCopyState };
+
 /** The remuxes being made, by file name, so two requests for the same one wait for one ffmpeg. */
-const running = new Map<string, { done: Promise<string>; partial: string }>();
+const running = new Map<string, Job>();
+/** The copies that failed, until the same one is asked for again, so a page that asks later still sees that it failed. */
+const failed = new Map<string, MovieCopyState>();
+/** The end of the line of the prepared copies, which are made one at a time as two at once on one disk make both slow. */
+let queueEnd: Promise<unknown> = Promise.resolve();
 
 const exists = (file: string) =>
     stat(file).then(
@@ -25,16 +33,35 @@ const exists = (file: string) =>
         () => false
     );
 
-const runFfmpeg = (args: string[]) =>
+const publish = (state: MovieCopyState) => VideoServerWebSocketManager.getInstance().broadcast({ action: "movie_copy_state", success: true, payload: state });
+
+/** Runs ffmpeg. `onProgress` gets how much of `durationSeconds` is done, 0 to 100, as ffmpeg writes its progress. */
+const runFfmpeg = (args: string[], onProgress?: (percent: number) => void, durationSeconds?: number) =>
     new Promise<void>((resolve, reject) => {
-        const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"] });
+        const progress = onProgress && durationSeconds ? ["-progress", "pipe:1", "-nostats"] : [];
+        const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", ...progress, ...args], { stdio: ["ignore", progress.length ? "pipe" : "ignore", "pipe"] });
         let stderr = "";
-        child.stderr.on("data", (chunk) => (stderr += chunk));
+        child.stderr?.on("data", (chunk) => (stderr += chunk));
+        if (onProgress && durationSeconds) {
+            let buffered = "";
+            child.stdout?.on("data", (chunk) => {
+                buffered += chunk;
+                const lines = buffered.split("\n");
+                buffered = lines.pop() ?? "";
+                for (const line of lines) {
+                    // out_time_us is in microseconds; it is N/A before the first frame.
+                    const match = /^out_time_us=(\d+)$/.exec(line);
+                    if (match) {
+                        onProgress(Math.min(100, Math.floor((Number(match[1]) / 1_000_000 / durationSeconds) * 100)));
+                    }
+                }
+            });
+        }
         child.on("error", reject);
         child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}: ${stderr.slice(-2000)}`))));
     });
 
-const remux = async (source: string, track: number, stereo: boolean, target: string): Promise<string> => {
+const remux = async (source: string, track: number, stereo: boolean, target: string, report: (status: "copying" | "indexing", percent?: number) => void, durationSeconds?: number): Promise<string> => {
     await mkdir(REMUX_DIR, { recursive: true });
     const partial = `${target}.partial.mp4`;
     const indexed = `${target}.indexed.mp4`;
@@ -45,10 +72,12 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
         const audio = stereo ? ["-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "160k"] : ["-c", "copy"];
         // Fragmented, so the start of the file can be played while ffmpeg is still writing the rest.
         const fragments = "frag_keyframe+empty_moov+delay_moov+default_base_moof";
-        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, "-map_chapters", "-1", ...audio, "-movflags", fragments, partial]);
+        report("copying", durationSeconds ? 0 : undefined);
+        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, "-map_chapters", "-1", ...audio, "-movflags", fragments, partial], (percent) => report("copying", percent), durationSeconds);
         // A browser seeks in a fragmented file only with an index (sidx) at the start; without it Chrome loops on small range requests.
         // The index cannot be written while the file grows, so a quick copy of the finished file adds it. The growing file stays for the streams reading it.
-        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed]);
+        report("indexing", durationSeconds ? 0 : undefined);
+        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed], (percent) => report("indexing", percent), durationSeconds);
         await rename(indexed, target);
         await rm(partial, { force: true });
         return target;
@@ -72,7 +101,14 @@ const fileName = (id: string, track: number, sourceSize: number, stereo: boolean
 export const audioTrackReady = (id: string, track: number, sourceSize: number, stereo = false): Promise<boolean> =>
     exists(path.join(REMUX_DIR, fileName(id, track, sourceSize, stereo)));
 
-const start = (source: string, id: string, track: number, sourceSize: number, stereo: boolean) => {
+type StartOptions = {
+    /** Waits for the copies made before it, instead of starting at once. For copies made ahead, not for one somebody waits to play. */
+    queue?: boolean;
+    /** The length of the film, for the progress. */
+    durationSeconds?: number;
+};
+
+const start = (source: string, id: string, track: number, sourceSize: number, stereo: boolean, { queue = false, durationSeconds }: StartOptions = {}) => {
     const name = fileName(id, track, sourceSize, stereo);
     const target = path.join(REMUX_DIR, name);
     const pending = running.get(name);
@@ -80,11 +116,55 @@ const start = (source: string, id: string, track: number, sourceSize: number, st
         return { target, cached: false, ...pending };
     }
     const partial = `${target}.partial.mp4`;
-    const done = exists(target)
-        .then((cached) => (cached ? markPlayed(target).then(() => target) : remux(source, track, stereo, target)))
+    const state: MovieCopyState = { id, audio: track, stereo, status: queue ? "queued" : "copying" };
+    const update = (status: MovieCopyState["status"], percent?: number) => {
+        // Only a change that shows is sent: a new status, or a new whole percent.
+        if (state.status !== status || state.percent !== percent) {
+            Object.assign(state, { status, percent });
+            publish({ ...state });
+        }
+    };
+    failed.delete(name);
+    const run = () => exists(target).then((cached) => (cached ? markPlayed(target).then(() => target) : remux(source, track, stereo, target, update, durationSeconds)));
+    const done = (queue ? queueEnd.then(run, run) : run())
+        .then(
+            (file) => {
+                update("done", undefined);
+                return file;
+            },
+            (error) => {
+                failed.set(name, { ...state, status: "failed", percent: undefined });
+                publish({ ...state, status: "failed", percent: undefined });
+                throw error;
+            }
+        )
         .finally(() => running.delete(name));
-    running.set(name, { done, partial });
-    return { target, cached: false, done, partial };
+    if (queue) {
+        queueEnd = done.catch(() => undefined);
+    }
+    publish({ ...state });
+    const job: Job = { done, partial, state };
+    running.set(name, job);
+    return { target, cached: false, ...job };
+};
+
+/**
+ * Starts making the copy of an audio track ahead, after the ones asked for before it, and returns at once. The same copy asked for twice is
+ * one job. `update` messages follow on every connection as `movie_copy_state`.
+ */
+export const prepareAudioCopy = (source: string, id: string, track: number, sourceSize: number, stereo: boolean, durationSeconds?: number): void => {
+    start(source, id, track, sourceSize, stereo, { queue: true, durationSeconds }).done.catch(() => undefined);
+};
+
+/** Where the copy stands: being made, failed, made, or none of that. */
+export const audioCopyState = async (id: string, track: number, sourceSize: number, stereo: boolean): Promise<MovieCopyState> => {
+    const name = fileName(id, track, sourceSize, stereo);
+    const base = { id, audio: track, stereo };
+    const job = running.get(name);
+    if (job) {
+        return { ...job.state };
+    }
+    return failed.get(name) ?? { ...base, status: (await exists(path.join(REMUX_DIR, name))) ? "done" : "idle" };
 };
 
 /**

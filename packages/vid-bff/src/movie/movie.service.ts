@@ -9,6 +9,7 @@ import {
     MovieItemUpdate,
     MovieMatchCandidate,
     MovieSubtitle,
+    MovieCopyState,
 } from "@vid/common";
 import { readdir } from "fs/promises";
 import path from "path";
@@ -16,7 +17,7 @@ import { homeVideoConfig } from "../home-video/home-video.config";
 import { MetadataStore } from "../metadata-store";
 import { movieConfig } from "./movie.config";
 import { pickMatch } from "./movie-matcher";
-import { audioTrackFile } from "./audio-remux";
+import { audioCopyState, audioTrackFile } from "./audio-remux";
 import { movieSearch } from "./movie-search";
 import { markDefaultEditions, ScannedItem, scanCategory } from "./movie-scanner";
 import { posterFileName, TmdbEntry, tmdbClient, TmdbKind } from "./tmdb-client";
@@ -614,6 +615,19 @@ export class MovieService {
     needsStereoCopy(id: string, audio: number): boolean {
         const track = this.scanned.get(id)?.audioTracks[audio];
         return !!track && (track.channels > 2 || ["ac3", "eac3"].includes(track.codec));
+    }
+
+    /**
+     * Where each copy of the film with an audio track stands: for every track but the first the plain copy, and the stereo copy of every
+     * track a stereo-only device needs one of. The first track as it is in the file needs no copy. Throws when there is no such item.
+     */
+    async copyStates(id: string): Promise<MovieCopyState[]> {
+        const item = this.requireItem(id);
+        const wanted = item.audioTracks.flatMap((_, audio) => [
+            ...(audio > 0 ? [{ audio, stereo: false }] : []),
+            ...(this.needsStereoCopy(id, audio) ? [{ audio, stereo: true }] : []),
+        ]);
+        return Promise.all(wanted.map(({ audio, stereo }) => audioCopyState(id, audio, item.sizeBytes, stereo)));
     }
 
     /** The subtitle file with the number, undefined when the item has no such one. */
