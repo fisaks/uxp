@@ -37,8 +37,8 @@ import { SavePlaylistButton } from "../playlist/SavePlaylistButton";
 import { LabelledIconButton } from "../shared/LabelledIconButton";
 import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
-import { AudioButton } from "../movie/AudioButton";
-import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "../movie/movie.api";
+import { AudioButton, AudioSwitchHint } from "../movie/AudioButton";
+import { useAudioSwitch } from "../movie/useAudioSwitch";
 import { filmStreamUrl, playsAc3 } from "../movie/movieUrls";
 import { ToggleIconButton } from "../shared/ToggleIconButton";
 import { useReportResume } from "../resume/useReportResume";
@@ -135,8 +135,6 @@ export const BrowserPlayerPage: React.FC = () => {
 
     const clipId = queue.clipIds[queue.index];
     const info = findVideo(clipId);
-    const [setMovieAudio] = useSetMovieAudioMutation();
-    const [requestMovieCopy] = useRequestMovieCopyMutation();
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the chosen track.
     const src = url && info && clipId && isMovieId(clipId) ? filmStreamUrl(url, info.audio) : url;
     // What shows is decided by the video, which the app is told of: a subtitle picked in its menu is as good as one picked in the app.
@@ -366,20 +364,20 @@ export const BrowserPlayerPage: React.FC = () => {
 
     useEffect(report, [queue, url, finished]);
 
-    // The choice is kept by the BFF. When it has made the copy of the film with the track, the video loads it and goes on from here.
-    const changeAudio = (index: number) => {
-        const element = video.current;
-        if (element) {
-            startAt.current = element.currentTime;
-            startPaused.current = element.paused;
-        }
-        requestMovieCopy({ id: clipId, audio: index, stereo: !playsAc3() })
-            .unwrap()
-            .then(() => setMovieAudio({ id: clipId, audio: index }).unwrap())
-            .catch(() => {
-                startAt.current = 0;
-            });
-    };
+    // The video plays on while the BFF makes the copy of the film with the track. When it is made, the video loads it and goes on from here.
+    const audioSwitch = useAudioSwitch({
+        id: clipId ?? "",
+        beforeSwitch: () => {
+            const element = video.current;
+            if (element) {
+                startAt.current = element.currentTime;
+                startPaused.current = element.paused;
+            }
+        },
+        onFailed: () => {
+            startAt.current = 0;
+        },
+    });
 
     const skip = (seconds: number) => {
         if (video.current) seekTo(Math.max(0, video.current.currentTime + seconds));
@@ -471,12 +469,24 @@ export const BrowserPlayerPage: React.FC = () => {
                             </LabelledIconButton>
                         )}
                     </Stack>
+                    {!followGroup && info && (
+                        <Stack alignItems="center">
+                            <AudioSwitchHint tracks={info.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} />
+                        </Stack>
+                    )}
                     <Stack direction="row" alignItems="center" justifyContent="center" gap={1}>
                         {info && info.subtitles.length > 0 && (
                             <SubtitleButton subtitles={info.subtitles} selected={subtitles.subtitle} onChange={subtitles.show} />
                         )}
                         {!followGroup && info && info.audioTracks.length > 1 && (
-                            <AudioButton tracks={info.audioTracks} selected={info.audio} onChange={changeAudio} compact />
+                            <AudioButton
+                                tracks={info.audioTracks}
+                                selected={info.audio}
+                                pending={audioSwitch.pending}
+                                percent={audioSwitch.percent}
+                                onChange={(index) => audioSwitch.start(index, !playsAc3())}
+                                compact
+                            />
                         )}
                         {!followGroup && (
                             <RateButton

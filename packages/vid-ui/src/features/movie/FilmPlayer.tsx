@@ -10,9 +10,9 @@ import { fullscreenFrameSx, toggleFullscreen } from "../video/fullscreen";
 import { SubtitleTracks } from "../video/SubtitleTracks";
 import { useStreamUrl } from "../video/useStreamUrl";
 import { useSubtitleTracks } from "../video/useSubtitleTracks";
-import { AudioButton } from "./AudioButton";
+import { AudioButton, AudioSwitchHint } from "./AudioButton";
 import { filmStreamUrl, playsAc3, posterUrl } from "./movieUrls";
-import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "./movie.api";
+import { useAudioSwitch } from "./useAudioSwitch";
 import { useReportResume } from "../resume/useReportResume";
 import { Resume } from "./resume.type";
 import { useCopySwap } from "./useCopySwap";
@@ -26,8 +26,6 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
     const [rate, setRate] = useState(1);
     const { url: streamLink, failed } = useStreamUrl(item.id);
     const { audio } = item;
-    const [setMovieAudio] = useSetMovieAudioMutation();
-    const [requestMovieCopy] = useRequestMovieCopyMutation();
     const [resume, setResume] = useState<Resume>();
     // The start position counts for the first load of an item only, not for the loads after a pick of audio or when the finished copy is ready.
     const started = useRef<string>();
@@ -35,6 +33,15 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the picked track.
     const url = streamLink && filmStreamUrl(streamLink, audio);
     const videoRef = video as React.RefObject<HTMLVideoElement>;
+    // The film plays on while the copy with the picked track is made, and loads it from the place it has reached then.
+    const audioSwitch = useAudioSwitch({
+        id: item.id,
+        beforeSwitch: () => {
+            const element = videoRef.current;
+            setResume(element ? { time: element.currentTime, playing: !element.paused } : undefined);
+        },
+        onFailed: () => setResume(undefined),
+    });
     // A copy that is still being written plays at once but cannot be seeked; the finished one is loaded when it is made.
     const { src, copying, ready } = useCopySwap(url, videoRef, setResume);
     // The film starts with the subtitle it keeps, and a pick here, in the buttons or the menu of the video, is kept for the next time.
@@ -106,6 +113,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                 )}
             </Box>
             <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
+                <AudioSwitchHint tracks={item.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} />
                 {copying && (
                     <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
                         {ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
@@ -119,16 +127,9 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                         compact
                         tracks={item.audioTracks}
                         selected={audio}
-                        onChange={(index) => {
-                            if (index === audio) return;
-                            const element = videoRef.current;
-                            setResume(element ? { time: element.currentTime, playing: !element.paused } : undefined);
-                            // The choice is kept by the BFF, which makes the copy of the film with the track. The film reloads when it is made.
-                            requestMovieCopy({ id: item.id, audio: index, stereo: !playsAc3() })
-                                .unwrap()
-                                .then(() => setMovieAudio({ id: item.id, audio: index }).unwrap())
-                                .catch(() => setResume(undefined));
-                        }}
+                        pending={audioSwitch.pending}
+                        percent={audioSwitch.percent}
+                        onChange={(index) => index !== audio && audioSwitch.start(index, !playsAc3())}
                     />
                 )}
                 <IconButton aria-label="Full screen" onClick={() => void toggleFullscreen(frame.current)}>

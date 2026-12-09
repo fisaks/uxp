@@ -20,8 +20,8 @@ import { QueueList } from "./QueueList";
 import { PLAYER_TAB_ID } from "../browser-player/browserPlayerLink";
 import { useBrowserPlayer } from "../browser-player/useBrowserPlayer";
 import { CAST_PLAYBACK_RATES } from "@vid/common";
-import { AudioButton } from "../movie/AudioButton";
-import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "../movie/movie.api";
+import { AudioButton, AudioSwitchHint } from "../movie/AudioButton";
+import { useAudioSwitch } from "../movie/useAudioSwitch";
 import { RateButton } from "./RateButton";
 import { SubtitleButton } from "./SubtitleButton";
 import { membersText, sessionPosition, sessionStateText } from "./castText";
@@ -39,9 +39,9 @@ export const PlayerPage: React.FC = () => {
     const { show: showPlayerTab } = useBrowserPlayer();
     const { data: castGroups } = useGetCastGroupsQuery();
     const findVideo = useVideos();
-    const [setMovieAudio] = useSetMovieAudioMutation();
-    const [requestMovieCopy] = useRequestMovieCopyMutation();
     const session = state?.sessions.find((s) => s.deviceId === deviceId);
+    // The TV keeps playing while the copy with the track is made; the BFF loads the film again on it when the track is set.
+    const audioSwitch = useAudioSwitch({ id: session?.clipId ?? "" });
     const now = useNow(session?.state === "PLAYING");
     const [dragging, setDragging] = useState<number | undefined>(undefined);
 
@@ -116,6 +116,11 @@ export const PlayerPage: React.FC = () => {
                         {duration ? formatDuration(duration) : ""}
                     </Typography>
                 </Stack>
+                {video && (
+                    <Stack alignItems="center">
+                        <AudioSwitchHint tracks={video.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} />
+                    </Stack>
+                )}
                 <Stack direction="row" justifyContent="center" alignItems="center" spacing={1}>
                     {!ended && (
                         <>
@@ -153,13 +158,13 @@ export const PlayerPage: React.FC = () => {
                         <AudioButton
                             tracks={video.audioTracks}
                             selected={video.audio}
+                            pending={audioSwitch.pending}
+                            percent={audioSwitch.percent}
                             compact
                             onChange={(audio) => {
                                 // The TV gets the plain copy, or the stereo one when it cannot play surround sound.
                                 const stereo = state?.devices.find((device) => device.id === deviceId)?.stereoOnly ?? false;
-                                void requestMovieCopy({ id: session.clipId, audio, stereo })
-                                    .unwrap()
-                                    .then(() => setMovieAudio({ id: session.clipId, audio }));
+                                audioSwitch.start(audio, stereo);
                             }}
                         />
                     )}

@@ -3,6 +3,7 @@ import { remoteAppReducer } from "@uxp/ui-lib";
 import { createLogger } from "redux-logger";
 import { browserPlayerReducer } from "../features/browser-player/browserPlayerSlice";
 import { castReducer } from "../features/cast/castSlice";
+import { movieCopyReducer } from "../features/movie/movieCopySlice";
 import { libraryReducer } from "../features/library/librarySlice";
 import { chromecastReducer } from "../features/chromecast/chromecastSlice";
 import { saveErrorReducer } from "../features/home-video/saveErrorSlice";
@@ -25,6 +26,7 @@ export const createStore = () => {
             browserPlayer: browserPlayerReducer,
             chromecast: chromecastReducer,
             library: libraryReducer,
+            movieCopy: movieCopyReducer,
             saveError: saveErrorReducer,
             upload: uploadReducer,
             rip: ripReducer,

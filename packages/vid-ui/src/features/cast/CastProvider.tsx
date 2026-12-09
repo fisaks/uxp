@@ -7,6 +7,7 @@ import {
     VideoAppWebSocketResponseListener,
 } from "../../app/VideoBrowserWebSocketManager";
 import { vidApi } from "../../app/vidApi";
+import { movieCopyReceived } from "../movie/movieCopySlice";
 import { libraryReceived } from "../library/librarySlice";
 import { BrowserPlayerListener } from "../browser-player/BrowserPlayerListener";
 import { useAppDispatch } from "../../hooks";
@@ -47,6 +48,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
                 // What the scan found is in the lists.
                 if (!message.payload.scanning) dispatch(vidApi.util.invalidateTags(["Movies", "Clips", "Labels"]));
             },
+            movie_copy_state: (message) => message.payload && dispatch(movieCopyReceived(message.payload)),
             agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             // Someone's place was saved, maybe a device of this user: what can be continued is asked for again.
