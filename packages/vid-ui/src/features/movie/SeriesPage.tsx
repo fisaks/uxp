@@ -28,6 +28,7 @@ import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
 import { SeriesSubtitleButton } from "../subtitle/SeriesSubtitleButton";
 import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { FilmPlayer } from "./FilmPlayer";
 import { MatchPicker } from "./MatchPicker";
 import { detailFacts, MovieDetailsBlock, Tagline } from "./MovieDetailsBlock";
@@ -52,6 +53,7 @@ const seasonLabel = (season: number) => (season === 0 ? "Specials" : `Season ${s
 export const SeriesPage: React.FC = () => {
     const { name = "" } = useParams();
     const { data: items } = useGetMovieItemsQuery("tv");
+    useRestoreScroll(items !== undefined);
     const [setMatch, { isLoading: refreshing, error }] = useSetMovieMatchMutation();
     const [picking, setPicking] = useState(false);
     // The episode in the player of the page.

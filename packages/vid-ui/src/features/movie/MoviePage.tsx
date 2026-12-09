@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { rejectionText } from "../../api/errorText";
 import { CastPicker } from "../cast/CastPicker";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
@@ -33,6 +34,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     const [searchParams] = useSearchParams();
     const linkedEdition = searchParams.get("edition");
     const { data: items } = useGetMovieItemsQuery(category);
+    useRestoreScroll(items !== undefined);
     const [setMatch, { isLoading: refreshing, error }] = useSetMovieMatchMutation();
     const [picking, setPicking] = useState(false);
     const [deleting, setDeleting] = useState(false);
