@@ -8,8 +8,16 @@ const REPORT_EVERY_MS = 10000;
 /**
  * Tells the BFF where the user is in the film or episode of the video element, so that it can be continued: about every 10 s
  * while it plays, at a pause, at the end and when the video goes away. `deviceId` says where it plays, for the continue.
+ * `knownDurationSec` is the length of the whole film: a file still being written reports a shorter duration, which would make the
+ * position look like the end.
  */
-export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: string | undefined, deviceId: string, enabled = true) => {
+export const useReportResume = (
+    video: RefObject<HTMLVideoElement>,
+    itemId: string | undefined,
+    deviceId: string,
+    enabled = true,
+    knownDurationSec?: number
+) => {
     const [report] = useReportResumeMutation();
     const dispatch = useAppDispatch();
     const reportRef = useRef(report);
@@ -30,7 +38,8 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
                 .catch(() => undefined);
         };
         const look = () => {
-            if (element.duration > 0) latest = { positionSec: element.currentTime, durationSec: element.duration };
+            const durationSec = knownDurationSec && knownDurationSec > 0 ? knownDurationSec : element.duration;
+            if (durationSec > 0) latest = { positionSec: element.currentTime, durationSec };
         };
         const onTimeUpdate = () => {
             look();
@@ -50,5 +59,5 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
             element.removeEventListener("ended", onNow);
             send();
         };
-    }, [video, itemId, deviceId, enabled, dispatch]);
+    }, [video, itemId, deviceId, enabled, knownDurationSec, dispatch]);
 };

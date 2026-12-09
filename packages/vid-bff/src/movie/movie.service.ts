@@ -17,7 +17,7 @@ import { homeVideoConfig } from "../home-video/home-video.config";
 import { MetadataStore } from "../metadata-store";
 import { movieConfig } from "./movie.config";
 import { pickMatch } from "./movie-matcher";
-import { audioCopyState, prepareAudioCopy } from "./audio-remux";
+import { audioCopyState, cancelAudioCopy, prepareAudioCopy } from "./audio-remux";
 import { movieSearch } from "./movie-search";
 import { markDefaultEditions, ScannedItem, scanCategory } from "./movie-scanner";
 import { posterFileName, TmdbEntry, tmdbClient, TmdbKind } from "./tmdb-client";
@@ -632,6 +632,19 @@ export class MovieService {
             return { id, audio, stereo, status: "done" };
         }
         prepareAudioCopy(file, id, audio, item.sizeBytes, downmix, item.durationSeconds);
+        return audioCopyState(id, audio, item.sizeBytes, downmix);
+    }
+
+    /**
+     * Stops the copy of the film with an audio track that is queued or being made, and returns where it stands. Does nothing for one that is not
+     * being made. Throws when somebody plays or casts the copy now: stopping it would cut the film they watch.
+     */
+    async cancelCopy(id: string, audio: number, stereo: boolean): Promise<MovieCopyState> {
+        const item = this.requireItem(id);
+        const downmix = stereo && this.needsStereoCopy(id, audio);
+        if (cancelAudioCopy(id, audio, item.sizeBytes, downmix) === "in-use") {
+            throw new AppErrorV2({ code: ErrorCodes.CONFLICT, message: "The copy is being played, so it is not stopped" });
+        }
         return audioCopyState(id, audio, item.sizeBytes, downmix);
     }
 

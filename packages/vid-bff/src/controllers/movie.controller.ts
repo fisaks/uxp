@@ -98,6 +98,12 @@ export class MovieController {
         return movieService.prepareCopy(req.params.id, req.body.audio, req.body.stereo);
     }
 
+    /** Stops the copy that is queued or being made, and returns where it stands. A copy that somebody plays or casts is not stopped: CONFLICT. */
+    @Route("post", "/movies/items/:id/copies/cancel", { authenticate: true, schema: MovieCopyRequestSchema })
+    async cancelCopy(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieCopyRequest }>): Promise<MovieCopyState> {
+        return movieService.cancelCopy(req.params.id, req.body.audio, req.body.stereo);
+    }
+
     /** Sets the audio track of a film, at once. A Chromecast that plays the film loads it again with the new track, from where it is. */
     @Route("put", "/movies/items/:id/audio", { authenticate: true, schema: MovieAudioUpdateSchema })
     async updateAudio(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieAudioUpdate }>): Promise<MovieItem> {

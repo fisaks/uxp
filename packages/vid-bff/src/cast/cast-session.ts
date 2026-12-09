@@ -95,6 +95,8 @@ export class CastSession {
     private mediaSessionId?: number;
     private loaded = false;
     private closed = false;
+    /** Called when the session is let go of, by what waits for the video to be made, which then does not wait for it any more. */
+    private onClosed?: () => void;
     private rejected = false;
     private reconnects = 0;
     /** True from a lost connection until the clip answers again: the connection only looks at what plays, it does not load. */
@@ -158,7 +160,8 @@ export class CastSession {
     }
 
     /** Connects when what the clip needs is ready, e.g. a file that is made first. The session fails when it cannot be made. */
-    connectWhenReady(ready: Promise<unknown>, delayMs = 0) {
+    connectWhenReady(ready: Promise<unknown>, delayMs = 0, onClosed?: () => void) {
+        this.onClosed = onClosed;
         ready.then(
             () => this.connect(delayMs),
             (error) => this.fail("The video could not be prepared for the Chromecast", error)
@@ -217,6 +220,7 @@ export class CastSession {
     /** Lets go of the Chromecast without stopping what plays: a new session takes its place, or the server shuts down. */
     release() {
         this.closed = true;
+        this.onClosed?.();
         this.cleanup();
     }
 

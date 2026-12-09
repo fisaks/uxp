@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
 import { selectActiveMovieCopy, selectMovieCopy } from "./movieCopySelectors";
 import { movieCopyReceived } from "./movieCopySlice";
-import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "./movie.api";
+import { useCancelMovieCopyMutation, useRequestMovieCopyMutation, useSetMovieAudioMutation } from "./movie.api";
 
 type Target = { audio: number; stereo: boolean };
 
@@ -25,7 +25,10 @@ type AudioSwitchOptions = {
 export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: AudioSwitchOptions) => {
     const dispatch = useAppDispatch();
     const [requestMovieCopy] = useRequestMovieCopyMutation();
+    const [cancelMovieCopy] = useCancelMovieCopyMutation();
     const [setMovieAudio] = useSetMovieAudioMutation();
+    // True once the copy of the pick was seen queued or being made, so a copy that is `idle` afterwards was cancelled, here or on another device.
+    const seenActive = useRef(false);
     const [target, setTarget] = useState<Target>();
     const [failed, setFailed] = useState(false);
     const copy = useAppSelector((root) => target && selectMovieCopy(root, id, target.audio, target.stereo));
@@ -39,6 +42,8 @@ export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: A
 
     useEffect(() => {
         if (!target || !copy) return;
+        if (["queued", "copying", "indexing"].includes(copy.status)) seenActive.current = true;
+        if (copy.status === "idle" && seenActive.current) setTarget(undefined);
         if (copy.status === "failed") fail();
         if (copy.status !== "done") return;
         beforeSwitch?.();
@@ -57,11 +62,24 @@ export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: A
     const start = (audio: number, stereo: boolean) => {
         if (target) return;
         setFailed(false);
+        seenActive.current = false;
         setTarget({ audio, stereo });
         requestMovieCopy({ id, audio, stereo })
             .unwrap()
             .then((state) => dispatch(movieCopyReceived(state)))
             .catch(fail);
+    };
+
+    // The copy that is not wanted any more is stopped. When somebody plays it the BFF refuses and the pick goes on.
+    const cancel = () => {
+        if (!target) return;
+        cancelMovieCopy({ id, ...target })
+            .unwrap()
+            .then((state) => {
+                dispatch(movieCopyReceived(state));
+                setTarget(undefined);
+            })
+            .catch(() => undefined);
     };
 
     // The track is set before its copy is made: the player then loads the stream of the copy as it is written, from the beginning.
@@ -77,8 +95,12 @@ export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: A
     return {
         /** Asks for the track; nothing happens while an earlier pick is not done. */
         start,
+        /** Stops the preparation of the picked track; the film stays as it is. */
+        cancel,
         /** Plays the picked track now, from the beginning, without waiting for the copy. It cannot be seeked until the copy is made. */
         watchNow,
+        /** False while somebody plays the copy of the pick, which then cannot be cancelled. */
+        cancellable: !copy?.playing,
         /** The track that is made, or undefined when no pick is under way. */
         pending: target?.audio,
         /** How much of the copy is made, 0 to 100, or undefined when it is not known or waits in the queue. */

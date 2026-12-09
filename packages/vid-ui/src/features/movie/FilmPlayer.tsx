@@ -48,7 +48,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
     // The film starts with the subtitle it keeps, and a pick here, in the buttons or the menu of the video, is kept for the next time.
     const subtitles = useSubtitleTracks(videoRef, item.id, item.subtitle, src);
     // Where the user is goes to the resume, unless the player only serves to check something, as when a subtitle is synced.
-    useReportResume(videoRef, item.id, INLINE_PLAYER_ID, remember && Boolean(src));
+    useReportResume(videoRef, item.id, INLINE_PLAYER_ID, remember && Boolean(src), item.durationSeconds);
     // Seconds left to the next episode once this one has ended, or nothing while it plays or when the countdown is cancelled.
     const [countdown, setCountdown] = useState<number>();
     const onPlayNext = useRef(next?.onPlay);
@@ -113,13 +113,15 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                     </Stack>
                 )}
             </Box>
-            <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
-                <AudioSwitchHint tracks={item.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} />
+            <Stack alignItems="flex-end" sx={{ mt: 0.5 }}>
+                <AudioSwitchHint tracks={item.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} onCancel={audioSwitch.cancellable ? audioSwitch.cancel : undefined} />
                 {copying && (
-                    <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
                         {ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
                     </Typography>
                 )}
+            </Stack>
+            <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap">
                 {item.subtitles.length > 0 && (
                     <SubtitleButton subtitles={item.subtitles} selected={subtitles.subtitle} onChange={subtitles.show} />
                 )}

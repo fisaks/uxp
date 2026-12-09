@@ -420,7 +420,8 @@ export class CastService {
         const info = downmix ? movieService.audioInfo(clip.id) : undefined;
         if (file && info) {
             // The first request would otherwise wait for the file to be made, longer than the TV waits for the video to start.
-            session.connectWhenReady(audioTrackFile(file, clip.id, clip.audio, info.sizeBytes, true, info.durationSeconds), connectDelayMs);
+            const { done, release } = audioTrackFile(file, clip.id, clip.audio, info.sizeBytes, true, info.durationSeconds);
+            session.connectWhenReady(done, connectDelayMs, release);
         } else {
             session.connect(connectDelayMs);
         }

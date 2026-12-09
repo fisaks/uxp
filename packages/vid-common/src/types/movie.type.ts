@@ -173,6 +173,8 @@ export type MovieCopyState = {
     status: MovieCopyStatus;
     /** How much of the film is copied, 0 to 100, while `copying` or `indexing`; undefined when it is not known. */
     percent?: number;
+    /** True while a stream or a cast plays or waits for this copy, so it cannot be cancelled. */
+    playing?: boolean;
 };
 
 /** At least one of the three. The values of `person` and `genre` all have to match. */

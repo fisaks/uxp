@@ -69,6 +69,10 @@ export const movieApi = vidApi.injectEndpoints({
         requestMovieCopy: builder.mutation<MovieCopyState, { id: string } & MovieCopyRequest>({
             query: ({ id, audio, stereo }) => ({ url: apiUrl(`movies/items/${id}/copies`), method: "POST", data: { audio, stereo } }),
         }),
+        /** Stops the copy that is queued or being made. A copy that somebody plays or casts is not stopped: the request fails with CONFLICT. */
+        cancelMovieCopy: builder.mutation<MovieCopyState, { id: string } & MovieCopyRequest>({
+            query: ({ id, audio, stereo }) => ({ url: apiUrl(`movies/items/${id}/copies/cancel`), method: "POST", data: { audio, stereo } }),
+        }),
         /** Sets the audio track of a film. The BFF has a Chromecast that plays the film load it again with the track. */
         setMovieAudio: builder.mutation<MovieItem, { id: string } & MovieAudioUpdate>({
             query: ({ id, audio }) => ({ url: apiUrl(`movies/items/${id}/audio`), method: "PUT", data: { audio } }),
@@ -92,6 +96,7 @@ export const {
     useSearchMovieMatchesQuery,
     useSetMovieMatchMutation,
     useRequestMovieCopyMutation,
+    useCancelMovieCopyMutation,
     useSetMovieAudioMutation,
     useSetMovieSubtitleMutation,
 } = movieApi;

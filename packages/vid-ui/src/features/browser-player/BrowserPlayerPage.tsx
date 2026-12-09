@@ -148,7 +148,7 @@ export const BrowserPlayerPage: React.FC = () => {
     const subtitles = useSubtitleTracks(video, clipId, info?.subtitle, src, () => latest.current.report());
     const next = nextIndex(queue);
     // Where the user is goes to the resume. A group that the tab follows is recorded by the BFF, which plays it.
-    useReportResume(video, clipId, PLAYER_TAB_ID, Boolean(src) && !followGroup);
+    useReportResume(video, clipId, PLAYER_TAB_ID, Boolean(src) && !followGroup, info?.durationSeconds);
 
     const report = () => {
         const element = video.current;
@@ -487,7 +487,7 @@ export const BrowserPlayerPage: React.FC = () => {
                                     {swap.ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
                                 </Typography>
                             )}
-                            <AudioSwitchHint tracks={info.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} />
+                            <AudioSwitchHint tracks={info.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} onCancel={audioSwitch.cancellable ? audioSwitch.cancel : undefined} />
                         </Stack>
                     )}
                     <Stack direction="row" alignItems="center" justifyContent="center" gap={1}>

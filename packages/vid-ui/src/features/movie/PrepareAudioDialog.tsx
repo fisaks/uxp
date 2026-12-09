@@ -5,7 +5,7 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect } from "react";
 import { VideoAppBrowserWebSocketManager } from "../../app/VideoBrowserWebSocketManager";
 import { useAppSelector } from "../../hooks";
-import { useRequestMovieCopyMutation } from "./movie.api";
+import { useCancelMovieCopyMutation, useRequestMovieCopyMutation } from "./movie.api";
 import { copyKey } from "./movieCopySlice";
 import { playsAc3 } from "./movieUrls";
 
@@ -18,17 +18,31 @@ type PrepareAudioDialogProps = {
 /** What a copy is for: the stereo one plays in a browser that cannot play Dolby, the plain one on a Chromecast or a home theater. */
 const copyLabel = (copy: MovieCopyState, track: string) => `${track}, ${copy.stereo ? "browser (stereo)" : "TV (surround)"}`;
 
-const CopyRow: React.FC<{ copy: MovieCopyState; label: string; onPrepare: () => void }> = ({ copy, label, onPrepare }) => {
-    const { status, percent } = copy;
+const CopyRow: React.FC<{ copy: MovieCopyState; label: string; onPrepare: () => void; onCancel: () => void }> = ({ copy, label, onPrepare, onCancel }) => {
+    const { status, percent, playing } = copy;
     return (
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-            <Typography>{label}</Typography>
+            <Typography sx={{ flex: 1 }}>{label}</Typography>
             {status === "done" && <CheckIcon color="success" aria-label="Ready" />}
-            {status === "queued" && <Typography color="text.secondary">Waiting</Typography>}
+            {status === "queued" && (
+                <Stack direction="row" alignItems="center" gap={1} flexShrink={0}>
+                    <Typography color="text.secondary">Waiting</Typography>
+                    {!playing && (
+                        <Button size="small" color="inherit" onClick={onCancel}>
+                            Cancel
+                        </Button>
+                    )}
+                </Stack>
+            )}
             {(status === "copying" || status === "indexing") && (
-                <Stack direction="row" alignItems="center" gap={1}>
+                <Stack direction="row" alignItems="center" gap={1} flexShrink={0}>
                     <CircularProgress size={18} variant={percent === undefined ? "indeterminate" : "determinate"} value={percent} />
-                    {percent !== undefined && <Typography color="text.secondary">{Math.round(percent)} %</Typography>}
+                    {percent !== undefined && <Typography color="text.secondary" noWrap>{Math.round(percent)} %</Typography>}
+                    {!playing && (
+                        <Button size="small" color="inherit" onClick={onCancel}>
+                            Cancel
+                        </Button>
+                    )}
                 </Stack>
             )}
             {(status === "idle" || status === "failed") && (
@@ -47,6 +61,7 @@ const CopyRow: React.FC<{ copy: MovieCopyState; label: string; onPrepare: () => 
 export const PrepareAudioDialog: React.FC<PrepareAudioDialogProps> = ({ item, open, onClose }) => {
     const portalContainer = usePortalContainerRef();
     const [requestMovieCopy] = useRequestMovieCopyMutation();
+    const [cancelMovieCopy] = useCancelMovieCopyMutation();
     const copies = useAppSelector((root) => root.movieCopy.copies);
 
     // The answer arrives as `movie_copies` and fills the store; later changes come as `movie_copy_state`.
@@ -81,6 +96,7 @@ export const PrepareAudioDialog: React.FC<PrepareAudioDialogProps> = ({ item, op
                                 copy={copy}
                                 label={label}
                                 onPrepare={() => void requestMovieCopy({ id: item.id, audio: copy.audio, stereo: copy.stereo })}
+                                onCancel={() => void cancelMovieCopy({ id: item.id, audio: copy.audio, stereo: copy.stereo })}
                             />
                         ))
                     )}

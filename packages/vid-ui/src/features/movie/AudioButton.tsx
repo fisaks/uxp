@@ -74,10 +74,12 @@ type AudioSwitchHintProps = {
     background?: MovieCopyState;
     /** Plays the track that is prepared now, from the beginning. Shown while a pick is prepared. */
     onWatchNow?: () => void;
+    /** Stops preparing the picked track. Shown while a pick is prepared. */
+    onCancel?: () => void;
 };
 
 /** Says what is going on while a track is prepared, or that it failed; nothing otherwise. */
-export const AudioSwitchHint: React.FC<AudioSwitchHintProps> = ({ tracks, pending, percent, failed, background, onWatchNow }) => {
+export const AudioSwitchHint: React.FC<AudioSwitchHintProps> = ({ tracks, pending, percent, failed, background, onWatchNow, onCancel }) => {
     if (pending === undefined && !failed && background) {
         const progress = background.percent === undefined ? "" : ` ${Math.round(background.percent)} %`;
         return (
@@ -99,6 +101,11 @@ export const AudioSwitchHint: React.FC<AudioSwitchHintProps> = ({ tracks, pendin
             {pending !== undefined && onWatchNow && (
                 <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} onClick={onWatchNow}>
                     Watch now from the start
+                </Button>
+            )}
+            {pending !== undefined && onCancel && (
+                <Button size="small" color="inherit" sx={{ ml: 1, py: 0, minWidth: 0 }} onClick={onCancel}>
+                    Cancel
                 </Button>
             )}
         </>

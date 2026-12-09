@@ -118,7 +118,7 @@ export const PlayerPage: React.FC = () => {
                 </Stack>
                 {video && (
                     <Stack alignItems="center">
-                        <AudioSwitchHint tracks={video.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} />
+                        <AudioSwitchHint tracks={video.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onCancel={audioSwitch.cancellable ? audioSwitch.cancel : undefined} />
                     </Stack>
                 )}
                 <Stack direction="row" justifyContent="center" alignItems="center" spacing={1}>
