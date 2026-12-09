@@ -1,9 +1,9 @@
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, CircularProgress } from "@mui/material";
 import React, { useMemo } from "react";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { useGetMovieItemsQuery } from "./movie.api";
-import { MovieTile } from "./MovieTile";
+import { BrowseEntry, PosterBrowser } from "./PosterBrowser";
 import { groupSeries } from "./series";
 import { seriesPath } from "./movieSections";
 import { TmdbAttribution } from "./TmdbAttribution";
@@ -12,6 +12,17 @@ import { TmdbAttribution } from "./TmdbAttribution";
 export const SeriesListPage: React.FC = () => {
     const { data: items, isError } = useGetMovieItemsQuery("tv");
     const series = useMemo(() => groupSeries(items ?? []), [items]);
+    const entries = useMemo<BrowseEntry[]>(
+        () =>
+            series.map(({ name, episodes }) => ({
+                key: name,
+                name,
+                item: episodes[0],
+                to: seriesPath(name),
+                caption: `${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"}`,
+            })),
+        [series],
+    );
     useRestoreScroll(items !== undefined);
 
     if (isError) return <Alert severity="error">The series could not be read.</Alert>;
@@ -19,20 +30,7 @@ export const SeriesListPage: React.FC = () => {
 
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {series.length} series
-            </Typography>
-            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
-                {series.map(({ name, episodes }) => (
-                    <MovieTile
-                        key={name}
-                        item={episodes[0]}
-                        to={seriesPath(name)}
-                        title={name}
-                        caption={`${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"}`}
-                    />
-                ))}
-            </Box>
+            <PosterBrowser entries={entries} noun={{ one: "series", many: "series" }} storageKey="vid.browse.tv" />
             <TmdbAttribution />
         </Box>
     );
