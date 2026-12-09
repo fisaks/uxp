@@ -20,7 +20,9 @@ export class ResumeStore {
     private readonly writer: SerializedJsonWriter;
 
     constructor(private readonly file: string) {
-        this.writer = new SerializedJsonWriter(file, (error) => AppLogger.warn(undefined, { message: "Could not save the resume positions", error }));
+        this.writer = new SerializedJsonWriter(file, (error) =>
+            AppLogger.warn(undefined, { message: "Could not save the resume positions", error })
+        );
     }
 
     /** A file that is missing or damaged is no loss: everyone starts from the beginning. */
@@ -28,7 +30,10 @@ export class ResumeStore {
         try {
             const { users } = JSON.parse(await readFile(this.file, "utf8")) as ResumeFile;
             this.users = new Map(
-                Object.entries(users ?? {}).map(([name, user]) => [name, { ...user, seriesAutoplay: user.seriesAutoplay ?? {}, lastEpisode: user.lastEpisode ?? {} }])
+                Object.entries(users ?? {}).map(([name, user]) => [
+                    name,
+                    { ...user, seriesAutoplay: user.seriesAutoplay ?? {}, lastEpisode: user.lastEpisode ?? {} },
+                ])
             );
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -60,6 +65,15 @@ export class ResumeStore {
         const entries = this.users.get(username)?.entries;
         if (entries && itemId in entries) {
             delete entries[itemId];
+            this.scheduleSave();
+        }
+    }
+
+    /** Forgets the episode played last in a series, so a continue has nothing to go on with. */
+    deleteLastEpisode(username: string, series: string) {
+        const { lastEpisode } = this.user(username);
+        if (series in lastEpisode) {
+            delete lastEpisode[series];
             this.scheduleSave();
         }
     }

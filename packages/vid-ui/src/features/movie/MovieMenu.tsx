@@ -11,10 +11,12 @@ type MovieMenuProps = {
     onDeleteEdition?: () => void;
     /** Series: whether an episode goes on with the next one. */
     autoplay?: { value: boolean; onChange: (value: boolean) => void };
+    /** Takes the film or series off Continue watching; only given when it is on the list. */
+    onRemoveContinue?: () => void;
 };
 
 /** The rarely needed ways to fix the TMDB entry of a film or series, to delete an edition, or to set the autoplay of a series, behind a three-dot button. */
-export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onChange, onDeleteEdition, autoplay }) => {
+export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onChange, onDeleteEdition, autoplay, onRemoveContinue }) => {
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const choose = (action: () => void) => () => {
@@ -34,7 +36,7 @@ export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onC
                         <Switch edge="end" checked={autoplay.value} disableRipple tabIndex={-1} />
                     </MenuItem>
                 )}
-                {autoplay && (onRefresh || onChange) && <Divider />}
+                {autoplay && (onRefresh || onChange || onRemoveContinue) && <Divider />}
                 {onRefresh && (
                     <MenuItem onClick={choose(onRefresh)}>
                         <ListItemText>Refresh from TMDB</ListItemText>
@@ -43,6 +45,11 @@ export const MovieMenu: React.FC<MovieMenuProps> = ({ refreshing, onRefresh, onC
                 {onChange && (
                     <MenuItem onClick={choose(onChange)}>
                         <ListItemText>Change TMDB entry</ListItemText>
+                    </MenuItem>
+                )}
+                {onRemoveContinue && (
+                    <MenuItem onClick={choose(onRemoveContinue)}>
+                        <ListItemText>Remove from Continue watching</ListItemText>
                     </MenuItem>
                 )}
                 {onDeleteEdition && (

@@ -22,6 +22,10 @@ export const ResumeReportSchema = {
     },
 } as unknown as SchemaValidate<ResumeReportRequest, undefined, ResumeReportParams>;
 
+export const ResumeRemoveSchema = {
+    params: ResumeReportSchema.params,
+} as unknown as SchemaValidate<undefined, undefined, ResumeReportParams>;
+
 export const SeriesAutoplaySchema = {
     body: {
         type: "object",

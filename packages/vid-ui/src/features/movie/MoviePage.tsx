@@ -19,7 +19,7 @@ import { formatRating, formatRuntime, formatTracks } from "./movieFormat";
 import { MovieSectionCategory } from "./movieSections";
 import { ContinueButton } from "../resume/ContinueButton";
 import { itemTarget } from "../resume/continueTarget";
-import { useGetResumeStateQuery } from "../resume/resume.api";
+import { useGetResumeStateQuery, useRemoveResumeMutation } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { MovieMenu } from "./MovieMenu";
@@ -50,6 +50,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     // Where the player of the page starts when it opens from Continue.
     const [startAt, setStartAt] = useState<number>();
     const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
+    const [removeResume] = useRemoveResumeMutation();
     const { data: other } = useGetMovieItemQuery(editionId ?? "", { skip: editionId === null || editionId === id });
 
     if (!items) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 4 }} />;
@@ -150,13 +151,14 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 void video.current.play().catch(() => undefined);
                             }}
                         />
-                        {(tmdbId !== null || item.editions) && (
+                        {(tmdbId !== null || item.editions || target) && (
                             <MovieMenu
                                 refreshing={refreshing}
                                 onRefresh={
                                     tmdbId !== null ? () => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined }) : undefined
                                 }
                                 onChange={tmdbId !== null ? () => setPicking(true) : undefined}
+                                onRemoveContinue={target ? () => void removeResume(edition.id) : undefined}
                                 onDeleteEdition={item.editions ? () => setDeleting(true) : undefined}
                             />
                         )}

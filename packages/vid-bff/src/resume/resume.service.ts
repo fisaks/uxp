@@ -23,7 +23,11 @@ export class ResumeService {
         if (this.notifyTimer) return;
         this.notifyTimer = setTimeout(() => {
             this.notifyTimer = undefined;
-            VideoServerWebSocketManager.getInstance().broadcastToTopic(RESUME_TOPIC, { action: "resume_state", success: true, payload: {} });
+            VideoServerWebSocketManager.getInstance().broadcastToTopic(RESUME_TOPIC, {
+                action: "resume_state",
+                success: true,
+                payload: {},
+            });
         }, NOTIFY_DELAY_MS);
     }
 
@@ -51,6 +55,21 @@ export class ResumeService {
         this.notify();
     }
 
+    /** The user takes the item off the continue: a film or clip loses its place, a series loses the places in all its episodes. */
+    remove(username: string, itemId: string) {
+        const series = movieService.get(itemId)?.series;
+        if (series) {
+            this.store
+                .list(username)
+                .filter((entry) => movieService.get(entry.itemId)?.series === series)
+                .forEach((entry) => this.store.delete(username, entry.itemId));
+            this.store.deleteLastEpisode(username, series);
+        } else {
+            this.store.delete(username, itemId);
+        }
+        this.notify();
+    }
+
     /** An episode that is played is the place of the user in its series. */
     private noteEpisode(username: string, itemId: string) {
         const series = movieService.get(itemId)?.series;
@@ -65,7 +84,11 @@ export class ResumeService {
 
     /** Everything the continue needs: the places in the items, the one played last first, the episode played last of each series, and the autoplay set on series. */
     state(username: string): ResumeState {
-        return { entries: this.store.list(username), lastEpisodes: this.store.lastEpisodes(username), seriesAutoplay: this.store.seriesAutoplay(username) };
+        return {
+            entries: this.store.list(username),
+            lastEpisodes: this.store.lastEpisodes(username),
+            seriesAutoplay: this.store.seriesAutoplay(username),
+        };
     }
 
     /** Sets the autoplay of the next episode on a series for the user, or null to follow the default again. */

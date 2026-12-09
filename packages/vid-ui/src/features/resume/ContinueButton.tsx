@@ -35,7 +35,12 @@ export const ContinueButton: React.FC<ContinueButtonProps> = ({ target, label = 
         { id: INLINE_PLAYER_ID, name: "This page", secondary: "Plays here", busy: false },
         { id: PLAYER_TAB_ID, name: "Player tab", secondary: "A tab of this browser", busy: playerTab !== undefined },
         ...groups.map((g) => ({ id: g.id, name: g.name, secondary: groupMembersText(g), busy: sessions.some((s) => s.deviceId === g.id) })),
-        ...(state?.devices ?? []).map((d) => ({ id: d.id, name: d.name, secondary: d.model, busy: sessions.some((s) => s.deviceId === d.id) })),
+        ...(state?.devices ?? []).map((d) => ({
+            id: d.id,
+            name: d.name,
+            secondary: d.model,
+            busy: sessions.some((s) => s.deviceId === d.id),
+        })),
     ];
 
     // The place the user played on last is the first of the list.
@@ -64,7 +69,11 @@ export const ContinueButton: React.FC<ContinueButtonProps> = ({ target, label = 
                             {place.id === INLINE_PLAYER_ID ? <ComputerIcon /> : place.id === PLAYER_TAB_ID ? <OpenInBrowserIcon /> : null}
                         </ListItemIcon>
                         <ListItemText
-                            secondary={[place.id === target.deviceId && "Played here last", place.busy && "Playing something", place.secondary]
+                            secondary={[
+                                place.id === target.deviceId && "Played here last",
+                                place.busy && "Playing something",
+                                place.secondary,
+                            ]
                                 .filter(Boolean)
                                 .join(" · ")}
                         >

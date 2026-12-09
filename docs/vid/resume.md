@@ -43,8 +43,13 @@ second), and the pages of the same account ask for the state again.
   when it plays on a Chromecast, a group or the tab. Played on **This page**, the countdown to the next episode does
   follow the setting.
 - **Home page**: a **Continue** tile with the name and poster of the latest item, opening its page, and, when more
-  than one item is started, a **Continue watching** tile with the count that opens a page with up to 20 items (one
+  than one item is started, a **Continue watching** tile with the count that opens a page with every started item (one
   per series, latest first) and their progress.
+- **Removing** an item from the list: the ✕ on its tile on that page, or **Remove from Continue watching** in the
+  3-dot menu of the film or series page (shown only while the item is on the list). A film or clip loses its entry
+  (on a film with editions, the edition that is shown). A series loses the entries of all its episodes and its
+  last-episode place, so the tile does not come back and the series page offers no **Continue**. Playing again
+  starts a new entry. Other devices of the account update through `resume_state`.
 
 **Continue** always asks where to play, in a **Continue on** menu: This page, Player tab, groups and
 Chromecasts. The device it last played on is first and marked "Played here last", and a device that is busy is
@@ -78,4 +83,5 @@ episode. A browser without full screen for other elements (iOS) is not handled.
 |---|---|
 | `GET /resume` | The state of the account |
 | `PUT /resume/:itemId` | The browser reports a position, 204 |
+| `DELETE /resume/:itemId` | Takes a film, clip or series (by any of its episodes) off the continue, 204 |
 | `PUT /series-autoplay` | Set or clear the autoplay of a series, 204 |

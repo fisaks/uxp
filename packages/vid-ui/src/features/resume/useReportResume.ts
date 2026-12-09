@@ -24,7 +24,10 @@ export const useReportResume = (video: RefObject<HTMLVideoElement>, itemId: stri
         const send = () => {
             if (!latest) return Promise.resolve();
             sentAt = Date.now();
-            return reportRef.current({ itemId, deviceId, ...latest }).unwrap().catch(() => undefined);
+            return reportRef
+                .current({ itemId, deviceId, ...latest })
+                .unwrap()
+                .catch(() => undefined);
         };
         const look = () => {
             if (element.duration > 0) latest = { positionSec: element.currentTime, durationSec: element.duration };

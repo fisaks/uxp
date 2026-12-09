@@ -35,7 +35,7 @@ import { useGetMovieItemsQuery, useSetMovieMatchMutation } from "./movie.api";
 import { formatRating, formatRuntime } from "./movieFormat";
 import { ContinueButton } from "../resume/ContinueButton";
 import { episodesFrom, seriesTarget } from "../resume/continueTarget";
-import { useGetResumeStateQuery, useSetSeriesAutoplayMutation } from "../resume/resume.api";
+import { useGetResumeStateQuery, useRemoveResumeMutation, useSetSeriesAutoplayMutation } from "../resume/resume.api";
 import { posterUrl } from "./movieUrls";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
 import { TmdbAttribution } from "./TmdbAttribution";
@@ -60,6 +60,7 @@ export const SeriesPage: React.FC = () => {
     const [startAt, setStartAt] = useState<{ id: string; positionSec: number }>();
     const { data: resume } = useGetResumeStateQuery(undefined, { refetchOnMountOrArgChange: true });
     const [setSeriesAutoplay] = useSetSeriesAutoplayMutation();
+    const [removeResume] = useRemoveResumeMutation();
     const video = useRef<HTMLVideoElement>(null);
     // The season on show, by its index in the seasons of the series.
     const [seasonIndex, setSeasonIndex] = useState(0);
@@ -90,7 +91,12 @@ export const SeriesPage: React.FC = () => {
                     ref={video}
                     item={watching}
                     startAt={startAt?.id === watching.id ? startAt.positionSec : undefined}
-                    next={nextEpisode && { label: `${episodeCode(nextEpisode)} ${nextEpisode.title}`, onPlay: () => setWatchingId(nextEpisode.id) }}
+                    next={
+                        nextEpisode && {
+                            label: `${episodeCode(nextEpisode)} ${nextEpisode.title}`,
+                            onPlay: () => setWatchingId(nextEpisode.id),
+                        }
+                    }
                 />
             )}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
@@ -164,6 +170,7 @@ export const SeriesPage: React.FC = () => {
                                 tmdbId === null ? undefined : () => void setMatch({ id: first.id, tmdbId, kind: tmdbKind ?? undefined })
                             }
                             onChange={tmdbId === null ? undefined : () => setPicking(true)}
+                            onRemoveContinue={target ? () => void removeResume(first.id) : undefined}
                             autoplay={{
                                 value: autoplay,
                                 onChange: (value) => void setSeriesAutoplay({ series: series.name, autoplay: value ? null : false }),
