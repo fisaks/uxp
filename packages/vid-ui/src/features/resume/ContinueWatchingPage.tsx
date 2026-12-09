@@ -19,13 +19,24 @@ export const ContinueWatchingPage: React.FC = () => {
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(auto-fill, minmax(160px, 1fr))" }, gap: 1.5 }}>
                 {items.map(({ entry, video, path }) => (
                     // The remove button sits beside the link, not inside it, so that pressing it does not open the page.
-                    <Box key={entry.itemId} sx={{ position: "relative" }}>
+                    <Box
+                        key={entry.itemId}
+                        sx={{
+                            position: "relative",
+                            p: 0.75,
+                            border: 1,
+                            borderColor: "divider",
+                            borderRadius: { xs: 2, sm: 3 },
+                            transition: "box-shadow 0.2s, border-color 0.2s, transform 0.2s",
+                            "@media (hover: hover)": { "&:hover": { boxShadow: 4, borderColor: "primary.main", transform: "translateY(-2px)" } },
+                        }}
+                    >
                         <ButtonBase component={Link} to={path} sx={{ display: "block", textAlign: "left", width: "100%" }}>
                             <Box
                                 sx={{
                                     aspectRatio: video.portrait ? "2 / 3" : "16 / 9",
                                     bgcolor: "action.hover",
-                                    borderRadius: 1,
+                                    borderRadius: { xs: 1, sm: 2 },
                                     overflow: "hidden",
                                     display: "flex",
                                     alignItems: "center",
@@ -68,8 +79,8 @@ export const ContinueWatchingPage: React.FC = () => {
                             onClick={() => void removeResume(entry.itemId)}
                             sx={{
                                 position: "absolute",
-                                top: 4,
-                                right: 4,
+                                top: 10,
+                                right: 10,
                                 color: "common.white",
                                 bgcolor: "rgba(0, 0, 0, 0.55)",
                                 "&:hover": { bgcolor: "rgba(0, 0, 0, 0.75)" },

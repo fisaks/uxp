@@ -48,7 +48,12 @@ type TileProps = {
 };
 
 const Tile: React.FC<TileProps> = ({ to, icon, title, lines, picture, wrapFirst }) => (
-    <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+    <Paper variant="outlined" sx={{
+        overflow: "hidden",
+        borderRadius: { xs: 2, sm: 3 },
+        transition: "box-shadow 0.2s, border-color 0.2s",
+        "@media (hover: hover)": { "&:hover": { boxShadow: 4, borderColor: "primary.main" } },
+    }}>
         <ButtonBase
             component={Link}
             to={to}
