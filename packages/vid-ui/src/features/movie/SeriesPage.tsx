@@ -37,7 +37,9 @@ import { formatRating, formatRuntime } from "./movieFormat";
 import { ContinueButton } from "../resume/ContinueButton";
 import { episodesFrom, seriesTarget } from "../resume/continueTarget";
 import { useGetResumeStateQuery, useRemoveResumeMutation, useSetSeriesAutoplayMutation } from "../resume/resume.api";
+import { NewBadge } from "./NewBadge";
 import { posterUrl } from "./movieUrls";
+import { isRecentlyAdded } from "./recentlyAdded";
 import { formatSeriesTracks, groupSeries, missingTracks } from "./series";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { MovieMenu } from "./MovieMenu";
@@ -105,6 +107,7 @@ export const SeriesPage: React.FC = () => {
                 <Box sx={{ width: { xs: "60%", sm: POSTER_WIDTH }, flexShrink: 0 }}>
                     <Box
                         sx={{
+                            position: "relative",
                             width: "100%",
                             aspectRatio: "2 / 3",
                             bgcolor: "action.hover",
@@ -126,6 +129,7 @@ export const SeriesPage: React.FC = () => {
                         ) : (
                             <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
                         )}
+                        {series.episodes.some((e) => isRecentlyAdded(e)) && <NewBadge />}
                     </Box>
                     <Tagline details={first.details} sx={{ display: { xs: "none", sm: "block" } }} />
                 </Box>
@@ -270,7 +274,7 @@ export const SeriesPage: React.FC = () => {
                                 <PlayArrowIcon color={e.id === watchingId ? "primary" : undefined} />
                             </IconButton>
                             <ListItemText
-                                primary={`${e.episode ?? ""}${e.episode === null ? "" : ". "}${e.title}`}
+                                primary={`${e.episode ?? ""}${e.episode === null ? "" : ". "}${e.title}${isRecentlyAdded(e) ? " · NEW" : ""}`}
                                 secondary={[formatRuntime(e.durationSeconds), missingTracks(series, e)].filter(Boolean).join(" · ")}
                             />
                         </ListItem>

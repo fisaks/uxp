@@ -184,6 +184,7 @@ const toItem = (
     width: scanned.width,
     height: scanned.height,
     sizeBytes: scanned.sizeBytes,
+    addedAt: scanned.firstSeenMs,
     subtitles: subtitlesOf(scanned),
     audioTracks: audioTracksOf(scanned),
     audio: audioOf(scanned, metadata, series),

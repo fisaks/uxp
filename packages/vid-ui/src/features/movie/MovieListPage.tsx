@@ -4,6 +4,7 @@ import { PAGE_WIDTH } from "../shared/pageWidth";
 import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { useGetMovieItemsQuery } from "./movie.api";
 import { MovieSectionCategory, moviePath } from "./movieSections";
+import { isRecentlyAdded } from "./recentlyAdded";
 import { BrowseEntry, PosterBrowser } from "./PosterBrowser";
 import { TmdbAttribution } from "./TmdbAttribution";
 
@@ -11,7 +12,7 @@ import { TmdbAttribution } from "./TmdbAttribution";
 export const MovieListPage: React.FC<{ category: MovieSectionCategory }> = ({ category }) => {
     const { data: items, isError } = useGetMovieItemsQuery(category);
     const entries = useMemo<BrowseEntry[]>(
-        () => (items ?? []).map((item) => ({ key: item.id, name: item.title, item, to: moviePath(category, item.id) })),
+        () => (items ?? []).map((item) => ({ key: item.id, name: item.title, item, to: moviePath(category, item.id), isNew: isRecentlyAdded(item) })),
         [items, category],
     );
     useRestoreScroll(items !== undefined);

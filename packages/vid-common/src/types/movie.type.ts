@@ -88,6 +88,8 @@ export type MovieItem = {
     width: number;
     height: number;
     sizeBytes: number;
+    /** When the library first saw the file, in milliseconds since the epoch. */
+    addedAt: number;
     subtitles: MovieSubtitle[];
     audioTracks: MovieAudioTrack[];
     /** The index of the audio track that plays, chosen by the user. 0, the first track, until one is chosen. */

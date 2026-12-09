@@ -4,6 +4,7 @@ import { PAGE_WIDTH } from "../shared/pageWidth";
 import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { useGetMovieItemsQuery } from "./movie.api";
 import { BrowseEntry, PosterBrowser } from "./PosterBrowser";
+import { isRecentlyAdded } from "./recentlyAdded";
 import { groupSeries } from "./series";
 import { seriesPath } from "./movieSections";
 import { TmdbAttribution } from "./TmdbAttribution";
@@ -20,6 +21,7 @@ export const SeriesListPage: React.FC = () => {
                 item: episodes[0],
                 to: seriesPath(name),
                 caption: `${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"}`,
+                isNew: episodes.some((e) => isRecentlyAdded(e)),
             })),
         [series],
     );

@@ -3,15 +3,17 @@ import { MovieItem } from "@vid/common";
 import MovieIcon from "@mui/icons-material/Movie";
 import React from "react";
 import { Link } from "react-router-dom";
-import { formatRating, movieName } from "./movieFormat";
+import { formatRating } from "./movieFormat";
+import { NewBadge } from "./NewBadge";
 import { posterUrl } from "./movieUrls";
 
 /** A poster with the title under it, linking to `to`. A film without a poster shows a picture of a film. */
-export const MovieTile: React.FC<{ item: MovieItem; to: string; title?: string; caption?: string }> = ({
+export const MovieTile: React.FC<{ item: MovieItem; to: string; title?: string; caption?: string; isNew?: boolean }> = ({
     item,
     to,
     title = item.title,
     caption,
+    isNew,
 }) => {
     const rating = formatRating(item.rating);
     return (
@@ -29,6 +31,7 @@ export const MovieTile: React.FC<{ item: MovieItem; to: string; title?: string; 
             <Box
                 className="poster"
                 sx={{
+                    position: "relative",
                     transition: "box-shadow 0.15s",
                     aspectRatio: "2 / 3",
                     bgcolor: "action.hover",
@@ -50,6 +53,7 @@ export const MovieTile: React.FC<{ item: MovieItem; to: string; title?: string; 
                 ) : (
                     <MovieIcon color="disabled" sx={{ fontSize: 48 }} />
                 )}
+                {isNew && <NewBadge />}
             </Box>
             <Typography variant="body2" noWrap sx={{ mt: 0.5 }}>
                 {title}

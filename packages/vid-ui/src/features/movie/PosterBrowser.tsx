@@ -15,6 +15,8 @@ export type BrowseEntry = {
     item: MovieItem;
     to: string;
     caption?: string;
+    /** Whether the poster has the NEW chip. */
+    isNew?: boolean;
 };
 
 type View = "all" | "genres";
@@ -159,7 +161,7 @@ export const PosterBrowser: React.FC<PosterBrowserProps> = ({ entries, noun, sto
             <Box sx={GRID_SX}>
                 {showGenreTiles
                     ? byGenre.map(([g, list]) => <GenreTile key={g} genre={g} entries={list} onOpen={() => setParams({ genre: g })} />)
-                    : shown.map((e) => <MovieTile key={e.key} item={e.item} to={e.to} title={e.name} caption={e.caption} />)}
+                    : shown.map((e) => <MovieTile key={e.key} item={e.item} to={e.to} title={e.name} caption={e.caption} isNew={e.isNew} />)}
             </Box>
         </>
     );

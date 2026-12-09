@@ -32,12 +32,14 @@ export type ScannedItem = {
     height: number;
     sizeBytes: number;
     mtimeMs: number;
+    /** When the scan first saw the file. A file that is rewritten (a remux, a new edition in its place) keeps it, which `mtimeMs` does not. */
+    firstSeenMs: number;
     /** The audio tracks of the file, in the order of the file. */
     audioTracks: ProbedAudioTrack[];
 };
 
-/** The probe results of an item, which are kept while the file is unchanged. */
-type Cached = Pick<ScannedItem, "durationSeconds" | "width" | "height" | "sizeBytes" | "mtimeMs" | "audioTracks">;
+/** The probe results of an item, which are kept while the file is unchanged. `firstSeenMs` is kept as long as the file is in the folder. */
+type Cached = Pick<ScannedItem, "durationSeconds" | "width" | "height" | "sizeBytes" | "mtimeMs" | "audioTracks"> & Partial<Pick<ScannedItem, "firstSeenMs">>;
 export type ScanCache = Map<string, Cached>;
 
 /** The id starts with the movie prefix, so the kind of video is known from the id. */
@@ -95,11 +97,13 @@ export const scanCategory = async (category: MovieCategory, folder: string, prev
         const { file } = entry;
         const { size, mtimeMs } = await stat(path.join(folder, file));
         const known = previous.get(`${category}/${file}`);
-        const cached: Cached =
+        const probed: Cached =
             // A cache from before the audio tracks, their titles or their codecs were probed does not have them, so the file is probed again.
             known && known.audioTracks?.every((track) => track.title !== undefined && track.codec !== undefined) && known.sizeBytes === size && known.mtimeMs === mtimeMs
                 ? known
                 : { ...(await probe(path.join(folder, file))), sizeBytes: size, mtimeMs };
+        // A cache from before the date was kept, or a file seen the first time, takes the time of the file.
+        const cached = { ...probed, firstSeenMs: known?.firstSeenMs ?? mtimeMs };
         const subtitleFiles = subtitlesOf(file, files);
         items.push({
             // The cached item can be a whole earlier item: what is read from the folders now has to win over it.

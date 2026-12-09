@@ -21,7 +21,9 @@ import { MovieSectionCategory } from "./movieSections";
 import { ContinueButton } from "../resume/ContinueButton";
 import { itemTarget } from "../resume/continueTarget";
 import { useGetResumeStateQuery, useRemoveResumeMutation } from "../resume/resume.api";
+import { NewBadge } from "./NewBadge";
 import { posterUrl } from "./movieUrls";
+import { isRecentlyAdded } from "./recentlyAdded";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { MovieMenu } from "./MovieMenu";
 
@@ -76,6 +78,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                 <Box sx={{ width: { xs: "60%", sm: POSTER_WIDTH }, flexShrink: 0 }}>
                     <Box
                         sx={{
+                            position: "relative",
                             width: "100%",
                             aspectRatio: "2 / 3",
                             bgcolor: "action.hover",
@@ -97,6 +100,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                         ) : (
                             <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
                         )}
+                        {isRecentlyAdded(item) && <NewBadge />}
                     </Box>
                     <Tagline details={item.details} sx={{ display: { xs: "none", sm: "block" } }} />
                 </Box>

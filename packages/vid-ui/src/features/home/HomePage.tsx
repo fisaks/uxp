@@ -21,6 +21,7 @@ import { selectUploads } from "../upload/uploadSelectors";
 import { useVideos } from "../video/useVideos";
 import { useGetMovieItemsQuery } from "../movie/movie.api";
 import { posterUrl } from "../movie/movieUrls";
+import { useRecentlyAdded } from "../movie/recentlyAdded";
 import { groupSeries } from "../movie/series";
 import { Mosaic } from "../shared/Mosaic";
 import { PAGE_WIDTH } from "../shared/pageWidth";
@@ -107,6 +108,8 @@ export const HomePage: React.FC = () => {
     const ripTile = MENU_ITEMS[7];
     const subtitlesTile = MENU_ITEMS[8];
     const continueTile = MENU_ITEMS[9];
+    const recentTile = MENU_ITEMS[10];
+    const recent = useRecentlyAdded();
     const continueItems = useContinueItems();
     const latest = continueItems?.[0];
     const subtitleDownloads = useAppSelector(selectSubtitleDownloads);
@@ -210,6 +213,15 @@ export const HomePage: React.FC = () => {
                         title={continueTile.label}
                         lines={[`${continueItems.length} started`]}
                         picture={<Mosaic urls={continueItems.flatMap((i) => (i.video.imageUrl ? [i.video.imageUrl] : [])).slice(0, MOSAIC_CLIPS)} />}
+                    />
+                )}
+                {recent && recent.length > 0 && (
+                    <Tile
+                        to={recentTile.path}
+                        icon={recentTile.icon}
+                        title={recentTile.label}
+                        lines={[`${recent.length} new`]}
+                        picture={filmPosters(recent.map((r) => r.item)).length > 0 && <Mosaic urls={filmPosters(recent.map((r) => r.item))} />}
                     />
                 )}
                 <Tile
