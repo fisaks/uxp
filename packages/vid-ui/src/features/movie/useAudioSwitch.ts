@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
-import { selectMovieCopy } from "./movieCopySelectors";
+import { selectActiveMovieCopy, selectMovieCopy } from "./movieCopySelectors";
 import { movieCopyReceived } from "./movieCopySlice";
 import { useRequestMovieCopyMutation, useSetMovieAudioMutation } from "./movie.api";
 
@@ -13,6 +13,8 @@ type AudioSwitchOptions = {
     beforeSwitch?: () => void;
     /** Called when the copy could not be made or the track could not be set. */
     onFailed?: () => void;
+    /** Called just before the track is set to be watched now, so the player starts the film from the beginning. */
+    beforeWatchNow?: () => void;
 };
 
 /**
@@ -20,13 +22,14 @@ type AudioSwitchOptions = {
  * follows how far it is, and sets the track when the copy is made. The film plays on meanwhile, and a second pick is refused until it is done.
  * `stereo` is for a device that cannot play surround sound or Dolby.
  */
-export const useAudioSwitch = ({ id, beforeSwitch, onFailed }: AudioSwitchOptions) => {
+export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: AudioSwitchOptions) => {
     const dispatch = useAppDispatch();
     const [requestMovieCopy] = useRequestMovieCopyMutation();
     const [setMovieAudio] = useSetMovieAudioMutation();
     const [target, setTarget] = useState<Target>();
     const [failed, setFailed] = useState(false);
     const copy = useAppSelector((root) => target && selectMovieCopy(root, id, target.audio, target.stereo));
+    const active = useAppSelector((root) => selectActiveMovieCopy(root, id));
 
     const fail = () => {
         setTarget(undefined);
@@ -61,14 +64,28 @@ export const useAudioSwitch = ({ id, beforeSwitch, onFailed }: AudioSwitchOption
             .catch(fail);
     };
 
+    // The track is set before its copy is made: the player then loads the stream of the copy as it is written, from the beginning.
+    const watchNow = () => {
+        if (!target) return;
+        beforeWatchNow?.();
+        setMovieAudio({ id, audio: target.audio })
+            .unwrap()
+            .then(() => setTarget(undefined))
+            .catch(fail);
+    };
+
     return {
         /** Asks for the track; nothing happens while an earlier pick is not done. */
         start,
+        /** Plays the picked track now, from the beginning, without waiting for the copy. It cannot be seeked until the copy is made. */
+        watchNow,
         /** The track that is made, or undefined when no pick is under way. */
         pending: target?.audio,
         /** How much of the copy is made, 0 to 100, or undefined when it is not known or waits in the queue. */
         percent: copy?.status === "copying" || copy?.status === "indexing" ? copy.percent : undefined,
         /** True when the last pick could not be made. */
         failed,
+        /** A copy of this film that is made for any reason, e.g. prepared from the menu or asked for on another device. It does not switch the track. */
+        background: active,
     };
 };

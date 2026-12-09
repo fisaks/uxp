@@ -48,6 +48,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
                 // What the scan found is in the lists.
                 if (!message.payload.scanning) dispatch(vidApi.util.invalidateTags(["Movies", "Clips", "Labels"]));
             },
+            movie_copies: (message) => message.payload?.forEach((copy) => dispatch(movieCopyReceived(copy))),
             movie_copy_state: (message) => message.payload && dispatch(movieCopyReceived(message.payload)),
             agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),

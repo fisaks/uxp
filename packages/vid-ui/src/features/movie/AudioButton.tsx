@@ -1,6 +1,6 @@
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import { Button, CircularProgress, Menu, MenuItem, Typography } from "@mui/material";
-import { MovieAudioTrack } from "@vid/common";
+import { MovieAudioTrack, MovieCopyState } from "@vid/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
 
@@ -70,16 +70,37 @@ type AudioSwitchHintProps = {
     pending?: number;
     percent?: number;
     failed: boolean;
+    /** A copy made for another reason, shown when no switch of this player is under way. */
+    background?: MovieCopyState;
+    /** Plays the track that is prepared now, from the beginning. Shown while a pick is prepared. */
+    onWatchNow?: () => void;
 };
 
 /** Says what is going on while a track is prepared, or that it failed; nothing otherwise. */
-export const AudioSwitchHint: React.FC<AudioSwitchHintProps> = ({ tracks, pending, percent, failed }) => {
+export const AudioSwitchHint: React.FC<AudioSwitchHintProps> = ({ tracks, pending, percent, failed, background, onWatchNow }) => {
+    if (pending === undefined && !failed && background) {
+        const progress = background.percent === undefined ? "" : ` ${Math.round(background.percent)} %`;
+        return (
+            <Typography variant="caption" color="text.secondary">
+                {background.status === "queued" ? "Waiting to prepare" : "Preparing"} {tracks[background.audio]?.label}
+                {background.stereo ? " (stereo)" : ""}
+                {progress}
+            </Typography>
+        );
+    }
     if (pending === undefined && !failed) return null;
     return (
-        <Typography variant="caption" color={failed ? "error" : "text.secondary"}>
-            {failed
-                ? "The audio could not be prepared"
-                : `Preparing ${tracks[pending!]?.label}${percent === undefined ? "" : ` ${Math.round(percent)} %`}, the film switches when done`}
-        </Typography>
+        <>
+            <Typography variant="caption" color={failed ? "error" : "text.secondary"}>
+                {failed
+                    ? "The audio could not be prepared"
+                    : `Preparing ${tracks[pending!]?.label}${percent === undefined ? "" : ` ${Math.round(percent)} %`}, the film switches when done`}
+            </Typography>
+            {pending !== undefined && onWatchNow && (
+                <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} onClick={onWatchNow}>
+                    Watch now from the start
+                </Button>
+            )}
+        </>
     );
 };

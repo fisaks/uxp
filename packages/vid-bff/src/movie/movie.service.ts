@@ -596,10 +596,10 @@ export class MovieService {
         return item && folder ? path.join(folder, item.file) : undefined;
     }
 
-    /** The size of the file of the item and the number of its audio tracks, undefined when there is no such item. */
-    audioInfo(id: string): { sizeBytes: number; trackCount: number } | undefined {
+    /** The size of the file of the item, the number of its audio tracks and its length, undefined when there is no such item. */
+    audioInfo(id: string): { sizeBytes: number; trackCount: number; durationSeconds: number } | undefined {
         const item = this.scanned.get(id);
-        return item && { sizeBytes: item.sizeBytes, trackCount: item.audioTracks.length };
+        return item && { sizeBytes: item.sizeBytes, trackCount: item.audioTracks.length, durationSeconds: item.durationSeconds };
     }
 
     /** True when the audio track of the film has more than two channels, so a stereo-only device needs a downmix of it. */

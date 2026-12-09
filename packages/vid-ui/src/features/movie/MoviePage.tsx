@@ -26,6 +26,7 @@ import { posterUrl } from "./movieUrls";
 import { isRecentlyAdded } from "./recentlyAdded";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { MovieMenu } from "./MovieMenu";
+import { PrepareAudioDialog } from "./PrepareAudioDialog";
 
 const POSTER_WIDTH = 280;
 
@@ -40,6 +41,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
     const [setMatch, { isLoading: refreshing, error }] = useSetMovieMatchMutation();
     const [picking, setPicking] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [preparing, setPreparing] = useState(false);
     // The player opens when Play is pressed, and the link to the stream is made then.
     const [watching, setWatching] = useState(false);
     const video = useRef<HTMLVideoElement>(null);
@@ -161,17 +163,16 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                                 void video.current.play().catch(() => undefined);
                             }}
                         />
-                        {(tmdbId !== null || item.editions || target) && (
-                            <MovieMenu
-                                refreshing={refreshing}
-                                onRefresh={
-                                    tmdbId !== null ? () => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined }) : undefined
-                                }
-                                onChange={tmdbId !== null ? () => setPicking(true) : undefined}
-                                onRemoveContinue={target ? () => void removeResume(edition.id) : undefined}
-                                onDeleteEdition={item.editions ? () => setDeleting(true) : undefined}
-                            />
-                        )}
+                        <MovieMenu
+                            refreshing={refreshing}
+                            onRefresh={
+                                tmdbId !== null ? () => void setMatch({ id: item.id, tmdbId, kind: tmdbKind ?? undefined }) : undefined
+                            }
+                            onChange={tmdbId !== null ? () => setPicking(true) : undefined}
+                            onRemoveContinue={target ? () => void removeResume(edition.id) : undefined}
+                            onPrepareAudio={() => setPreparing(true)}
+                            onDeleteEdition={item.editions ? () => setDeleting(true) : undefined}
+                        />
                     </Stack>
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
                     {item.details && <MovieDetailsBlock details={item.details} />}
@@ -190,6 +191,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                     )}
                 </Box>
             </Stack>
+            <PrepareAudioDialog item={edition} open={preparing} onClose={() => setPreparing(false)} />
             {item.editions && (
                 <EditionDelete
                     edition={item.editions.find((e) => e.id === edition.id) ?? item.editions[0]}

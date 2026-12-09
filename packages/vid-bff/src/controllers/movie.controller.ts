@@ -213,7 +213,7 @@ export class MovieController {
         if (audio === 0 && !downmix) {
             return sendVideoFile(req, reply, file);
         }
-        const result = await audioTrackFileOrTail(file, id, audio, info.sizeBytes, downmix);
+        const result = await audioTrackFileOrTail(file, id, audio, info.sizeBytes, downmix, info.durationSeconds);
         if ("file" in result) {
             return sendVideoFile(req, reply, result.file);
         }

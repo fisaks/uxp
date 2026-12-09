@@ -39,6 +39,7 @@ import { RateButton } from "../cast/RateButton";
 import { SubtitleButton } from "../cast/SubtitleButton";
 import { AudioButton, AudioSwitchHint } from "../movie/AudioButton";
 import { useAudioSwitch } from "../movie/useAudioSwitch";
+import { useCopySwap } from "../movie/useCopySwap";
 import { filmStreamUrl, playsAc3 } from "../movie/movieUrls";
 import { ToggleIconButton } from "../shared/ToggleIconButton";
 import { useReportResume } from "../resume/useReportResume";
@@ -136,7 +137,13 @@ export const BrowserPlayerPage: React.FC = () => {
     const clipId = queue.clipIds[queue.index];
     const info = findVideo(clipId);
     // The browser plays the first audio track of a file and cannot switch, so the BFF streams a copy with the chosen track.
-    const src = url && info && clipId && isMovieId(clipId) ? filmStreamUrl(url, info.audio) : url;
+    const filmUrl = url && info && clipId && isMovieId(clipId) ? filmStreamUrl(url, info.audio) : undefined;
+    // A copy that is still being written plays at once but cannot be seeked; the finished one is loaded at the next pause or seek, from the same place.
+    const swap = useCopySwap(filmUrl, video, ({ time, playing }) => {
+        startAt.current = time;
+        startPaused.current = !playing;
+    });
+    const src = filmUrl ? swap.src : url;
     // What shows is decided by the video, which the app is told of: a subtitle picked in its menu is as good as one picked in the app.
     const subtitles = useSubtitleTracks(video, clipId, info?.subtitle, src, () => latest.current.report());
     const next = nextIndex(queue);
@@ -377,6 +384,10 @@ export const BrowserPlayerPage: React.FC = () => {
         onFailed: () => {
             startAt.current = 0;
         },
+        beforeWatchNow: () => {
+            startAt.current = 0;
+            startPaused.current = false;
+        },
     });
 
     const skip = (seconds: number) => {
@@ -471,7 +482,12 @@ export const BrowserPlayerPage: React.FC = () => {
                     </Stack>
                     {!followGroup && info && (
                         <Stack alignItems="center">
-                            <AudioSwitchHint tracks={info.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} />
+                            {swap.copying && (
+                                <Typography variant="caption" color="text.secondary">
+                                    {swap.ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
+                                </Typography>
+                            )}
+                            <AudioSwitchHint tracks={info.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} />
                         </Stack>
                     )}
                     <Stack direction="row" alignItems="center" justifyContent="center" gap={1}>

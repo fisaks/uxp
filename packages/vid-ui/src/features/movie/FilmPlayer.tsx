@@ -41,6 +41,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
             setResume(element ? { time: element.currentTime, playing: !element.paused } : undefined);
         },
         onFailed: () => setResume(undefined),
+        beforeWatchNow: () => setResume(undefined),
     });
     // A copy that is still being written plays at once but cannot be seeked; the finished one is loaded when it is made.
     const { src, copying, ready } = useCopySwap(url, videoRef, setResume);
@@ -113,7 +114,7 @@ export const FilmPlayer = forwardRef<HTMLVideoElement, { item: MovieItem; resume
                 )}
             </Box>
             <Stack direction="row" justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
-                <AudioSwitchHint tracks={item.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} />
+                <AudioSwitchHint tracks={item.audioTracks} pending={audioSwitch.pending} percent={audioSwitch.percent} failed={audioSwitch.failed} background={audioSwitch.background} onWatchNow={audioSwitch.watchNow} />
                 {copying && (
                     <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
                         {ready ? "Ready: pause or seek once to switch" : "Preparing the file, seeking works when it is done"}
