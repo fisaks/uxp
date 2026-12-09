@@ -7,7 +7,7 @@ import {
     VideoAppWebSocketResponseListener,
 } from "../../app/VideoBrowserWebSocketManager";
 import { vidApi } from "../../app/vidApi";
-import { movieCopyReceived } from "../movie/movieCopySlice";
+import { movieCopyJobsReceived, movieCopyReceived } from "../movie/movieCopySlice";
 import { libraryReceived } from "../library/librarySlice";
 import { BrowserPlayerListener } from "../browser-player/BrowserPlayerListener";
 import { useAppDispatch } from "../../hooks";
@@ -49,6 +49,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
                 if (!message.payload.scanning) dispatch(vidApi.util.invalidateTags(["Movies", "Clips", "Labels"]));
             },
             movie_copies: (message) => message.payload?.forEach((copy) => dispatch(movieCopyReceived(copy))),
+            movie_copy_jobs: (message) => message.payload && dispatch(movieCopyJobsReceived(message.payload)),
             movie_copy_state: (message) => message.payload && dispatch(movieCopyReceived(message.payload)),
             agents_subscribe: (message) => message.payload && dispatch(agentsReceived(message.payload)),
             agents_state: (message) => message.payload && dispatch(agentsReceived(message.payload)),
@@ -89,6 +90,7 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
             ws.sendMessage({ action: "agents_subscribe", payload: {} });
             ws.sendMessage({ action: "subtitles_subscribe", payload: {} });
             ws.sendMessage({ action: "resume_subscribe", payload: {} });
+            ws.sendMessage({ action: "movie_copy_jobs", payload: {} });
         }, 500);
     }, [ws]);
 

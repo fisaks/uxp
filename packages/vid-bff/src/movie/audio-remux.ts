@@ -248,6 +248,9 @@ export const cancelAudioCopy = (id: string, track: number, sourceSize: number, s
     return "cancelled";
 };
 
+/** Every copy of every film that is waiting or being made now, in the order they were asked for. */
+export const activeAudioCopies = (): MovieCopyState[] => [...running.values()].map((job) => ({ ...job.state }));
+
 /** Where the copy stands: being made, failed, made, or none of that. */
 export const audioCopyState = async (id: string, track: number, sourceSize: number, stereo: boolean): Promise<MovieCopyState> => {
     const name = fileName(id, track, sourceSize, stereo);

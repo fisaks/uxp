@@ -187,6 +187,8 @@ export type VideoAppActionPayloadRequestMap = {
     chromecasts_subscribe: Record<string, never>;
     /** Where the copies of a film with another audio track or in stereo stand: made, being made, failed, or not made. Later changes come as `movie_copy_state`. */
     movie_copies: MovieItemParams;
+    /** The copies of all films that are waiting or being made now, for the queue page and its tile. Later changes come as `movie_copy_state`. */
+    movie_copy_jobs: Record<string, never>;
     /** Starts the live updates of the library scan. The response is the current state. */
     library_subscribe: Record<string, never>;
     /** Starts the live updates of the rip agents. The response is the current state. */
@@ -268,6 +270,7 @@ export type VideoAppActionPayloadResponseMap = {
     /** Pushed to the user who uploaded when their finished upload is `done` or `failed`. No subscribing: it goes to every connection of that user. */
     upload_state: UploadSession;
     movie_copies: MovieCopyState[];
+    movie_copy_jobs: MovieCopyState[];
     /** Pushed to every connection when the making of a copy of a film with another audio track starts, moves on, is done or fails. */
     movie_copy_state: MovieCopyState;
     library_subscribe: LibraryState;

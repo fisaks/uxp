@@ -21,6 +21,7 @@ import { selectUploads } from "../upload/uploadSelectors";
 import { useVideos } from "../video/useVideos";
 import { useGetMovieItemsQuery } from "../movie/movie.api";
 import { posterUrl } from "../movie/movieUrls";
+import { selectActiveMovieCopies } from "../movie/movieCopySelectors";
 import { useRecentlyAdded } from "../movie/recentlyAdded";
 import { groupSeries } from "../movie/series";
 import { Mosaic } from "../shared/Mosaic";
@@ -109,6 +110,10 @@ export const HomePage: React.FC = () => {
     const subtitlesTile = MENU_ITEMS[8];
     const continueTile = MENU_ITEMS[9];
     const recentTile = MENU_ITEMS[10];
+    const copiesTile = MENU_ITEMS[11];
+    const activeCopies = useAppSelector(selectActiveMovieCopies);
+    const copiesMaking = activeCopies.filter((c) => c.status !== "queued").length;
+    const copiesWaiting = activeCopies.length - copiesMaking;
     const recent = useRecentlyAdded();
     const continueItems = useContinueItems();
     const latest = continueItems?.[0];
@@ -278,6 +283,15 @@ export const HomePage: React.FC = () => {
                 {playingTiles.map(({ id, title, to, lines, picture }) => (
                     <Tile key={id} to={to} icon={<PlayCircleOutlineIcon />} title={title} lines={lines} picture={picture} />
                 ))}
+                {activeCopies.length > 0 && (
+                    <Tile
+                        to={copiesTile.path}
+                        icon={copiesTile.icon}
+                        title={copiesTile.label}
+                        lines={[[copiesMaking ? `${copiesMaking} in progress` : undefined, copiesWaiting ? `${copiesWaiting} waiting` : undefined].filter(Boolean).join(" · ")]}
+                    />
+                )}
+
             </Box>
             <ScanLibrary />
         </Box>

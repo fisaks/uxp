@@ -6,6 +6,7 @@ import SpeakerGroupIcon from "@mui/icons-material/SpeakerGroup";
 import AlbumIcon from "@mui/icons-material/Album";
 import SubtitlesIcon from "@mui/icons-material/Subtitles";
 import PlaylistPlayIcon from "@mui/icons-material/PlaylistPlay";
+import AutorenewIcon from "@mui/icons-material/Autorenew";
 import FiberNewIcon from "@mui/icons-material/FiberNew";
 import HistoryIcon from "@mui/icons-material/History";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
@@ -26,6 +27,7 @@ export const MENU_ITEMS: MenuItem[] = [
     { path: "/subtitles", label: "Subtitle downloads", icon: <SubtitlesIcon /> },
     { path: "/continue", label: "Continue watching", icon: <HistoryIcon /> },
     { path: "/recent", label: "Recently added", icon: <FiberNewIcon /> },
+    { path: "/copies", label: "Preparing audio", icon: <AutorenewIcon /> },
 ];
 
 export const HOME_PATH = "/";
@@ -42,6 +44,7 @@ export const RIP_PATH = MENU_ITEMS[7].path;
 export const SUBTITLES_PATH = MENU_ITEMS[8].path;
 export const CONTINUE_PATH = MENU_ITEMS[9].path;
 export const RECENT_PATH = MENU_ITEMS[10].path;
+export const COPIES_PATH = MENU_ITEMS[11].path;
 
 /** The page of the search results, which is not a place of the menu. */
 export const SEARCH_PATH = "/search";
