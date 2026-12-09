@@ -1,4 +1,4 @@
-import { Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Link, Stack, SxProps, Theme, Typography } from "@mui/material";
 import { MovieDetails } from "@vid/common";
 import React, { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -84,10 +84,10 @@ export const MovieDetailsBlock: React.FC<{ details: MovieDetails }> = ({ details
     );
 };
 
-/** The tagline above the overview. Nothing when TMDB has none. */
-export const Tagline: React.FC<{ details: MovieDetails | null }> = ({ details }) =>
+/** The tagline of the details. Nothing when TMDB has none. */
+export const Tagline: React.FC<{ details: MovieDetails | null; sx?: SxProps<Theme> }> = ({ details, sx }) =>
     details?.tagline ? (
-        <Typography color="text.secondary" sx={{ fontStyle: "italic", mb: 1 }}>
+        <Typography color="text.secondary" sx={[{ fontStyle: "italic", mb: 1 }, ...(Array.isArray(sx) ? sx : [sx])]}>
             {details.tagline}
         </Typography>
     ) : null;

@@ -100,29 +100,32 @@ export const SeriesPage: React.FC = () => {
                 />
             )}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
-                <Box
-                    sx={{
-                        width: { xs: "60%", sm: POSTER_WIDTH },
-                        flexShrink: 0,
-                        aspectRatio: "2 / 3",
-                        bgcolor: "action.hover",
-                        borderRadius: 1,
-                        overflow: "hidden",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    {first.hasPoster ? (
-                        <Box
-                            component="img"
-                            src={posterUrl(first.id)}
-                            alt=""
-                            sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                    ) : (
-                        <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
-                    )}
+                <Box sx={{ width: { xs: "60%", sm: POSTER_WIDTH }, flexShrink: 0 }}>
+                    <Box
+                        sx={{
+                            width: "100%",
+                            aspectRatio: "2 / 3",
+                            bgcolor: "action.hover",
+                            borderRadius: 1,
+                            overflow: "hidden",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            mb: 1,
+                        }}
+                    >
+                        {first.hasPoster ? (
+                            <Box
+                                component="img"
+                                src={posterUrl(first.id)}
+                                alt=""
+                                sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                        ) : (
+                            <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
+                        )}
+                    </Box>
+                    <Tagline details={first.details} sx={{ display: { xs: "none", sm: "block" } }} />
                 </Box>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography variant="h5">{series.name}</Typography>
@@ -146,6 +149,7 @@ export const SeriesPage: React.FC = () => {
                             initialScope={shownIndex}
                         />
                     </Stack>
+                    <Tagline details={first.details} sx={{ display: { xs: "block", sm: "none" }, mb: 2 }} />
                     <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 2, flexWrap: "nowrap", overflow: "hidden" }}>
                         {target && targetEpisode && (
                             <ContinueButton
@@ -177,7 +181,6 @@ export const SeriesPage: React.FC = () => {
                             }}
                         />
                     </Stack>
-                    <Tagline details={first.details} />
                     {first.overview && <Typography sx={{ mb: 2 }}>{first.overview}</Typography>}
                     {first.details && <MovieDetailsBlock details={first.details} />}
                     {!tmdbId && (

@@ -71,29 +71,32 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
             <SubtitleDownloadNotice items={[item.id, ...(item.editions ?? []).map((e) => e.id)]} />
             {watching && <FilmPlayer key={edition.id} ref={video} item={edition} startAt={startAt} />}
             <Stack direction={{ xs: "column", sm: "row" }} gap={3} alignItems={{ xs: "center", sm: "flex-start" }}>
-                <Box
-                    sx={{
-                        width: { xs: "60%", sm: POSTER_WIDTH },
-                        flexShrink: 0,
-                        aspectRatio: "2 / 3",
-                        bgcolor: "action.hover",
-                        borderRadius: 1,
-                        overflow: "hidden",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    {item.hasPoster ? (
-                        <Box
-                            component="img"
-                            src={posterUrl(item.id)}
-                            alt=""
-                            sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                    ) : (
-                        <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
-                    )}
+                <Box sx={{ width: { xs: "60%", sm: POSTER_WIDTH }, flexShrink: 0 }}>
+                    <Box
+                        sx={{
+                            width: "100%",
+                            aspectRatio: "2 / 3",
+                            bgcolor: "action.hover",
+                            borderRadius: 1,
+                            overflow: "hidden",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            mb: 1,
+                        }}
+                    >
+                        {item.hasPoster ? (
+                            <Box
+                                component="img"
+                                src={posterUrl(item.id)}
+                                alt=""
+                                sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                        ) : (
+                            <MovieIcon color="disabled" sx={{ fontSize: 64 }} />
+                        )}
+                    </Box>
+                    <Tagline details={item.details} sx={{ display: { xs: "none", sm: "block" } }} />
                 </Box>
                 <Box sx={{ minWidth: 0, flex: 1, width: { xs: "100%", sm: "auto" } }}>
                     <Typography variant="h5">{item.title}</Typography>
@@ -115,6 +118,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                         <SubtitleBlock item={edition} />
                         <SubtitleSyncButton item={edition} />
                     </Stack>
+                    <Tagline details={item.details} sx={{ display: { xs: "block", sm: "none" }, mb: 2 }} />
                     <Stack
                         direction="row"
                         gap={1}
@@ -163,7 +167,6 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                             />
                         )}
                     </Stack>
-                    <Tagline details={item.details} />
                     {item.overview && <Typography sx={{ mb: 2 }}>{item.overview}</Typography>}
                     {item.details && <MovieDetailsBlock details={item.details} />}
                     {!tmdbId && (
