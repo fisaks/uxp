@@ -299,11 +299,23 @@ other sections.
 | Route (below the app's base path) | Page |
 |---|---|
 | `/` | The home page has a tile each for Movies, TV and Kids, with a poster mosaic and a count |
-| `/movies`, `/kids` | A poster grid of the category, sorted by title |
+| `/movies`, `/kids` | A poster grid of the category, with a sort and a genre view, see Sorting and genres |
 | `/movies/items/:id`, `/kids/items/:id` | A film: poster, year, runtime, rating, certification, the audio tracks and subtitles it has, tagline, genres, director, cast (10, **Show all** for the 20), trailer link, overview, player, cast picker, TMDB buttons |
 | `/search` | The search results, see Search |
-| `/tv` | A poster grid of the series |
+| `/tv` | A poster grid of the series, with the same sort and genre view. A series is sorted by, and listed under the genres of, its first episode, which carries what TMDB says of the series |
 | `/tv/series/:name` | A series: overview, genres, creators, cast, network and first year, a line with the audio languages and subtitles that exist in its episodes (`Audio: English, Swedish · Subtitles: Swedish, English`, the most common first), **Play all**, and the seasons in order, each with **Play season** and its episodes. An episode that lacks a track most episodes have shows it as a note (`no Swedish subtitles`); normal episodes show nothing |
+
+### Sorting and genres
+
+The lists of films and series have a sort picker at the top right: **Title** (A to Z at first) or **TMDB score** (best
+first at first), and an arrow that turns the direction. Items with no score come last in both directions. **All | Genres**
+switches to a grid of genre tiles, each a dimmed mosaic of the best rated posters with the name and the count, and a tile
+opens the items of that genre, which the sort picker also sorts. A genre that TMDB names as two (`Action & Adventure`) lists
+the item under both, and `Sci-Fi` is `Science Fiction`. It is all done in the browser from the items the list already
+has, so an item whose TMDB details are not fetched yet is in no genre.
+
+The sort and the view are kept per category for the session (`sessionStorage`). The open genre is in the address as
+`?genre=`, so Back from it goes to the genre tiles.
 
 The player on a page starts at once and has a subtitle button, an audio button (when the film has more than one
 track) and a speed button, besides the controls of the video. **Play all** and **Play season**
