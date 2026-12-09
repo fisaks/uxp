@@ -17,7 +17,7 @@ import { homeVideoConfig } from "../home-video/home-video.config";
 import { MetadataStore } from "../metadata-store";
 import { movieConfig } from "./movie.config";
 import { pickMatch } from "./movie-matcher";
-import { audioCopyState, audioTrackFile } from "./audio-remux";
+import { audioCopyState, prepareAudioCopy } from "./audio-remux";
 import { movieSearch } from "./movie-search";
 import { markDefaultEditions, ScannedItem, scanCategory } from "./movie-scanner";
 import { posterFileName, TmdbEntry, tmdbClient, TmdbKind } from "./tmdb-client";
@@ -503,8 +503,8 @@ export class MovieService {
     }
 
     /**
-     * Sets the audio track that plays from now on. The copy of the film with that track is made first, so that the next player that
-     * asks for it does not wait. Throws when there is no such item or track, or the choice cannot be kept.
+     * Sets the audio track that plays from now on, at once. The copy with that track is made by `prepareCopy`, which the player asks for first.
+     * Throws when there is no such item or track, or the choice cannot be kept.
      */
     async setAudio(id: string, audio: number): Promise<MovieItem> {
         const item = this.requireItem(id);
@@ -517,10 +517,6 @@ export class MovieService {
         }
         if (!this.store.canSave()) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
-        }
-        const file = this.filePath(id);
-        if (audio > 0 && file) {
-            await audioTrackFile(file, id, audio, item.sizeBytes);
         }
         const language = item.audioTracks[audio].language;
         if (item.kind === "episode" && language) {
@@ -615,6 +611,28 @@ export class MovieService {
     needsStereoCopy(id: string, audio: number): boolean {
         const track = this.scanned.get(id)?.audioTracks[audio];
         return !!track && (track.channels > 2 || ["ac3", "eac3"].includes(track.codec));
+    }
+
+    /**
+     * Starts making the copy of the film with an audio track, after the ones asked for before, and returns where it stands. A stereo copy of a track
+     * that needs none is the plain copy, and the first track as it is in the file needs no copy: that is `done`. Throws when there is no such item or track.
+     */
+    async prepareCopy(id: string, audio: number, stereo: boolean): Promise<MovieCopyState> {
+        const item = this.requireItem(id);
+        const file = this.filePath(id);
+        if (audio >= item.audioTracks.length || !file) {
+            throw new AppErrorV2({
+                code: ErrorCodes.NOT_FOUND,
+                message: "There is no such audio track",
+                params: { resource: "audio track" },
+            });
+        }
+        const downmix = stereo && this.needsStereoCopy(id, audio);
+        if (audio === 0 && !downmix) {
+            return { id, audio, stereo, status: "done" };
+        }
+        prepareAudioCopy(file, id, audio, item.sizeBytes, downmix, item.durationSeconds);
+        return audioCopyState(id, audio, item.sizeBytes, downmix);
     }
 
     /**

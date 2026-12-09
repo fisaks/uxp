@@ -4,6 +4,9 @@ import {
     HomeVideoStreamQuery,
     MovieAudioUpdate,
     MovieAudioUpdateSchema,
+    MovieCopyRequest,
+    MovieCopyRequestSchema,
+    MovieCopyState,
     MovieItem,
     MovieItemParams,
     MovieItemParamsSchema,
@@ -86,7 +89,16 @@ export class MovieController {
         return reply.code(204).send();
     }
 
-    /** Sets the audio track of a film. A Chromecast that plays the film loads it again with the new track, from where it is. */
+    /**
+     * Starts making the copy of the film with an audio track and returns at once, with where the copy stands. Progress follows as `movie_copy_state`.
+     * A track that needs no copy (the first one as it is) is `done`.
+     */
+    @Route("post", "/movies/items/:id/copies", { authenticate: true, schema: MovieCopyRequestSchema })
+    async requestCopy(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieCopyRequest }>): Promise<MovieCopyState> {
+        return movieService.prepareCopy(req.params.id, req.body.audio, req.body.stereo);
+    }
+
+    /** Sets the audio track of a film, at once. A Chromecast that plays the film loads it again with the new track, from where it is. */
     @Route("put", "/movies/items/:id/audio", { authenticate: true, schema: MovieAudioUpdateSchema })
     async updateAudio(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieAudioUpdate }>): Promise<MovieItem> {
         const item = await movieService.setAudio(req.params.id, req.body.audio);

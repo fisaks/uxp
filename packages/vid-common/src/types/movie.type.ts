@@ -210,6 +210,12 @@ export type MovieAudioUpdate = {
     audio: number;
 };
 
+/** The copy of a film with an audio track to make ahead. `stereo` asks for the AAC stereo copy, for a browser that cannot play Dolby or surround sound. */
+export type MovieCopyRequest = {
+    audio: number;
+    stereo: boolean;
+};
+
 /** The subtitle to show from now on when the film is played, null for none. */
 export type MovieSubtitleUpdate = {
     subtitle: number | null;
