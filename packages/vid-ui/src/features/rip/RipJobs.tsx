@@ -19,10 +19,13 @@ import {
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import { EDITION_LABELS, MovieCategory, RIP_UPLOAD_STAGE, RipItem, RipItemState, RipJob } from "@vid/common";
 import React from "react";
+import { Link } from "react-router-dom";
 import { useAppSelector } from "../../hooks";
 import { sizeText, speedText } from "./DiscIdentityBlock";
 import { languageText } from "./PlanLanguages";
 import { sendAddEdition, sendCancelRip, sendDiscardItem, sendReplaceItem, sendReconvertItem, sendRetryJob, sendStopConvert } from "./ripActions";
+import { useGetMovieItemsQuery } from "../movie/movie.api";
+import { moviePath, seriesPath } from "../movie/movieSections";
 import { useActionError } from "./useActionError";
 import { selectJobs } from "./ripSelectors";
 
@@ -94,12 +97,22 @@ const losesMkv = (item: RipItem) => item.state !== "done" && item.sizeBytes !== 
 /** A title that is to be ripped but that the drive has not begun on: MakeMKV has said nothing about it yet. */
 const waitsForDrive = (item: RipItem) => item.state === "ripping" && item.step === undefined && item.percent === undefined;
 
+/** The page of a filed item in the library: its film, or the series of its episode. Undefined while the library does not list the file (an edition other than the default is not in the list). */
+const useLibraryPath = (item: RipItem): string | undefined => {
+    const { data: items } = useGetMovieItemsQuery(item.category, { skip: item.state !== "done" });
+    const filed = items?.find((i) => i.file === item.file);
+    if (!filed) return undefined;
+    if (filed.category === "tv") return filed.series ? seriesPath(filed.series) : undefined;
+    return moviePath(filed.category, filed.id);
+};
+
 const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item, run }) => {
     const portalContainer = usePortalContainerRef();
     const [confirmDiscard, setConfirmDiscard] = React.useState(false);
     const [confirmReplace, setConfirmReplace] = React.useState(false);
     const [addEdition, setAddEdition] = React.useState(false);
     const [edition, setEdition] = React.useState("");
+    const libraryPath = useLibraryPath(item);
     return (
         <Stack spacing={0.5}>
             <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
@@ -108,6 +121,7 @@ const ItemRow: React.FC<{ job: RipJob; item: RipItem; run: Run }> = ({ job, item
                     <Chip
                         size="small"
                         color={STATE_COLOR[item.state]}
+                        {...(libraryPath ? { component: Link, to: libraryPath, clickable: true } : {})}
                         label={
                             item.state === "converting" && item.stage === RIP_UPLOAD_STAGE
                                 ? "Sending to VID"
