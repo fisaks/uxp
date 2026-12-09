@@ -19,6 +19,7 @@ export const SeriesListPage: React.FC = () => {
                 key: name,
                 name,
                 item: episodes[0],
+                addedAt: Math.max(...episodes.map((e) => e.addedAt)),
                 to: seriesPath(name),
                 caption: `${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"}`,
                 isNew: episodes.some((e) => isRecentlyAdded(e)),

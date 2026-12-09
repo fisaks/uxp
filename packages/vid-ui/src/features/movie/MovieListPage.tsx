@@ -12,7 +12,7 @@ import { TmdbAttribution } from "./TmdbAttribution";
 export const MovieListPage: React.FC<{ category: MovieSectionCategory }> = ({ category }) => {
     const { data: items, isError } = useGetMovieItemsQuery(category);
     const entries = useMemo<BrowseEntry[]>(
-        () => (items ?? []).map((item) => ({ key: item.id, name: item.title, item, to: moviePath(category, item.id), isNew: isRecentlyAdded(item) })),
+        () => (items ?? []).map((item) => ({ key: item.id, name: item.title, item, addedAt: item.addedAt, to: moviePath(category, item.id), isNew: isRecentlyAdded(item) })),
         [items, category],
     );
     useRestoreScroll(items !== undefined);

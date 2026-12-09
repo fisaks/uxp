@@ -13,6 +13,8 @@ export type BrowseEntry = {
     key: string;
     name: string;
     item: MovieItem;
+    /** When the film, or the newest episode of the series, was added. */
+    addedAt: number;
     to: string;
     caption?: string;
     /** Whether the poster has the NEW chip. */

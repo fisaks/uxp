@@ -1,17 +1,20 @@
-export type SortField = "title" | "rating";
+export type SortField = "title" | "rating" | "added";
 export type SortDirection = "asc" | "desc";
 
 export type Sort = { field: SortField; direction: SortDirection };
 
 export const DEFAULT_SORT: Sort = { field: "title", direction: "asc" };
 
-/** The direction a field starts in when it is picked: the best score first, A to Z for the title. */
-export const defaultDirection = (field: SortField): SortDirection => (field === "rating" ? "desc" : "asc");
+/** The direction a field starts in when it is picked: the best score and the newest first, A to Z for the title. */
+export const defaultDirection = (field: SortField): SortDirection => (field === "title" ? "asc" : "desc");
 
 /** The entries sorted. Those with no rating come last in both directions, and the title breaks a tie. */
-export const sortEntries = <T extends { name: string; item: { rating: number | null } }>(entries: T[], { field, direction }: Sort): T[] => {
+export const sortEntries = <T extends { name: string; addedAt: number; item: { rating: number | null } }>(entries: T[], { field, direction }: Sort): T[] => {
     const sign = direction === "asc" ? 1 : -1;
     return [...entries].sort((a, b) => {
+        if (field === "added") {
+            return sign * (a.addedAt - b.addedAt) || a.name.localeCompare(b.name);
+        }
         if (field === "rating") {
             const [ra, rb] = [a.item.rating, b.item.rating];
             if (ra === null || rb === null) {

@@ -10,6 +10,7 @@ import { defaultDirection, Sort, SortField } from "./sortEntries";
 const FIELDS: { field: SortField; label: string }[] = [
     { field: "title", label: "Title" },
     { field: "rating", label: "TMDB score" },
+    { field: "added", label: "Date added" },
 ];
 
 type SortPickerProps = {
