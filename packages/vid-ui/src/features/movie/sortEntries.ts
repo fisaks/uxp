@@ -1,4 +1,5 @@
-export type SortField = "title" | "rating" | "added";
+/** `rank` keeps the order the entries came in, such as the order of the search. */
+export type SortField = "title" | "rating" | "added" | "rank";
 export type SortDirection = "asc" | "desc";
 
 export type Sort = { field: SortField; direction: SortDirection };
@@ -10,6 +11,7 @@ export const defaultDirection = (field: SortField): SortDirection => (field === 
 
 /** The entries sorted. Those with no rating come last in both directions, and the title breaks a tie. */
 export const sortEntries = <T extends { name: string; addedAt: number; item: { rating: number | null } }>(entries: T[], { field, direction }: Sort): T[] => {
+    if (field === "rank") return entries;
     const sign = direction === "asc" ? 1 : -1;
     return [...entries].sort((a, b) => {
         if (field === "added") {

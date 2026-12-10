@@ -262,7 +262,7 @@ export const HomePage: React.FC = () => {
                     lines={[kids && plural(kids.length, "film")]}
                     picture={kids && filmPosters(kids).length > 0 && <Mosaic urls={filmPosters(kids)} />}
                 />
-                <Tile to={UPLOAD_PATH} icon={<UploadIcon />} title="Upload" lines={[uploadInfo]} />
+                <Tile to={UPLOAD_PATH} icon={<UploadIcon />} title="Upload home videos" lines={[uploadInfo]} />
                 <Tile to={ripTile.path} icon={ripTile.icon} title={ripTile.label} lines={[ripInfo]} />
                 <Tile
                     to={playlistsTile.path}

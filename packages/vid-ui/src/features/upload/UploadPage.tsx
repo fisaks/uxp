@@ -182,6 +182,9 @@ export const UploadPage: React.FC = () => {
                     There is not enough room on the server for an upload: {formatSize(status.freeBytes)} is free.
                 </Alert>
             )}
+            <Typography color="text.secondary" sx={{ mb: 2 }}>
+                For your own videos from this device, such as phone clips and family recordings. Movies and series are added by ripping discs.
+            </Typography>
             <Stack direction="row" sx={{ gap: 1, mb: 2 }}>
                 <Button variant="outlined" startIcon={<AddIcon />} disabled={!status?.enabled} onClick={() => input.current?.click()}>
                     Add videos

@@ -1,6 +1,6 @@
 import { Alert, Box, Chip, CircularProgress, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { MovieCategory, MovieItem } from "@vid/common";
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ClipTile } from "../home-video/ClipTile";
 import { useGetClipsQuery } from "../home-video/home-video.api";
@@ -8,6 +8,8 @@ import { useGetMovieItemsQuery } from "../movie/movie.api";
 import { moviePath, MovieSectionCategory, seriesPath } from "../movie/movieSections";
 import { MovieTile } from "../movie/MovieTile";
 import { groupSeries } from "../movie/series";
+import { Sort, sortEntries } from "../movie/sortEntries";
+import { SortPicker } from "../movie/SortPicker";
 import { TmdbAttribution } from "../movie/TmdbAttribution";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { useRestoreScroll } from "../shared/useRestoreScroll";
@@ -50,6 +52,7 @@ export const SearchPage: React.FC = () => {
     const hasFilter = person.length > 0 || genre.length > 0;
     const nothingAsked = !q && !hasFilter;
     const scope = scopeOfParams(params);
+    const [sort, setSort] = useState<Sort>({ field: "rank", direction: "asc" });
     // The library stays on the switch after "Everything" was chosen, so that it can be chosen again.
     const lastScope = useRef(scope);
     if (scope) lastScope.current = scope;
@@ -61,18 +64,32 @@ export const SearchPage: React.FC = () => {
     const { data: clips } = useGetClipsQuery();
     useRestoreScroll(found !== undefined);
 
+    const sortItems = (items: MovieItem[]) =>
+        sortEntries(
+            items.map((item) => ({ name: item.title, addedAt: item.addedAt, item })),
+            sort
+        ).map((entry) => entry.item);
     const films = useMemo(
-        () => (found ?? []).filter((item) => item.category === "movies" && (!scope || scope === "movies")),
-        [found, scope]
+        () => sortItems((found ?? []).filter((item) => item.category === "movies" && (!scope || scope === "movies"))),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [found, scope, sort]
     );
-    const kids = useMemo(() => (found ?? []).filter((item) => item.category === "kids" && (!scope || scope === "kids")), [found, scope]);
+    const kids = useMemo(
+        () => sortItems((found ?? []).filter((item) => item.category === "kids" && (!scope || scope === "kids"))),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [found, scope, sort]
+    );
     const series = useMemo(() => {
         if (scope && scope !== "tv") return [];
         const names = new Set((found ?? []).flatMap((item) => item.series ?? []));
-        return groupSeries(allItems ?? [])
+        const ranked = groupSeries(allItems ?? [])
             .filter(({ name }) => names.has(name))
             .sort((a, b) => [...names].indexOf(a.name) - [...names].indexOf(b.name));
-    }, [found, allItems, scope]);
+        return sortEntries(
+            ranked.map((s) => ({ name: s.name, addedAt: Math.max(...s.episodes.map((e) => e.addedAt)), item: s.episodes[0], series: s })),
+            sort
+        ).map((entry) => entry.series);
+    }, [found, allItems, scope, sort]);
     const foundClips = useMemo(() => {
         const byId = new Map((clips ?? []).map((clip) => [clip.id, clip]));
         return (clipIds ?? []).flatMap((id) => byId.get(id) ?? []);
@@ -142,6 +159,11 @@ export const SearchPage: React.FC = () => {
                     <Typography variant="body2" color="text.secondary">
                         {total} {total === 1 ? "result" : "results"}
                     </Typography>
+                )}
+                {!nothingAsked && !loading && total > 0 && (
+                    <Box sx={{ ml: "auto" }}>
+                        <SortPicker sort={sort} onChange={setSort} withRank />
+                    </Box>
                 )}
             </Stack>
             {nothingAsked && <Typography color="text.secondary">Type in the search box to find films, series and home videos.</Typography>}

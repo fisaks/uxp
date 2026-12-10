@@ -13,16 +13,21 @@ const FIELDS: { field: SortField; label: string }[] = [
     { field: "added", label: "Date added" },
 ];
 
+const RANK = { field: "rank" as const, label: "Rank" };
+
 type SortPickerProps = {
     sort: Sort;
     onChange: (sort: Sort) => void;
+    /** Whether the order the entries came in, such as the best match of a search, is one of the choices. */
+    withRank?: boolean;
 };
 
 /** The field the list is sorted by, which opens the list of the fields, and an arrow that turns the direction. */
-export const SortPicker: React.FC<SortPickerProps> = ({ sort, onChange }) => {
+export const SortPicker: React.FC<SortPickerProps> = ({ sort, onChange, withRank }) => {
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const selected = FIELDS.find((f) => f.field === sort.field) ?? FIELDS[0];
+    const fields = withRank ? [RANK, ...FIELDS] : FIELDS;
+    const selected = fields.find((f) => f.field === sort.field) ?? fields[0];
 
     return (
         <Stack direction="row" alignItems="center">
@@ -34,16 +39,18 @@ export const SortPicker: React.FC<SortPickerProps> = ({ sort, onChange }) => {
                 {selected.label}
                 <ArrowDropDownIcon />
             </ButtonBase>
-            <IconButton
-                size="small"
-                sx={{ color: "text.secondary" }}
-                aria-label={sort.direction === "asc" ? "Ascending" : "Descending"}
-                onClick={() => onChange({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" })}
-            >
-                {sort.direction === "asc" ? <ArrowUpwardIcon fontSize="small" /> : <ArrowDownwardIcon fontSize="small" />}
-            </IconButton>
+            {sort.field !== "rank" && (
+                <IconButton
+                    size="small"
+                    sx={{ color: "text.secondary" }}
+                    aria-label={sort.direction === "asc" ? "Ascending" : "Descending"}
+                    onClick={() => onChange({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" })}
+                >
+                    {sort.direction === "asc" ? <ArrowUpwardIcon fontSize="small" /> : <ArrowDownwardIcon fontSize="small" />}
+                </IconButton>
+            )}
             <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} container={() => portalContainer.current}>
-                {FIELDS.map(({ field, label }) => (
+                {fields.map(({ field, label }) => (
                     <MenuItem
                         key={field}
                         onClick={() => {
