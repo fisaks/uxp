@@ -1,5 +1,7 @@
 import { Route, Token } from "@uxp/bff-common";
 import {
+    AutoplayNextRequest,
+    AutoplayNextSchema,
     ResumeReportParams,
     ResumeReportRequest,
     ResumeRemoveSchema,
@@ -36,6 +38,20 @@ export class ResumeController {
     @Route("put", "/series-autoplay", { authenticate: true, schema: SeriesAutoplaySchema })
     async setSeriesAutoplay(req: FastifyRequest<{ Body: SeriesAutoplayRequest }>, reply: FastifyReply) {
         resumeService.setSeriesAutoplay((req.user as Token).username, req.body.series, req.body.autoplay);
+        return reply.code(204).send();
+    }
+
+    /** The user forgets the autoplay set on single series, so that the default applies to all. */
+    @Route("delete", "/series-autoplay", { authenticate: true })
+    async clearSeriesAutoplay(req: FastifyRequest, reply: FastifyReply) {
+        resumeService.clearSeriesAutoplay((req.user as Token).username);
+        return reply.code(204).send();
+    }
+
+    /** The user sets the default for the autoplay of the next episode. */
+    @Route("put", "/autoplay-next", { authenticate: true, schema: AutoplayNextSchema })
+    async setAutoplayNext(req: FastifyRequest<{ Body: AutoplayNextRequest }>, reply: FastifyReply) {
+        resumeService.setAutoplayNext((req.user as Token).username, req.body.autoplay);
         return reply.code(204).send();
     }
 }

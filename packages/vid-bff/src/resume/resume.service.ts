@@ -88,12 +88,23 @@ export class ResumeService {
             entries: this.store.list(username),
             lastEpisodes: this.store.lastEpisodes(username),
             seriesAutoplay: this.store.seriesAutoplay(username),
+            autoplayNext: this.store.autoplayNext(username),
         };
     }
 
     /** Sets the autoplay of the next episode on a series for the user, or null to follow the default again. */
     setSeriesAutoplay(username: string, series: string, autoplay: boolean | null) {
         this.store.setSeriesAutoplay(username, series, autoplay ?? undefined);
+    }
+
+    /** Forgets the autoplay the user has set on single series. */
+    clearSeriesAutoplay(username: string) {
+        this.store.clearSeriesAutoplay(username);
+    }
+
+    /** Sets the autoplay of the next episode for the series of the user that have no choice of their own. */
+    setAutoplayNext(username: string, autoplay: boolean) {
+        this.store.setAutoplayNext(username, autoplay);
     }
 }
 

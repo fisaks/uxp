@@ -81,7 +81,7 @@ export const SeriesPage: React.FC = () => {
     const lastSeasonIndex = series.seasons.length - 1;
     const shownIndex = Math.min(seasonIndex, lastSeasonIndex);
     const shown = series.seasons[shownIndex];
-    const autoplay = resume?.seriesAutoplay[series.name] ?? true;
+    const autoplay = resume?.seriesAutoplay[series.name] ?? resume?.autoplayNext ?? true;
     // With autoplay on, the episode that is open goes on with the next one (specials are left out unless it is a special).
     const nextEpisode = autoplay && watching ? episodesFrom(series, watching.id)[1] : undefined;
     const target = resume && seriesTarget(resume, series);
@@ -183,7 +183,7 @@ export const SeriesPage: React.FC = () => {
                             onRemoveContinue={target ? () => void removeResume(first.id) : undefined}
                             autoplay={{
                                 value: autoplay,
-                                onChange: (value) => void setSeriesAutoplay({ series: series.name, autoplay: value ? null : false }),
+                                onChange: (value) => void setSeriesAutoplay({ series: series.name, autoplay: value === (resume?.autoplayNext ?? true) ? null : value }),
                             }}
                         />
                     </Stack>

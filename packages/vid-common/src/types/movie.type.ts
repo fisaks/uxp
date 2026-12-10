@@ -229,6 +229,10 @@ export type PlaybackDefaults = {
     subtitleLanguage: string | null;
 };
 
+/** What the user can reset to the defaults: the choices made on single items and series. */
+export type PlaybackChoiceKind = "audio" | "subtitle";
+export type PlaybackChoiceParams = { kind: PlaybackChoiceKind };
+
 /** The languages offered as a default, as three-letter codes. */
 export const PLAYBACK_LANGUAGES = ["eng", "swe", "fin"];
 

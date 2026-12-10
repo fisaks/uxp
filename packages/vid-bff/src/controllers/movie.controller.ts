@@ -32,6 +32,8 @@ import {
     MovieSubtitleUpdate,
     MovieSubtitleUpdateSchema,
     MovieVideoStreamSchema,
+    PlaybackChoiceClearSchema,
+    PlaybackChoiceParams,
     PlaybackDefaults,
     PlaybackDefaultsSchema,
 } from "@vid/common";
@@ -65,6 +67,13 @@ export class MovieController {
     @Route("put", "/movies/playback-defaults", { authenticate: true, schema: PlaybackDefaultsSchema })
     async setPlaybackDefaults(req: FastifyRequest<{ Body: PlaybackDefaults }>): Promise<PlaybackDefaults> {
         return movieService.setPlaybackDefaults((req.user as Token).username, req.body);
+    }
+
+    /** The user forgets the audio or subtitle chosen on single films, episodes and series, so that the defaults apply to everything. */
+    @Route("delete", "/movies/playback-choices/:kind", { authenticate: true, schema: PlaybackChoiceClearSchema })
+    async clearPlaybackChoices(req: FastifyRequest<{ Params: PlaybackChoiceParams }>, reply: FastifyReply) {
+        movieService.clearPlaybackChoices((req.user as Token).username, req.params.kind);
+        return reply.code(204).send();
     }
 
     /** The ids of the items that match the words, best first. */

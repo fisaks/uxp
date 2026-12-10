@@ -6,6 +6,8 @@ type UserResume = {
     entries: Record<string, ResumeEntry>;
     /** Autoplay of the next episode set on a series, by series key. A series that is not here follows the default of the user. */
     seriesAutoplay: Record<string, boolean>;
+    /** The default of the user for the autoplay of the next episode. Not here means on. */
+    autoplayNext?: boolean;
     /** The episode played last in each series, by series name. It stays when the episode is finished and its entry is gone, so that a continue goes on with the next. */
     lastEpisode: Record<string, string>;
 };
@@ -102,6 +104,25 @@ export class ResumeStore {
             seriesAutoplay[seriesKey] = autoplay;
         }
         this.scheduleSave();
+    }
+
+    /** The default of the user for the autoplay of the next episode, on until the user turns it off. */
+    autoplayNext(username: string): boolean {
+        return this.users.get(username)?.autoplayNext ?? true;
+    }
+
+    setAutoplayNext(username: string, autoplay: boolean) {
+        this.user(username).autoplayNext = autoplay;
+        this.scheduleSave();
+    }
+
+    /** Forgets the autoplay set on single series, so that the default of the user applies to all. */
+    clearSeriesAutoplay(username: string) {
+        const user = this.users.get(username);
+        if (user) {
+            user.seriesAutoplay = {};
+            this.scheduleSave();
+        }
     }
 
     private user(username: string): UserResume {

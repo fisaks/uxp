@@ -9,6 +9,7 @@ import {
     MovieSearchResult,
     MovieSubtitleUpdate,
     MovieTmdbKind,
+    PlaybackChoiceKind,
     PlaybackDefaults,
 } from "@vid/common";
 import { apiUrl } from "../../api/home-video-api";
@@ -38,6 +39,11 @@ export const movieApi = vidApi.injectEndpoints({
         setPlaybackDefaults: builder.mutation<PlaybackDefaults, PlaybackDefaults>({
             query: (data) => ({ url: apiUrl("movies/playback-defaults"), method: "PUT", data }),
             invalidatesTags: ["PlaybackDefaults", "Movies"],
+        }),
+        /** Forgets the audio or subtitle chosen on single items and series. */
+        clearPlaybackChoices: builder.mutation<void, PlaybackChoiceKind>({
+            query: (kind) => ({ url: apiUrl(`movies/playback-choices/${kind}`), method: "DELETE" }),
+            invalidatesTags: ["Movies"],
         }),
         /** Deletes an edition of a film: its file goes to the trash for 30 days. */
         deleteMovieEdition: builder.mutation<void, string>({
@@ -112,4 +118,5 @@ export const {
     useSetMovieSubtitleMutation,
     useGetPlaybackDefaultsQuery,
     useSetPlaybackDefaultsMutation,
+    useClearPlaybackChoicesMutation,
 } = movieApi;

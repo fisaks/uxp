@@ -146,6 +146,8 @@ left menu. It sets the default audio language (**Movie default**, the first trac
 or Finnish) and the default subtitle language (**No subtitles**, or one of the same). They apply to films and
 episodes alike, below the item and series choices. `GET /movies/playback-defaults` and
 `PUT /movies/playback-defaults {audioLanguage, subtitleLanguage}` (null for unset) are the routes behind it.
+A small button on the Audio and Subtitles cards forgets what the user chose on single films, episodes and series
+(`DELETE /movies/playback-choices/audio|subtitle`, 204), so the defaults apply everywhere again. The defaults stay.
 
 **Chromecast.** A Chromecast plays with the choices of the user who pressed play (the BFF remembers that user per
 device). A pick on the player page changes that user's choice and loads the film again only on the devices of that
@@ -364,6 +366,7 @@ All routes need the login cookie unless noted. Everything is below `/api`.
 | `PUT /movies/items/:id/audio` | `{audio}`: the kept audio track of the user, a Chromecast that plays the film loads it again |
 | `PUT /movies/items/:id/subtitle` | `{subtitle}`: the kept subtitle of the user, an index or `null` |
 | `GET/PUT /movies/playback-defaults` | The user's default audio and subtitle language, see Per-user choice |
+| `DELETE /movies/playback-choices/:kind` | Forget the audio or subtitle chosen on single items and series, 204 |
 | `GET /movies/search?q=&person=&genre=` | See Search |
 | `POST /movies/items/:id/stream-link` | A signed link for playing the item, see `casting.md` |
 | `GET /movies/stream/:id?audio=&stereo=` | No login, signed link, see `casting.md`. `audio` picks the track, `stereo=true` streams a surround track as stereo, see Audio tracks and Surround audio |

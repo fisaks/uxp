@@ -15,7 +15,7 @@ Chromecast, a group, the player tab (`player-tab`) or the inline player of a pag
 - For an episode the store also keeps the episode played last of each series (by series name), because a
   finished episode has no entry and the series page still has to know where to go on.
 - The data is `resume.json` in the cache folder (`homeVideoConfig.cacheDir`), `{users: {name: {entries,
-  lastEpisode, seriesAutoplay}}}`, written debounced like the other stores and flushed on stop.
+  lastEpisode, seriesAutoplay, autoplayNext}}}`, written debounced like the other stores and flushed on stop.
 
 ## Who reports
 
@@ -33,7 +33,7 @@ second), and the pages of the same account ask for the state again.
 
 ## Continue
 
-`GET /resume` returns `{entries (latest first), lastEpisodes, seriesAutoplay}` for the account.
+`GET /resume` returns `{entries (latest first), lastEpisodes, seriesAutoplay, autoplayNext}` for the account.
 
 - **Film and clip pages** show **Continue** when an entry exists. Opening the page does not seek: playing
   starts from the beginning until **Continue** is used.
@@ -58,7 +58,7 @@ starts a queue `replace` with `positionSec` (`queues.md`).
 
 ## Autoplay of the next episode
 
-A per-row play or cast of an episode follows the series' autoplay setting, default **on**:
+A per-row play or cast of an episode follows the series' autoplay setting, else the default of the account, which is **on** until the account turns it off:
 
 - On: the queue is the episode and those after it to the end of the series, and it replaces the queue of the
   player. A Chromecast, group or tab goes on by itself, without a countdown. The inline player ends with an
@@ -67,8 +67,9 @@ A per-row play or cast of an episode follows the series' autoplay setting, defau
 - The last episode just ends.
 
 The setting is a switch in the 3-dot menu of the series page, per account and series
-(`PUT /series-autoplay {series, autoplay}`, 204; `null` goes back to the default). There is no setting for all
-series yet.
+(`PUT /series-autoplay {series, autoplay}`, 204; `null` goes back to the default of the account). The default of the account is a switch in
+the Video entry of My Settings (`PUT /autoplay-next {autoplay}`, 204), and a choice on a series wins over it. A small button on that card forgets the choices on single series
+(`DELETE /series-autoplay`, 204).
 
 ## Full screen
 
@@ -85,3 +86,5 @@ episode. A browser without full screen for other elements (iOS) is not handled.
 | `PUT /resume/:itemId` | The browser reports a position, 204 |
 | `DELETE /resume/:itemId` | Takes a film, clip or series (by any of its episodes) off the continue, 204 |
 | `PUT /series-autoplay` | Set or clear the autoplay of a series, 204 |
+| `DELETE /series-autoplay` | Forget the autoplay set on single series, 204 |
+| `PUT /autoplay-next` | Set the default autoplay of the account, 204 |

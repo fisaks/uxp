@@ -1,6 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { HomeVideoStreamQuery } from "../types/home-video.type";
-import { MovieAudioUpdate, MovieCopyRequest, MovieItemParams, MovieItemsQuery, MovieItemUpdate, MovieMatchQuery, MovieMatchUpdate, MovieSearchQuery, PlaybackDefaults, MovieStreamQuery, MovieSubtitleParams, MovieSubtitleUpdate } from "../types/movie.type";
+import { MovieAudioUpdate, MovieCopyRequest, MovieItemParams, MovieItemsQuery, MovieItemUpdate, MovieMatchQuery, MovieMatchUpdate, MovieSearchQuery, PlaybackChoiceParams, PlaybackDefaults, MovieStreamQuery, MovieSubtitleParams, MovieSubtitleUpdate } from "../types/movie.type";
 import { MOVIE_ID_PATTERN } from "../types/video-id";
 
 export const MovieItemParamsSchema: SchemaValidate<undefined, undefined, MovieItemParams> = {
@@ -159,3 +159,12 @@ export const PlaybackDefaultsSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<PlaybackDefaults>;
+
+export const PlaybackChoiceClearSchema = {
+    params: {
+        type: "object",
+        properties: { kind: { type: "string", enum: ["audio", "subtitle"] } },
+        required: ["kind"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, undefined, PlaybackChoiceParams>;

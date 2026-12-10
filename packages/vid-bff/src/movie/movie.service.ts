@@ -10,6 +10,7 @@ import {
     MovieMatchCandidate,
     MovieSubtitle,
     MovieCopyState,
+    PlaybackChoiceKind,
     PlaybackDefaults,
 } from "@vid/common";
 import { readdir } from "fs/promises";
@@ -555,6 +556,12 @@ export class MovieService {
         this.requireChoicesSaved();
         this.choices.setDefaults(username, { audioLanguage: audioLanguage ?? undefined, subtitleLanguage: subtitleLanguage ?? undefined });
         return this.playbackDefaults(username);
+    }
+
+    /** Forgets the audio or the subtitle the user has chosen on single films, episodes and series. The defaults are kept. */
+    clearPlaybackChoices(username: string, kind: PlaybackChoiceKind): void {
+        this.requireChoicesSaved();
+        this.choices.clear(username, kind);
     }
 
     private requireChoicesSaved() {

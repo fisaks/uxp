@@ -24,7 +24,12 @@ export type ResumeState = {
     lastEpisodes: Record<string, string>;
     /** The autoplay of the next episode the user has set on a series, by series name. A series that is not here follows the default, which is on. */
     seriesAutoplay: Record<string, boolean>;
+    /** The default of the user for the series that are not in `seriesAutoplay`. */
+    autoplayNext: boolean;
 };
 
 /** `autoplay` null goes back to the default of the user. */
 export type SeriesAutoplayRequest = { series: string; autoplay: boolean | null };
+
+/** The default of the user for the autoplay of the next episode. */
+export type AutoplayNextRequest = { autoplay: boolean };

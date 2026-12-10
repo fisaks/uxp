@@ -94,6 +94,24 @@ export class PlaybackChoiceStore {
         this.scheduleSave();
     }
 
+    /** Forgets the audio or the subtitle the user has chosen on items and series, so that the defaults apply everywhere again. */
+    clear(username: string, kind: "audio" | "subtitle") {
+        const user = this.users.get(username);
+        if (!user) {
+            return;
+        }
+        for (const choice of [...Object.values(user.items), ...Object.values(user.series)]) {
+            if (kind === "audio") {
+                delete (choice as ItemChoice).audio;
+                delete (choice as SeriesChoice).audioLanguage;
+            } else {
+                delete (choice as ItemChoice).subtitle;
+                delete (choice as SeriesChoice).subtitleLanguage;
+            }
+        }
+        this.scheduleSave();
+    }
+
     private user(username: string): UserPlayback {
         let user = this.users.get(username);
         if (!user) {
