@@ -87,7 +87,7 @@ export const SubtitleQueuePage: React.FC = () => {
             )}
             {enabled && downloads.length === 0 && <Typography color="text.secondary">Nothing is queued.</Typography>}
             <List disablePadding>
-                {downloads.map((d) => (
+                {[...downloads].reverse().map((d) => (
                     <ListItem key={d.id} disableGutters divider sx={{ alignItems: "flex-start", flexWrap: "wrap", gap: 1 }}>
                         <ListItemText
                             sx={{ minWidth: 200, flex: 1 }}
