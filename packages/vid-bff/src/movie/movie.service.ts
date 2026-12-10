@@ -333,8 +333,8 @@ export class MovieService {
                     const kind = matchKind(item, match);
                     await this.keepMatch(key, kind, await tmdbClient.get(kind, match.tmdbId));
                     backfilled++;
-                } else if (match.tmdbId !== null && match.details && match.details.personIds === undefined) {
-                    // Details kept before the person ids: fetch them again for the ids. The rest of the match stays.
+                } else if (match.tmdbId !== null && match.details && (match.details.personIds === undefined || match.details.collection === undefined)) {
+                    // Details kept before the person ids or the collection: fetch them again for those. The rest of the match stays.
                     // When `toDetails` later keeps more of TMDB, add its check here (the field is missing) so the stored details are filled in on the next load.
                     await sleep(TMDB_PAUSE_MS);
                     const { details } = await tmdbClient.get(matchKind(item, match), match.tmdbId);

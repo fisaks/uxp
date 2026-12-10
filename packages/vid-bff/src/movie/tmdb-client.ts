@@ -28,6 +28,7 @@ type TmdbCredits = {
 
 type TmdbResponseEntry = {
     id: number;
+    belongs_to_collection?: { id: number; name: string } | null;
     title?: string;
     name?: string;
     original_title?: string;
@@ -116,6 +117,7 @@ const toDetails = (entry: TmdbResponseEntry, kind: TmdbKind): MovieDetails => ({
     directors: kind === "movie" ? [...new Set((entry.credits?.crew ?? []).filter((member) => member.job === "Director").map((member) => member.name))] : [],
     creators: kind === "tv" ? (entry.created_by?.map((creator) => creator.name) ?? []) : [],
     personIds: personIdsOf(entry, kind),
+    collection: kind === "movie" && entry.belongs_to_collection ? { id: entry.belongs_to_collection.id, name: entry.belongs_to_collection.name } : null,
     network: entry.networks?.[0]?.name ?? null,
     firstAirDate: kind === "tv" ? entry.first_air_date || null : null,
     seasons: entry.number_of_seasons ?? null,

@@ -4,7 +4,7 @@ import { LibrarySearch, meiliEnv } from "../search/library-search";
 
 const SETTINGS: SearchIndexSettings = {
     primaryKey: "id",
-    searchableAttributes: ["title", "series", "year", "directors", "creators", "cast", "genres", "overview"],
+    searchableAttributes: ["title", "series", "year", "collection", "directors", "creators", "cast", "genres", "overview"],
     filterableAttributes: ["cast", "directors", "creators", "genres"],
 };
 
@@ -18,6 +18,7 @@ const toDoc = (item: MovieItem): MovieSearchDoc => ({
     cast: item.details?.cast.map((member) => member.name) ?? [],
     directors: item.details?.directors ?? [],
     creators: item.details?.creators ?? [],
+    collection: item.details?.collection?.name ?? "",
 });
 
 const quote = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;

@@ -254,7 +254,8 @@ stops at the first TMDB error.
   the match: tagline, runtime, certification (Finnish, else US), original language, trailer key, genres, the
   first 20 cast members (name and character, billing order), the directors of a film or the creators of a series,
   and for a series the network, first air date and the number of seasons and episodes. A match stored before
-  the details existed is fetched again automatically at the next load, with the same 300 ms pause.
+  the details existed is fetched again automatically at the next load, with the same 300 ms pause. So is one
+  stored before the collection (`belongs_to_collection`, a film's TMDB collection such as a trilogy) was kept.
 - The poster (342 px wide) is saved in `<VID_DATA_DIR>/posters`, and fetched again when the file is missing.
 - There is no automatic refresh. The **Refresh from TMDB** button on the item page fetches the entry and the
   poster again.
@@ -288,7 +289,7 @@ flushed on shutdown, and never written when it could not be read.
 ## Search
 
 When `MEILI_URL` is set the items are indexed in `vid_movies`. The searched fields are, in this order, title,
-series, year, directors, creators, cast, genres and overview. Cast, directors, creators and genres can also be
+series, year, collection, directors, creators, cast, genres and overview (so `terminator` finds the whole collection). Cast, directors, creators and genres can also be
 used as filters. The index is replaced as a whole after a scan, after the TMDB lookups, and after an edit or a
 changed match, and its settings are applied at every start of the BFF.
 
@@ -339,6 +340,14 @@ switches to a grid of genre tiles, each a dimmed mosaic of the best rated poster
 opens the items of that genre, which the sort picker also sorts. A genre that TMDB names as two (`Action & Adventure`) lists
 the item under both, and `Sci-Fi` is `Science Fiction`. It is all done in the browser from the items the list already
 has, so an item whose TMDB details are not fetched yet is in no genre.
+
+### Collections
+
+**All | Genres | Collections** (the last only when there is one) shows a tile per TMDB collection that has two or more
+films in the category, in the same mosaic style as the genres. A tile opens the films in year order, in the address as
+`?collection=<TMDB id>`. The film page has a row **Part of <collection>** with all the owned films of it, from Movies and
+Kids both, linking to the collection view. A collection with one owned film is hidden in both places. Series have no
+collection. Parts that are not owned are not shown.
 
 The sort and the view are kept per category for the session (`sessionStorage`). The open genre is in the address as
 `?genre=`, so Back from it goes to the genre tiles.

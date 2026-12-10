@@ -10,6 +10,7 @@ import { useRestoreScroll } from "../shared/useRestoreScroll";
 import { SubtitleBlock } from "../subtitle/SubtitleBlock";
 import { SubtitleDownloadNotice } from "../subtitle/SubtitleDownloadNotice";
 import { SubtitleSyncButton } from "../subtitle/SubtitleSyncButton";
+import { CollectionRow } from "./CollectionRow";
 import { EditionDelete } from "./EditionDelete";
 import { EditionPicker } from "./EditionPicker";
 import { FilmPlayer } from "./FilmPlayer";
@@ -191,6 +192,7 @@ export const MoviePage: React.FC<{ category: MovieSectionCategory }> = ({ catego
                     )}
                 </Box>
             </Stack>
+            <CollectionRow item={item} category={category} />
             <PrepareAudioDialog item={edition} open={preparing} onClose={() => setPreparing(false)} />
             {item.editions && (
                 <EditionDelete

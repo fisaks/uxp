@@ -53,6 +53,8 @@ export type MovieDetails = {
     creators: string[];
     /** The TMDB id of each person named above. Missing for details stored before the ids were kept, and until they are fetched again. */
     personIds?: Record<string, number>;
+    /** The TMDB collection a film belongs to (Terminator, a trilogy). Null for a film without one and for a series. Missing for details stored before it was kept, and until it is fetched again. */
+    collection?: { id: number; name: string } | null;
     /** Only for a series. */
     network: string | null;
     firstAirDate: string | null;
@@ -204,6 +206,8 @@ export type MovieSearchDoc = {
     cast: string[];
     directors: string[];
     creators: string[];
+    /** The collection name of a film, else empty. */
+    collection: string;
 };
 
 /** Name of the Meilisearch index of the movies. */
