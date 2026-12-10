@@ -101,6 +101,8 @@ export type AppConfigData = {
      * If not defined, the app has no entry in My Settings.
      */
     settingsEntry?: string;
+    /** The name of the app in the My Settings navigation. If not defined, the name of the app is used. */
+    settingsLabel?: string;
     /**
      * Defines the sort order of the app in My Settings. Lower numbers appear first.
      * If not defined, the app will be sorted alphabetically after the apps with defined sort order.

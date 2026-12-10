@@ -67,11 +67,12 @@ This is separate from system capabilities: it is per user, not platform level.
 Declare it in the app configuration:
 - `settingsEntry` – HTML entry (e.g. `settings.html`) whose root has
   `data-app-option='{"main": "SettingsView"}'`
+- `settingsLabel` – optional, the name in the navigation (default: the app name)
 - `settingsSortOrder` – optional, lower numbers first
 
 Behavior:
-- My Settings is a left-navigation page. **General** (theme, effects) is always first,
-  followed by one entry per app that declares `settingsEntry`, named after the app
+- My Settings is a left-navigation page. **Theme** (theme, effects) is always first,
+  followed by one entry per app that declares `settingsEntry`, named by `settingsLabel`, else the app name
   (route `/my-settings/<appId>`).
 - The navigation response lists these apps in `settings` (`appId`, `appName`);
   guests get an empty list.

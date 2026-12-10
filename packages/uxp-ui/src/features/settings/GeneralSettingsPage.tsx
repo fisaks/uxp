@@ -143,7 +143,7 @@ const GeneralSettingsPage: React.FC = () => {
     return (
         <CenteredBox maxWidth={600}>
             <Typography variant="h4" component="h1" sx={{ marginBottom: 3 }}>
-                General ({user?.username})
+                Theme ({user?.username})
             </Typography>
 
             {settingsData.map((setting, index) => {

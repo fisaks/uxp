@@ -10,6 +10,7 @@ import {
     MovieMatchCandidate,
     MovieSubtitle,
     MovieCopyState,
+    PlaybackDefaults,
 } from "@vid/common";
 import { readdir } from "fs/promises";
 import path from "path";
@@ -541,6 +542,19 @@ export class MovieService {
             this.choices.setItem(username, `${item.category}/${item.file}`, { subtitle });
         }
         return this.toMovieItem(item, username);
+    }
+
+    /** The languages the user starts every item with. */
+    playbackDefaults(username: string): PlaybackDefaults {
+        const { audioLanguage, subtitleLanguage } = this.choices.defaults(username);
+        return { audioLanguage: audioLanguage ?? null, subtitleLanguage: subtitleLanguage ?? null };
+    }
+
+    /** Sets the languages the user starts every item with, null for the film's first track and no subtitles. Throws when the choice cannot be kept. */
+    setPlaybackDefaults(username: string, { audioLanguage, subtitleLanguage }: PlaybackDefaults): PlaybackDefaults {
+        this.requireChoicesSaved();
+        this.choices.setDefaults(username, { audioLanguage: audioLanguage ?? undefined, subtitleLanguage: subtitleLanguage ?? undefined });
+        return this.playbackDefaults(username);
     }
 
     private requireChoicesSaved() {

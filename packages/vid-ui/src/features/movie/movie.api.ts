@@ -9,6 +9,7 @@ import {
     MovieSearchResult,
     MovieSubtitleUpdate,
     MovieTmdbKind,
+    PlaybackDefaults,
 } from "@vid/common";
 import { apiUrl } from "../../api/home-video-api";
 import { vidApi } from "../../app/vidApi";
@@ -27,6 +28,16 @@ export const movieApi = vidApi.injectEndpoints({
         getMovieItem: builder.query<MovieItem, string>({
             query: (id) => ({ url: apiUrl(`movies/items/${id}`) }),
             providesTags: ["Movies"],
+        }),
+        /** The languages the logged in user starts every film and episode with. */
+        getPlaybackDefaults: builder.query<PlaybackDefaults, void>({
+            query: () => ({ url: apiUrl("movies/playback-defaults") }),
+            providesTags: ["PlaybackDefaults"],
+        }),
+        /** Sets them. The films and episodes show the new tracks at the next load, so the items are fetched again. */
+        setPlaybackDefaults: builder.mutation<PlaybackDefaults, PlaybackDefaults>({
+            query: (data) => ({ url: apiUrl("movies/playback-defaults"), method: "PUT", data }),
+            invalidatesTags: ["PlaybackDefaults", "Movies"],
         }),
         /** Deletes an edition of a film: its file goes to the trash for 30 days. */
         deleteMovieEdition: builder.mutation<void, string>({
@@ -99,4 +110,6 @@ export const {
     useCancelMovieCopyMutation,
     useSetMovieAudioMutation,
     useSetMovieSubtitleMutation,
+    useGetPlaybackDefaultsQuery,
+    useSetPlaybackDefaultsMutation,
 } = movieApi;

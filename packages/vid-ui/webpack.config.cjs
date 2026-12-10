@@ -36,6 +36,12 @@ module.exports = merge(baseConfig, {
             publicPath: "/vid/",
         }),
 
+        new HtmlWebpackPlugin({
+            template: "./settings.html",
+            filename: "settings.html",
+            publicPath: "/vid/",
+        }),
+
         new htmlWebpackInjectAttributesPlugin({
             "data-uxp-remote-app": process.env.META_TAG,
         }),

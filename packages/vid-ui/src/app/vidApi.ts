@@ -4,6 +4,6 @@ import { axiosBaseQuery } from "../api/axiosBaseQuery";
 export const vidApi = createApi({
     reducerPath: "vidApi",
     baseQuery: axiosBaseQuery(),
-    tagTypes: ["Labels", "Movies", "Clips", "Resume"],
+    tagTypes: ["Labels", "Movies", "Clips", "Resume", "PlaybackDefaults"],
     endpoints: () => ({}), // Empty, features inject their endpoints
 });

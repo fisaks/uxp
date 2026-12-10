@@ -21,7 +21,7 @@ const MySettingsPage: React.FC<MySettingsPageProps> = ({ basePath }) => {
     const menuItems: SidebarMenuItems[] = useMemo(
         () => [
             {
-                label: "General",
+                label: "Theme",
                 link: generateFullLink(basePath, "general"),
                 component: Link,
                 componentProp: "to",

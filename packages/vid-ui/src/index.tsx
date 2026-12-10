@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import { Provider } from "react-redux";
 import { ShadowRootProvider } from "@uxp/ui-lib";
 import VidApp from "./VidApp";
+import VidSettings from "./VidSettings";
 import VidSystem from "./VidSystem";
 import { createStore } from "./app/store";
 import { getAppOption, getUxpAppIdentifier, getUxpContentId, initializeConfig } from "./config";
@@ -52,12 +53,22 @@ export const initApplication = (documentRoot: ShadowRoot | Document) => {
             </React.StrictMode>
         );
     };
-    // The page that is mounted is chosen by the data-app-option of the HTML page: index.html is the app, system.html the System Center panel.
-    const main = getAppOption<{ main?: "VidApp" | "SystemView" }>()?.main ?? "VidApp";
-    renderApp(main === "SystemView" ? VidSystem : VidApp);
+    // The page that is mounted is chosen by the data-app-option of the HTML page: index.html is the app, system.html the System Center panel, settings.html the Video entry of My Settings.
+    const main = getAppOption<{ main?: "VidApp" | "SystemView" | "SettingsView" }>()?.main ?? "VidApp";
+    const mainComponent = (): React.ComponentType => {
+        switch (main) {
+            case "SystemView":
+                return require("./VidSystem").default;
+            case "SettingsView":
+                return require("./VidSettings").default;
+            default:
+                return require("./VidApp").default;
+        }
+    };
+    renderApp(main === "SystemView" ? VidSystem : main === "SettingsView" ? VidSettings : VidApp);
     if (process.env.NODE_ENV === "development" && module.hot) {
-        module.hot.accept(["./VidApp", "./VidSystem"], () => {
-            renderApp(main === "SystemView" ? require("./VidSystem").default : require("./VidApp").default);
+        module.hot.accept(["./VidApp", "./VidSystem", "./VidSettings"], () => {
+            renderApp(mainComponent());
         });
     }
     return () => {

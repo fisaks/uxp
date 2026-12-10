@@ -223,6 +223,15 @@ export type MovieSubtitleUpdate = {
     subtitle: number | null;
 };
 
+/** The languages a user starts every film and episode with, until a choice is made on the item or its series. Null is the film's first track, and no subtitles. */
+export type PlaybackDefaults = {
+    audioLanguage: string | null;
+    subtitleLanguage: string | null;
+};
+
+/** The languages offered as a default, as three-letter codes. */
+export const PLAYBACK_LANGUAGES = ["eng", "swe", "fin"];
+
 /**
  * The query of the movie stream route: the signature, the audio track to play when it is not the first, and `stereo` for a device
  * that cannot play surround sound, which gets the track as stereo.

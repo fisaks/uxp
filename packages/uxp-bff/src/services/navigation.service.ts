@@ -171,7 +171,7 @@ export class NavigationService {
 
                 return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
             })
-            .map((app) => ({ appId: app.identifier, appName: app.name }));
+            .map((app) => ({ appId: app.identifier, appName: app.config?.settingsLabel ?? app.name }));
     }
 
 }

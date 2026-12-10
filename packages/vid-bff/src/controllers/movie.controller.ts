@@ -32,6 +32,8 @@ import {
     MovieSubtitleUpdate,
     MovieSubtitleUpdateSchema,
     MovieVideoStreamSchema,
+    PlaybackDefaults,
+    PlaybackDefaultsSchema,
 } from "@vid/common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -52,6 +54,17 @@ export class MovieController {
     @Route("get", "/movies/items", { authenticate: true, schema: MovieItemsSchema })
     async getItems(req: FastifyRequest<{ Querystring: MovieItemsQuery }>): Promise<MovieItem[]> {
         return movieService.list(req.query.category, (req.user as Token).username);
+    }
+
+    /** The languages the user starts every film and episode with. */
+    @Route("get", "/movies/playback-defaults", { authenticate: true })
+    async getPlaybackDefaults(req: FastifyRequest): Promise<PlaybackDefaults> {
+        return movieService.playbackDefaults((req.user as Token).username);
+    }
+
+    @Route("put", "/movies/playback-defaults", { authenticate: true, schema: PlaybackDefaultsSchema })
+    async setPlaybackDefaults(req: FastifyRequest<{ Body: PlaybackDefaults }>): Promise<PlaybackDefaults> {
+        return movieService.setPlaybackDefaults((req.user as Token).username, req.body);
     }
 
     /** The ids of the items that match the words, best first. */
