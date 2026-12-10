@@ -323,9 +323,9 @@ export class CastService {
      * The clip the queue is at, moving the queue past clips that are no longer in the library. `skipped` is true when the first
      * clips had to be passed. Undefined when nothing in the queue can play.
      */
-    private playableClip(queue: CastQueue): { clip: Playable; skipped: boolean } | undefined {
+    private playableClip(queue: CastQueue, playerId: string): { clip: Playable; skipped: boolean } | undefined {
         for (let tried = 0; tried < queue.clipIds.length; tried++) {
-            const clip = findPlayable(queue.clipIds[queue.index]);
+            const clip = findPlayable(queue.clipIds[queue.index], this.watchers.get(playerId));
             if (clip) {
                 return { clip, skipped: tried > 0 };
             }
@@ -359,7 +359,7 @@ export class CastService {
         if (!queue) {
             return false;
         }
-        const playable = this.playableClip(queue);
+        const playable = this.playableClip(queue, device.id);
         if (playable) {
             this.queues.set(device.id, queue);
             this.startClip(
@@ -458,7 +458,7 @@ export class CastService {
         if (devices.length === 0) {
             throw new AppErrorV2({code: ErrorCodes.NOT_FOUND, message: "No Chromecast of the group is on the network", params: { resource: "Chromecast" } });
         }
-        const playable = this.playableClip(queue);
+        const playable = this.playableClip(queue, group.id);
         if (!playable) {
             this.queues.delete(group.id);
             return false;
@@ -613,10 +613,10 @@ export class CastService {
     }
 
     /**
-     * Shows a subtitle of the film on the Chromecast, or none with null, without loading the film again. The choice is kept with the film,
-     * so the next time it is cast it starts with the same subtitle. A group has none to set: its members start with the kept one.
+     * Shows a subtitle of the film on the Chromecast, or none with null, without loading the film again. The choice is kept for the user
+     * who makes it, so the next time they cast the film it starts with the same subtitle. A group has none to set: its members start with the kept one.
      */
-    setSubtitle(deviceId: string, subtitle: number | null): CastState {
+    setSubtitle(username: string, deviceId: string, subtitle: number | null): CastState {
         if (this.runningGroup(deviceId)) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The subtitle of a group cannot be set" });
         }
@@ -629,9 +629,9 @@ export class CastService {
         session.setSubtitle(subtitle);
         if (item) {
             try {
-                movieService.setSubtitle(clipId, subtitle);
+                movieService.setSubtitle(username, clipId, subtitle);
             } catch (error) {
-                AppLogger.warn(undefined, { message: "[Cast] The subtitle shows but could not be kept with the film", error });
+                AppLogger.warn(undefined, { message: "[Cast] The subtitle shows but could not be kept", error });
             }
         }
         return this.getState();
@@ -650,12 +650,12 @@ export class CastService {
     /**
      * Casts the clip again, from where it is, on each device that plays it from its own queue: the audio track of a film is chosen in
      * the stream, so the TV has to load the stream of the new track. A group is left to play the clip out, and a cast that the server
-     * only joined is not ours to restart.
+     * only joined is not ours to restart. The audio track is the choice of a user, so only the devices that play for `username` load it again.
      */
-    reloadClip(clipId: string) {
+    reloadClip(clipId: string, username: string) {
         for (const [deviceId, session] of this.sessions) {
             const queue = this.queues.get(deviceId);
-            if (!queue || queue.clipIds[queue.index] !== clipId || session.snapshot.clipId !== clipId || session.finished) {
+            if (this.watchers.get(deviceId) !== username || !queue || queue.clipIds[queue.index] !== clipId || session.snapshot.clipId !== clipId || session.finished) {
                 continue;
             }
             try {

@@ -1,4 +1,4 @@
-import { AppErrorV2, AppLogger, Route } from "@uxp/bff-common";
+import { AppErrorV2, AppLogger, Route, Token } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import {
     HomeVideoStreamQuery,
@@ -51,7 +51,7 @@ const searchUnavailable = () => new AppErrorV2({ code: ErrorCodes.SERVICE_NOT_CO
 export class MovieController {
     @Route("get", "/movies/items", { authenticate: true, schema: MovieItemsSchema })
     async getItems(req: FastifyRequest<{ Querystring: MovieItemsQuery }>): Promise<MovieItem[]> {
-        return movieService.list(req.query.category);
+        return movieService.list(req.query.category, (req.user as Token).username);
     }
 
     /** The ids of the items that match the words, best first. */
@@ -70,7 +70,7 @@ export class MovieController {
 
     @Route("get", "/movies/items/:id", { authenticate: true, schema: MovieItemParamsSchema })
     async getItem(req: FastifyRequest<{ Params: MovieItemParams }>): Promise<MovieItem> {
-        const item = movieService.get(req.params.id);
+        const item = movieService.get(req.params.id, (req.user as Token).username);
         if (!item) {
             throw notFound("item");
         }
@@ -79,7 +79,7 @@ export class MovieController {
 
     @Route("patch", "/movies/items/:id", { authenticate: true, schema: MovieItemUpdateSchema })
     async updateItem(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieItemUpdate }>): Promise<MovieItem> {
-        return movieService.update(req.params.id, req.body);
+        return movieService.update(req.params.id, req.body, (req.user as Token).username);
     }
 
     /** Deletes an edition of a film (the film, when it has one): the file goes to the trash for 30 days. */
@@ -104,18 +104,19 @@ export class MovieController {
         return movieService.cancelCopy(req.params.id, req.body.audio, req.body.stereo);
     }
 
-    /** Sets the audio track of a film, at once. A Chromecast that plays the film loads it again with the new track, from where it is. */
+    /** Sets the audio track of a film for the user, at once. A Chromecast that plays the film for the user loads it again with the new track, from where it is. */
     @Route("put", "/movies/items/:id/audio", { authenticate: true, schema: MovieAudioUpdateSchema })
     async updateAudio(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieAudioUpdate }>): Promise<MovieItem> {
-        const item = await movieService.setAudio(req.params.id, req.body.audio);
-        castService.reloadClip(req.params.id);
+        const username = (req.user as Token).username;
+        const item = await movieService.setAudio(username, req.params.id, req.body.audio);
+        castService.reloadClip(req.params.id, username);
         return item;
     }
 
-    /** Sets the subtitle that shows when the film is played, null for none. A player that is playing the film keeps what it shows. */
+    /** Sets the subtitle that shows for the user when the film is played, null for none. A player that is playing the film keeps what it shows. */
     @Route("put", "/movies/items/:id/subtitle", { authenticate: true, schema: MovieSubtitleUpdateSchema })
     async updateSubtitle(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieSubtitleUpdate }>): Promise<MovieItem> {
-        return movieService.setSubtitle(req.params.id, req.body.subtitle);
+        return movieService.setSubtitle((req.user as Token).username, req.params.id, req.body.subtitle);
     }
 
     /** The TMDB entries for a text, for picking the right one for an item. */
@@ -127,7 +128,7 @@ export class MovieController {
     /** Sets the TMDB entry of an item (of its series for an episode). A null id says there is none. */
     @Route("put", "/movies/items/:id/match", { authenticate: true, schema: MovieMatchUpdateSchema })
     async updateMatch(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieMatchUpdate }>): Promise<MovieItem> {
-        return movieService.setMatch(req.params.id, req.body.tmdbId, req.body.kind);
+        return movieService.setMatch(req.params.id, req.body.tmdbId, req.body.kind, (req.user as Token).username);
     }
 
     /** The poster of an item. Found by item id, so no path is ever taken from the request. */

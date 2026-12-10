@@ -41,10 +41,13 @@ const clipTitle = (title: string, date: string | null, file: string): string => 
 const episodeTitle = (item: MovieItem): string =>
     `${item.series} S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")} ${item.title}`;
 
-/** The video with the id, undefined when there is none. The id tells whether it is a home video or a movie. */
-export const findPlayable = (id: string): Playable | undefined => {
+/**
+ * The video with the id, undefined when there is none. The id tells whether it is a home video or a movie. A film plays with the
+ * audio track and subtitle of `username`, the user who started it; without one, with the first track and no subtitle.
+ */
+export const findPlayable = (id: string, username?: string): Playable | undefined => {
     if (isMovieId(id)) {
-        const item = movieService.get(id);
+        const item = movieService.get(id, username);
         return (
             item && {
                 id,
@@ -76,10 +79,10 @@ export const findPlayable = (id: string): Playable | undefined => {
 };
 
 /** The video when the address is a stream link of ours. */
-export const playableOfStream = (baseUrl: string, contentId: string): Playable | undefined => {
+export const playableOfStream = (baseUrl: string, contentId: string, username?: string): Playable | undefined => {
     for (const route of [HOME_VIDEO_STREAM, MOVIE_STREAM]) {
         if (contentId.startsWith(`${baseUrl}${route}`)) {
-            return findPlayable(contentId.slice(baseUrl.length + route.length).split("?")[0]);
+            return findPlayable(contentId.slice(baseUrl.length + route.length).split("?")[0], username);
         }
     }
     return undefined;

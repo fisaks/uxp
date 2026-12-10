@@ -16,6 +16,8 @@ export const movieConfig = {
     folder: (category: MovieCategory): string | undefined => (mediaRoot ? path.join(mediaRoot, FOLDER_NAMES[category]) : undefined),
     /** Edits to the items. It lives with the videos, so it is backed up and moves with them. */
     metadataFile: mediaRoot ? path.join(mediaRoot, "movie-metadata.json") : undefined,
+    /** The audio track and subtitle each user has chosen. Not in the media root: it is not about the files. */
+    playbackChoiceFile: path.join(homeVideoConfig.cacheDir, "playback-choice.json"),
     /** The TMDB entry of each film and series, found by the app or picked by the user. It lives with the videos for the same reason. */
     matchFile: mediaRoot ? path.join(mediaRoot, "movie-tmdb.json") : undefined,
     /** The posters from TMDB. They can be fetched again. */

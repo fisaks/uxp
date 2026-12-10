@@ -56,7 +56,7 @@ export class CastController {
 
     @Route("post", "/cast/sessions/:deviceId/subtitle", { authenticate: true, schema: CastSubtitleSchema })
     async setSubtitle(req: FastifyRequest<{ Params: CastDeviceParams; Body: CastSubtitleRequest }>): Promise<CastState> {
-        return castService.setSubtitle(req.params.deviceId, req.body.subtitle);
+        return castService.setSubtitle((req.user as Token).username, req.params.deviceId, req.body.subtitle);
     }
 
     @Route("post", "/cast/sessions/:deviceId/restart", { authenticate: true, schema: CastDeviceParamsSchema })

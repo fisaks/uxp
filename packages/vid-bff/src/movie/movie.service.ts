@@ -15,6 +15,7 @@ import { readdir } from "fs/promises";
 import path from "path";
 import { homeVideoConfig } from "../home-video/home-video.config";
 import { MetadataStore } from "../metadata-store";
+import { PlaybackChoiceStore, UserChoices } from "./playback-choice-store";
 import { movieConfig } from "./movie.config";
 import { pickMatch } from "./movie-matcher";
 import { audioCopyState, cancelAudioCopy, prepareAudioCopy } from "./audio-remux";
@@ -26,18 +27,10 @@ import { scanTracker } from "../library/scan-tracker";
 
 const SCAN_CACHE_FILE = "movie-scan.json";
 
-/**
- * The metadata the user has set on an item. `year` null is a year the user cleared. The entry of a series (key `series:<name>`)
- * keeps the audio and subtitle language of all its episodes: `subtitleLanguage` null is "Off", undefined is never chosen.
- * `audio` and `subtitle` of an episode are only set for a track that names no language, which cannot be kept per series.
- */
+/** The metadata the user has set on an item. `year` null is a year the user cleared. The audio and subtitle choices are per user, see `PlaybackChoiceStore`. */
 type MovieMetadata = {
     title?: string;
     year?: number | null;
-    audio?: number;
-    subtitle?: number | null;
-    audioLanguage?: string;
-    subtitleLanguage?: string | null;
 };
 
 /**
@@ -134,23 +127,26 @@ const audioTracksOf = (scanned: ScannedItem): MovieAudioTrack[] => {
 /** Whether two language codes are the same language, as `swe` of a track and `sv` of a subtitle file are. */
 const sameLanguage = (a: string, b: string): boolean => languageName(a) === languageName(b);
 
-/** The audio track that plays: the one chosen for the item, else the one in the language chosen for the series, else the first. */
-const audioOf = (scanned: ScannedItem, metadata: MovieMetadata | undefined, series: MovieMetadata | undefined): number => {
+/** The audio track that plays: the one the user chose for the item, else the language chosen for the series or by default, else the first. */
+const audioOf = (scanned: ScannedItem, { item, series, defaults }: UserChoices): number => {
     // A track the file no longer has is not used.
-    if (metadata?.audio !== undefined && metadata.audio < scanned.audioTracks.length) {
-        return metadata.audio;
+    if (item?.audio !== undefined && item.audio < scanned.audioTracks.length) {
+        return item.audio;
     }
-    const language = series?.audioLanguage;
+    const language = series?.audioLanguage ?? defaults.audioLanguage;
     const index = language ? scanned.audioTracks.findIndex((track) => track.language && sameLanguage(track.language, language)) : -1;
     return Math.max(index, 0);
 };
 
-/** The subtitle that shows: the one chosen for the item, else the one in the language chosen for the series, else none. */
-const subtitleOf = (scanned: ScannedItem, metadata: MovieMetadata | undefined, series: MovieMetadata | undefined): number | null => {
-    if (metadata?.subtitle != null && metadata.subtitle < scanned.subtitleFiles.length) {
-        return metadata.subtitle;
+/** The subtitle that shows: the one the user chose for the item (null is Off), else the language chosen for the series or by default, else none. */
+const subtitleOf = (scanned: ScannedItem, { item, series, defaults }: UserChoices): number | null => {
+    if (item?.subtitle === null) {
+        return null;
     }
-    const language = series?.subtitleLanguage;
+    if (item?.subtitle !== undefined && item.subtitle < scanned.subtitleFiles.length) {
+        return item.subtitle;
+    }
+    const language = series?.subtitleLanguage !== undefined ? series.subtitleLanguage : defaults.subtitleLanguage;
     const index = language
         ? scanned.subtitleFiles.findIndex((file) => {
               const fileLanguage = languageOf(file, scanned.file);
@@ -162,11 +158,10 @@ const subtitleOf = (scanned: ScannedItem, metadata: MovieMetadata | undefined, s
 
 const toItem = (
     scanned: ScannedItem,
-    metadata: MovieMetadata | undefined,
     /** The metadata of the default edition, where the title and the year of a film are kept for all its editions. */
     film: MovieMetadata | undefined,
     editions: MovieEdition[] | null,
-    series: MovieMetadata | undefined,
+    choices: UserChoices,
     match: MovieMatch | undefined,
     posters: Set<string>
 ): MovieItem => ({
@@ -188,8 +183,8 @@ const toItem = (
     addedAt: scanned.firstSeenMs,
     subtitles: subtitlesOf(scanned),
     audioTracks: audioTracksOf(scanned),
-    audio: audioOf(scanned, metadata, series),
-    subtitle: subtitleOf(scanned, metadata, series),
+    audio: audioOf(scanned, choices),
+    subtitle: subtitleOf(scanned, choices),
     tmdbId: match?.tmdbId ?? null,
     tmdbKind: match?.tmdbId != null ? matchKind(scanned, match) : null,
     overview: match?.overview ?? null,
@@ -232,6 +227,7 @@ export class MovieService {
     /** The editions of the films that have two or more, by the file of the default edition, the default first. */
     private editionsByDefault = new Map<string, MovieEdition[]>();
     private readonly store = new MetadataStore<MovieMetadata>("movie", movieConfig.metadataFile);
+    private readonly choices = new PlaybackChoiceStore(movieConfig.playbackChoiceFile);
     private readonly matches = new MetadataStore<MovieMatch>("movie match", movieConfig.matchFile);
     /** The poster files that are in the posters folder. */
     private posters = new Set<string>();
@@ -239,6 +235,7 @@ export class MovieService {
 
     async load(): Promise<void> {
         await this.store.load();
+        await this.choices.load();
         await this.search.start();
         await this.matches.load();
         this.posters = new Set(await readdir(movieConfig.postersDir).catch(() => []));
@@ -289,7 +286,7 @@ export class MovieService {
     }
 
     flush(): Promise<void> {
-        return Promise.all([this.store.flush(), this.matches.flush()]).then(() => undefined);
+        return Promise.all([this.store.flush(), this.choices.flush(), this.matches.flush()]).then(() => undefined);
     }
 
     /**
@@ -414,7 +411,7 @@ export class MovieService {
     }
 
     /** Sets the TMDB entry of the item (of its series for an episode), or says there is none with a null id. */
-    async setMatch(id: string, tmdbId: number | null, kind?: TmdbKind): Promise<MovieItem> {
+    async setMatch(id: string, tmdbId: number | null, kind?: TmdbKind, username?: string): Promise<MovieItem> {
         const item = this.requireItem(id);
         if (!this.matches.canSave()) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie matches cannot be saved right now" });
@@ -439,7 +436,7 @@ export class MovieService {
             await this.callTmdb(() => this.keepMatch(key, where, entry));
         }
         this.search.reindex();
-        return this.toMovieItem(item);
+        return this.toMovieItem(item, username);
     }
 
     private async callTmdb<T>(call: () => Promise<T>): Promise<T> {
@@ -459,13 +456,13 @@ export class MovieService {
         return item;
     }
 
-    private toMovieItem(item: ScannedItem): MovieItem {
+    /** The item with the audio track and subtitle of the user; without a user, the first track and no subtitle. */
+    private toMovieItem(item: ScannedItem, username?: string): MovieItem {
         return toItem(
             item,
-            this.store.getMetadata(`${item.category}/${item.file}`),
             this.store.getMetadata(`${item.category}/${item.defaultFile}`),
             this.editionsByDefault.get(`${item.category}/${item.defaultFile}`) ?? null,
-            item.kind === "episode" ? this.store.getMetadata(seriesKey(item.series as string)) : undefined,
+            this.choices.choices(username, `${item.category}/${item.file}`, item.kind === "episode" ? (item.series as string) : undefined),
             this.matches.getMetadata(matchKey(item)),
             this.posters
         );
@@ -478,20 +475,20 @@ export class MovieService {
         return file && this.posters.has(file) ? path.join(movieConfig.postersDir, file) : undefined;
     }
 
-    list(category?: MovieCategory): MovieItem[] {
+    list(category?: MovieCategory, username?: string): MovieItem[] {
         // A film is listed once, as its default edition.
         return [...this.scanned.values()]
             .filter((item) => item.file === item.defaultFile && (!category || item.category === category))
-            .map((item) => this.toMovieItem(item));
+            .map((item) => this.toMovieItem(item, username));
     }
 
-    get(id: string): MovieItem | undefined {
+    get(id: string, username?: string): MovieItem | undefined {
         const item = this.scanned.get(id);
-        return item && this.toMovieItem(item);
+        return item && this.toMovieItem(item, username);
     }
 
     /** The item with the change made. Throws when there is no such item or the change cannot be kept. */
-    update(id: string, change: MovieItemUpdate): MovieItem {
+    update(id: string, change: MovieItemUpdate, username?: string): MovieItem {
         const item = this.requireItem(id);
         if (!this.store.canSave()) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
@@ -499,14 +496,14 @@ export class MovieService {
         // The title and the year are the film's, whichever edition is asked.
         this.store.updateMetadata(`${item.category}/${item.defaultFile}`, change);
         this.search.reindex();
-        return this.toMovieItem(item);
+        return this.toMovieItem(item, username);
     }
 
     /**
-     * Sets the audio track that plays from now on, at once. The copy with that track is made by `prepareCopy`, which the player asks for first.
+     * Sets the audio track that plays for the user from now on, at once. The copy with that track is made by `prepareCopy`, which the player asks for first.
      * Throws when there is no such item or track, or the choice cannot be kept.
      */
-    async setAudio(id: string, audio: number): Promise<MovieItem> {
+    async setAudio(username: string, id: string, audio: number): Promise<MovieItem> {
         const item = this.requireItem(id);
         if (audio >= item.audioTracks.length) {
             throw new AppErrorV2({
@@ -515,39 +512,41 @@ export class MovieService {
                 params: { resource: "audio track" },
             });
         }
-        if (!this.store.canSave()) {
-            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
-        }
+        this.requireChoicesSaved();
         const language = item.audioTracks[audio].language;
         if (item.kind === "episode" && language) {
             // The episodes of the series play this language, each in the track that has it.
-            this.store.updateMetadata(seriesKey(item.series as string), { audioLanguage: language });
-            this.store.updateMetadata(`${item.category}/${item.file}`, { audio: undefined });
+            this.choices.setSeries(username, item.series as string, { audioLanguage: language });
+            this.choices.setItem(username, `${item.category}/${item.file}`, { audio: undefined });
         } else {
-            this.store.updateMetadata(`${item.category}/${item.file}`, { audio });
+            this.choices.setItem(username, `${item.category}/${item.file}`, { audio });
         }
-        return this.toMovieItem(item);
+        return this.toMovieItem(item, username);
     }
 
-    /** Sets the subtitle a Chromecast shows, null for none. Throws when there is no such item or subtitle, or the choice cannot be kept. */
-    setSubtitle(id: string, subtitle: number | null): MovieItem {
+    /** Sets the subtitle that shows for the user, null for none. Throws when there is no such item or subtitle, or the choice cannot be kept. */
+    setSubtitle(username: string, id: string, subtitle: number | null): MovieItem {
         const item = this.requireItem(id);
         if (subtitle !== null && subtitle >= item.subtitleFiles.length) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such subtitle", params: { resource: "subtitle" } });
         }
-        if (!this.store.canSave()) {
-            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The movie metadata cannot be saved right now" });
-        }
+        this.requireChoicesSaved();
         const file = subtitle === null ? undefined : item.subtitleFiles[subtitle];
         const language = file === undefined ? null : languageOf(file, item.file);
         if (item.kind === "episode" && (subtitle === null || language)) {
             // The episodes of the series show this language, or none: each in the file that has it.
-            this.store.updateMetadata(seriesKey(item.series as string), { subtitleLanguage: language });
-            this.store.updateMetadata(`${item.category}/${item.file}`, { subtitle: undefined });
+            this.choices.setSeries(username, item.series as string, { subtitleLanguage: language });
+            this.choices.setItem(username, `${item.category}/${item.file}`, { subtitle: undefined });
         } else {
-            this.store.updateMetadata(`${item.category}/${item.file}`, { subtitle });
+            this.choices.setItem(username, `${item.category}/${item.file}`, { subtitle });
         }
-        return this.toMovieItem(item);
+        return this.toMovieItem(item, username);
+    }
+
+    private requireChoicesSaved() {
+        if (!this.choices.canSave()) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The audio and subtitle choices cannot be saved right now" });
+        }
     }
 
     /**
