@@ -53,14 +53,15 @@ A subtitle is a WebVTT file next to the video whose name starts with the video's
 `GET /api/movies/items/:id/subtitles/:index` returns one as `text/vtt`. The index is the place of the subtitle in
 the list of the item, sorted by file name. Picture subtitles (DVD VobSub, Blu-ray PGS) cannot be shown as they are: the rip agent reads them into text (`rip-agent.md`), and the converter command below skips them.
 
-**The kept subtitle.** An item has one kept subtitle (`subtitle` in the item, an index or null for none), shared by
-every place the film is played. A film starts with it, and a pick in any of them replaces it:
+**The kept subtitle.** An item has one kept subtitle per user (`subtitle` in the item, an index or null for none),
+shared by every place that user plays the film (see Per-user choice). A film starts with it, and a pick in any of
+them replaces it:
 
 - the page player, its subtitle button or the menu of the video;
 - the player tab, the same two, or the subtitle button of the player page in the main tab (`player-tab.md`);
 - a Chromecast, the subtitle button of the player page (`casting.md`).
 
-`PUT /api/movies/items/:id/subtitle {subtitle: index|null}` sets it. It is stored with the item (see Edits). A
+`PUT /api/movies/items/:id/subtitle {subtitle: index|null}` sets it. It is stored for the requesting user. A
 subtitle that is not on the item any more (a file was removed) counts as none.
 
 **Episodes.** For a TV series the choice is kept per series, not per episode (see Series choice below).
@@ -80,8 +81,8 @@ an MP4 and cannot switch, and neither can a Chromecast, so the track is chosen i
   `<VID_DATA_DIR>/audio-remux/<id>.<track>.<size of the file>.mp4`. A copy takes seconds, as nothing is encoded, and
   costs about the size of the film on disk. Two requests for the same copy share one ffmpeg run. A track the file
   does not have is a 404. A copy of a file that was changed stays in the folder: empty it now and then.
-- `PUT /api/movies/items/:id/audio {audio: index}` sets the **kept audio track** (`audio` in the item, 0 until one
-  is chosen), used by every place the film is played. It makes the copy first, so the next player does not wait,
+- `PUT /api/movies/items/:id/audio {audio: index}` sets the **kept audio track** of the requesting user (`audio` in the item, 0 until one
+  is chosen), used by every place that user plays the film. It makes the copy first, so the next player does not wait,
   and then saves the choice. A Chromecast that plays the film from its own queue loads it again with the new
   track, from where it is. A group plays the film out on the track it had.
 - The page player and the player tab have an audio button when the film has more than one track. It reloads the
@@ -114,8 +115,8 @@ to **Stereo only** (see `casting.md`).
 
 ### Series choice
 
-The kept audio track and subtitle of an episode are stored with its **series**, as a language, not an index
-(`audioLanguage`, `subtitleLanguage` on the entry `series:<name>` in `movie-metadata.json`). The same two routes are
+The kept audio track and subtitle of an episode are stored with its **series** (per user), as a language, not an index
+(`audioLanguage`, `subtitleLanguage` under `series` in the user's entry of `playback-choice.json`). The same two routes are
 used (`PUT .../audio`, `PUT .../subtitle` with an index): for an episode the BFF turns the index into the language of
 that track and stores it on the series, so one pick in one episode applies to the whole series.
 
@@ -126,6 +127,29 @@ that track and stores it on the series, so one pick in one episode applies to th
   pick of such a track is stored per episode, as for a film. Name subtitle files with a language (`.sv.vtt`) to get the
   series behaviour.
 - An episode's own stored index is used only when the series has no language for that kind.
+
+### Per-user choice
+
+Audio and subtitle choices belong to the logged-in user, so two people can watch the same film or series with
+different languages. They are kept in `playback-choice.json` in the cache folder (`homeVideoConfig.cacheDir`), per
+user name: the choice of each item, the language of each series, and the user's default languages.
+
+An item plays with the first of these that exists:
+
+1. the user's own pick for the item (a subtitle pick of Off counts, and beats the defaults);
+2. the user's language for the series (episodes only);
+3. the user's **default** audio or subtitle language, if the file has a track in it;
+4. the first audio track, and no subtitles.
+
+**Defaults.** VID has a settings page that UXP shows under **My Settings** (the profile icon), in the VID entry of its
+left menu. It sets the default audio language (**Movie default**, the first track of the file, or English, Swedish
+or Finnish) and the default subtitle language (**No subtitles**, or one of the same). They apply to films and
+episodes alike, below the item and series choices. `GET /movies/playback-defaults` and
+`PUT /movies/playback-defaults {audioLanguage, subtitleLanguage}` (null for unset) are the routes behind it.
+
+**Chromecast.** A Chromecast plays with the choices of the user who pressed play (the BFF remembers that user per
+device). A pick on the player page changes that user's choice and loads the film again only on the devices of that
+user. Home videos have no tracks and no choice.
 
 ## Converting
 
@@ -256,7 +280,7 @@ Editions come from ripping, see `rip-agent.md`.
 ## Edits
 
 A title or year can be edited (`PATCH /api/movies/items/:id`), and the kept audio track and subtitle are set with
-their own routes. Only what was edited or chosen is stored, in `movie-metadata.json` in the media root. It is written like the labels of the home videos: debounced, atomic,
+their own routes (stored per user, see Per-user choice). Only what was edited is stored, in `movie-metadata.json` in the media root. It is written like the labels of the home videos: debounced, atomic,
 flushed on shutdown, and never written when it could not be read.
 
 ## Search
@@ -337,8 +361,9 @@ All routes need the login cookie unless noted. Everything is below `/api`.
 | `PUT /movies/items/:id/match` | `{tmdbId, kind?}`: pick an entry, fetch it again, or `null` for no match |
 | `GET /movies/items/:id/poster` | The poster (cached for a day by the browser) |
 | `GET /movies/items/:id/subtitles/:index` | A subtitle as WebVTT |
-| `PUT /movies/items/:id/audio` | `{audio}`: the kept audio track, a Chromecast that plays the film loads it again |
-| `PUT /movies/items/:id/subtitle` | `{subtitle}`: the kept subtitle, an index or `null` |
+| `PUT /movies/items/:id/audio` | `{audio}`: the kept audio track of the user, a Chromecast that plays the film loads it again |
+| `PUT /movies/items/:id/subtitle` | `{subtitle}`: the kept subtitle of the user, an index or `null` |
+| `GET/PUT /movies/playback-defaults` | The user's default audio and subtitle language, see Per-user choice |
 | `GET /movies/search?q=&person=&genre=` | See Search |
 | `POST /movies/items/:id/stream-link` | A signed link for playing the item, see `casting.md` |
 | `GET /movies/stream/:id?audio=&stereo=` | No login, signed link, see `casting.md`. `audio` picks the track, `stereo=true` streams a surround track as stereo, see Audio tracks and Surround audio |
