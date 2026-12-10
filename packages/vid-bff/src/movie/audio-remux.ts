@@ -1,7 +1,7 @@
 import { AppLogger } from "@uxp/bff-common";
 import { MovieCopyState } from "@vid/common";
 import { spawn } from "child_process";
-import { mkdir, open, readdir, rename, rm, stat, utimes } from "fs/promises";
+import { copyFile, mkdir, open, readdir, rename, rm, stat, utimes } from "fs/promises";
 import path from "path";
 import { Readable } from "stream";
 import { homeVideoConfig } from "../home-video/home-video.config";
@@ -105,7 +105,9 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
     await mkdir(REMUX_DIR, { recursive: true });
     await mkdir(SCRATCH_DIR, { recursive: true });
     const partial = partialPath(target);
-    const indexed = `${target}.indexed.mp4`;
+    // The index pass shifts the whole file to make room for the index, so it is written on the scratch disk too and then moved to the copies.
+    const indexed = path.join(SCRATCH_DIR, `${path.basename(target)}.indexed.mp4`);
+    const moving = `${target}.indexed.mp4`;
     try {
         // Only the first video and the one audio track. A browser plays the first audio track of a file and cannot switch.
         // No chapters either: the mp4 muxer would write them as a text track, which a browser can stall on.
@@ -121,12 +123,19 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
         // The index cannot be written while the file grows, so a quick copy of the finished file adds it. The growing file stays for the streams reading it.
         report("indexing", durationSeconds ? 50 : undefined);
         await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed], signal, (percent) => report("indexing", half(50, percent)), durationSeconds);
-        await rename(indexed, target);
+        if (indexed === moving) {
+            await rename(indexed, target);
+        } else {
+            await copyFile(indexed, moving);
+            await rename(moving, target);
+            await rm(indexed, { force: true });
+        }
         await rm(partial, { force: true });
         return target;
     } catch (error) {
         await rm(partial, { force: true });
         await rm(indexed, { force: true });
+        await rm(moving, { force: true });
         if (signal.aborted) {
             AppLogger.info(undefined, { message: `[Audio] Cancelled the ${stereo ? "stereo " : ""}file with audio track ${track} of ${source}` });
         } else {
