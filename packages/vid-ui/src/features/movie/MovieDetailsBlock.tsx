@@ -1,4 +1,5 @@
-import { Box, Button, Chip, Link, Stack, SxProps, Theme, Typography } from "@mui/material";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import { Box, Button, Chip, IconButton, Link, Stack, SxProps, Theme, Typography } from "@mui/material";
 import { MovieDetails } from "@vid/common";
 import React, { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -18,7 +19,23 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
     </Box>
 );
 
-const PersonLinks: React.FC<{ names: string[] }> = ({ names }) => (
+/** Opens the person's page on TMDB. Nothing when the id is not known. */
+const TmdbPersonLink: React.FC<{ name: string; id: number | undefined }> = ({ name, id }) =>
+    id === undefined ? null : (
+        <IconButton
+            size="small"
+            component="a"
+            href={`https://www.themoviedb.org/person/${id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${name} on TMDB`}
+            sx={{ p: 0.5, my: -0.5, ml: 0.25, verticalAlign: "middle" }}
+        >
+            <OpenInNewIcon sx={{ fontSize: 16, color: "text.secondary" }} />
+        </IconButton>
+    );
+
+const PersonLinks: React.FC<{ names: string[]; personIds: Record<string, number> | undefined }> = ({ names, personIds }) => (
     <Typography>
         {names.map((name, i) => (
             <React.Fragment key={name}>
@@ -26,6 +43,7 @@ const PersonLinks: React.FC<{ names: string[] }> = ({ names }) => (
                 <Link component={RouterLink} to={searchTo(PERSON_PARAM, name)}>
                     {name}
                 </Link>
+                <TmdbPersonLink name={name} id={personIds?.[name]} />
             </React.Fragment>
         ))}
     </Typography>
@@ -34,7 +52,7 @@ const PersonLinks: React.FC<{ names: string[] }> = ({ names }) => (
 /** What TMDB says beyond the overview: the genres, the director or creators, the cast and the trailer. Names and genres open a search. */
 export const MovieDetailsBlock: React.FC<{ details: MovieDetails }> = ({ details }) => {
     const [allCast, setAllCast] = useState(false);
-    const { genres, directors, creators, cast, trailerKey } = details;
+    const { genres, directors, creators, cast, trailerKey, personIds } = details;
     const shownCast = allCast ? cast : cast.slice(0, CAST_SHOWN);
 
     return (
@@ -48,12 +66,12 @@ export const MovieDetailsBlock: React.FC<{ details: MovieDetails }> = ({ details
             )}
             {directors.length > 0 && (
                 <Row label={directors.length === 1 ? "Director" : "Directors"}>
-                    <PersonLinks names={directors} />
+                    <PersonLinks names={directors} personIds={personIds} />
                 </Row>
             )}
             {creators.length > 0 && (
                 <Row label="Created by">
-                    <PersonLinks names={creators} />
+                    <PersonLinks names={creators} personIds={personIds} />
                 </Row>
             )}
             {cast.length > 0 && (
@@ -64,6 +82,7 @@ export const MovieDetailsBlock: React.FC<{ details: MovieDetails }> = ({ details
                                 <Link component={RouterLink} to={searchTo(PERSON_PARAM, name)}>
                                     {name}
                                 </Link>
+                                <TmdbPersonLink name={name} id={personIds?.[name]} />
                                 {character && <Typography component="span" variant="body2" color="text.secondary">{` as ${character}`}</Typography>}
                             </Typography>
                         ))}

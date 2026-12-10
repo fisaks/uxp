@@ -51,6 +51,8 @@ export type MovieDetails = {
     directors: string[];
     /** The creators of a series. Empty for a film. */
     creators: string[];
+    /** The TMDB id of each person named above. Missing for details stored before the ids were kept, and until they are fetched again. */
+    personIds?: Record<string, number>;
     /** Only for a series. */
     network: string | null;
     firstAirDate: string | null;

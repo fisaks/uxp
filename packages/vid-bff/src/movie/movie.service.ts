@@ -46,7 +46,7 @@ type MovieMatch = {
     overview: string | null;
     rating: number | null;
     posterFile: string | null;
-    /** Missing in matches made before the details were kept: they are fetched at the next load. */
+    /** Missing in matches made before the details were kept: they are fetched at the next load. Without `personIds` they are fetched again for them. */
     details?: MovieDetails;
 };
 
@@ -332,6 +332,13 @@ export class MovieService {
                     await sleep(TMDB_PAUSE_MS);
                     const kind = matchKind(item, match);
                     await this.keepMatch(key, kind, await tmdbClient.get(kind, match.tmdbId));
+                    backfilled++;
+                } else if (match.tmdbId !== null && match.details && match.details.personIds === undefined) {
+                    // Details kept before the person ids: fetch them again for the ids. The rest of the match stays.
+                    // When `toDetails` later keeps more of TMDB, add its check here (the field is missing) so the stored details are filled in on the next load.
+                    await sleep(TMDB_PAUSE_MS);
+                    const { details } = await tmdbClient.get(matchKind(item, match), match.tmdbId);
+                    this.matches.updateMetadata(key, { details });
                     backfilled++;
                 } else if (match.tmdbId !== null && match.posterFile && !this.posters.has(match.posterFile)) {
                     await sleep(TMDB_PAUSE_MS);

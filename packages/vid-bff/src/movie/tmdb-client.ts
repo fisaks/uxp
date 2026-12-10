@@ -22,8 +22,8 @@ export type TmdbEntry = {
 };
 
 type TmdbCredits = {
-    cast?: { name: string; character?: string }[];
-    crew?: { name: string; job: string }[];
+    cast?: { id: number; name: string; character?: string }[];
+    crew?: { id: number; name: string; job: string }[];
 };
 
 type TmdbResponseEntry = {
@@ -46,7 +46,7 @@ type TmdbResponseEntry = {
     videos?: { results: { site: string; type: string; key: string; official?: boolean }[] };
     release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
     content_ratings?: { results: { iso_3166_1: string; rating: string }[] };
-    created_by?: { name: string }[];
+    created_by?: { id: number; name: string }[];
     networks?: { name: string }[];
     number_of_seasons?: number;
     number_of_episodes?: number;
@@ -99,6 +99,12 @@ const trailerOf = (entry: TmdbResponseEntry): string | null => {
     return (trailers.find((video) => video.official) ?? trailers[0])?.key ?? null;
 };
 
+const personIdsOf = (entry: TmdbResponseEntry, kind: TmdbKind): Record<string, number> => {
+    const directors = kind === "movie" ? (entry.credits?.crew ?? []).filter((member) => member.job === "Director") : [];
+    const people = [...(entry.credits?.cast ?? []).slice(0, CAST_LIMIT), ...directors, ...(entry.created_by ?? [])];
+    return Object.fromEntries(people.map(({ id, name }) => [name, id]));
+};
+
 const toDetails = (entry: TmdbResponseEntry, kind: TmdbKind): MovieDetails => ({
     tagline: entry.tagline || null,
     runtimeMinutes: (kind === "movie" ? entry.runtime : entry.episode_run_time?.[0]) || null,
@@ -109,6 +115,7 @@ const toDetails = (entry: TmdbResponseEntry, kind: TmdbKind): MovieDetails => ({
     cast: (entry.credits?.cast ?? []).slice(0, CAST_LIMIT).map(({ name, character }) => ({ name, character: character ?? "" })),
     directors: kind === "movie" ? [...new Set((entry.credits?.crew ?? []).filter((member) => member.job === "Director").map((member) => member.name))] : [],
     creators: kind === "tv" ? (entry.created_by?.map((creator) => creator.name) ?? []) : [],
+    personIds: personIdsOf(entry, kind),
     network: entry.networks?.[0]?.name ?? null,
     firstAirDate: kind === "tv" ? entry.first_air_date || null : null,
     seasons: entry.number_of_seasons ?? null,
