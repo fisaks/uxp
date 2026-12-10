@@ -26,7 +26,7 @@ export const basePlatformConfig = {
         { identifier: "register", routePattern: "/register", link: "/register", page: "register", accessType: "unauthenticated" },
         { identifier: "register-thank-you", routePattern: "/register-thank-you", link: "/register-thank-you", page: "register-thank-you", accessType: "unauthenticated" },
         { identifier: "my-profile", routePattern: "/my-profile", link: "/my-profile", page: "my-profile", accessType: "authenticated" },
-        { identifier: "my-settings", routePattern: "/my-settings", link: "/my-settings", page: "my-settings", accessType: "authenticated" },
+        { identifier: "my-settings", routePattern: "/my-settings/*", link: "/my-settings/", page: "my-settings", accessType: "authenticated" },
         { identifier: "start-page", routePattern: "/start", link: "/start", page: "start-page", accessType: "authenticated" },
         { identifier: "control-panel-root", routePattern: "/control-panel/*", link: "/control-panel/", page: "control-panel", accessType: "role-based", roles: ["admin"] },
         { identifier: "unauth-default", routePattern: "*", accessType: "unauthenticated", config: { redirect: "/login" } },

@@ -59,6 +59,30 @@ Apps that do not declare any system capabilities are ignored.
 
 ---
 
+### App settings in My Settings
+
+An app can also contribute a **settings view** to the user's **My Settings** page.
+This is separate from system capabilities: it is per user, not platform level.
+
+Declare it in the app configuration:
+- `settingsEntry` – HTML entry (e.g. `settings.html`) whose root has
+  `data-app-option='{"main": "SettingsView"}'`
+- `settingsSortOrder` – optional, lower numbers first
+
+Behavior:
+- My Settings is a left-navigation page. **General** (theme, effects) is always first,
+  followed by one entry per app that declares `settingsEntry`, named after the app
+  (route `/my-settings/<appId>`).
+- The navigation response lists these apps in `settings` (`appId`, `appName`);
+  guests get an empty list.
+- UXP fetches the entry HTML from `GET /system/index/<appId>/settings` and mounts it
+  like the System Center view. The view is a leaf: UXP owns the router, the app
+  does not get sub-navigation (one entry per app).
+- The settings themselves are owned by the remote app and stored by its own BFF;
+  UXP only renders the UI. The view calls the app's BFF with the user's normal session.
+
+---
+
 ### Design intent
 
 System capabilities intentionally:

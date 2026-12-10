@@ -108,7 +108,7 @@ Dev server essentials:
 - serve `public/static/libs` at `/static/libs` (the development React/Emotion/Axios globals)
 
 Optional extras seen in other apps, only needed when used: `health.html` / `system.html`
-entries (UHN's `healthEntry` / `systemEntry`), an AJV alias, a `static/` folder.
+entries (`healthEntry` / `systemEntry`), a `settings.html` entry for a My Settings view (`settingsEntry`, see [System capabilities](./system_capabilities.md)), an AJV alias, a `static/` folder.
 
 ---
 
