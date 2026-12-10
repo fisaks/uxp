@@ -86,6 +86,28 @@ export type AppConfigData = {
     systemSortOrder?: number;
 
     /**
+     * Optional entry point used by UXP to mount the application's
+     * settings view inside the user's My Settings page.
+     *
+     * The settings view is rendered by UXP in a left-navigation entry named
+     * after the app. The settings themselves belong to the remote app
+     * (stored by its own BFF), UXP only renders the UI.
+     *
+     * The referenced HTML page should include a `data-app-option`
+     * attribute indicating the settings root component, e.g.:
+     *
+     *   data-app-option='{"main": "SettingsView"}'
+     *
+     * If not defined, the app has no entry in My Settings.
+     */
+    settingsEntry?: string;
+    /**
+     * Defines the sort order of the app in My Settings. Lower numbers appear first.
+     * If not defined, the app will be sorted alphabetically after the apps with defined sort order.
+     */
+    settingsSortOrder?: number;
+
+    /**
      * Additional options passed to the remote app via the root mount element.
      *
      * These are usually predefined in the remote app's `index.html`

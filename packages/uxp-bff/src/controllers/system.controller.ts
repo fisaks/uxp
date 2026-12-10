@@ -4,12 +4,14 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { QueryRunner } from "typeorm";
 import { RemoteAppService } from "../services/remote-app.service";
 
-export const GetSystemIndexSchema: SchemaValidate<undefined, undefined, { appIdentifier: string, type: "health" | "system" }> = {
+type SystemIndexType = "health" | "system" | "settings";
+
+export const GetSystemIndexSchema: SchemaValidate<undefined, undefined, { appIdentifier: string, type: SystemIndexType }> = {
     params: {
         type: "object",
         properties: {
             appIdentifier: { type: "string", maxLength: 50 },
-            type: { type: "string", enum: ["health", "system"] },
+            type: { type: "string", enum: ["health", "system", "settings"] },
         },
         required: ["appIdentifier", "type"],
     },
@@ -20,7 +22,7 @@ export class SystemController {
     @Route("get", "/system/index/:appIdentifier/:type", { authenticate: true, schema: GetSystemIndexSchema },)
     @UseQueryRunner()
     async getSystemIndex(
-        req: FastifyRequest<{ Params: { appIdentifier: string; type: "health" | "system" } }>,
+        req: FastifyRequest<{ Params: { appIdentifier: string; type: SystemIndexType } }>,
         reply: FastifyReply,
         queryRunner: QueryRunner
     ) {
@@ -30,7 +32,9 @@ export class SystemController {
 
         const targetUrl = type === "health"
             ? RemoteAppService.getTargetUrlForHealthEntry(config)
-            : RemoteAppService.getTargetUrlForSystemEntry(config);
+            : type === "settings"
+                ? RemoteAppService.getTargetUrlForSettingsEntry(config)
+                : RemoteAppService.getTargetUrlForSystemEntry(config);
         if (!targetUrl) {
             AppLogger.warn(req, { message: `No ${type} entry configured for remote app ${appIdentifier}` });
             throw new AppErrorV2({

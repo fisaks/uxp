@@ -1,11 +1,12 @@
 import { createSlice } from "@reduxjs/toolkit";
-import { NavigationRoute, NavigationTags, SystemAppMeta } from "@uxp/common";
+import { NavigationRoute, NavigationTags, SettingsAppMeta, SystemAppMeta } from "@uxp/common";
 import { fetchNavigation } from "./navigationThunk";
 
 export type NavigationState = {
     routes: NavigationRoute[];
     tags: NavigationTags;
     system: SystemAppMeta[];
+    settings: SettingsAppMeta[];
     pageLookup: Record<string, NavigationRoute["page"]>;
 };
 
@@ -13,7 +14,8 @@ const initialState: NavigationState = {
     routes: [],
     pageLookup: {},
     tags: {},
-    system: []
+    system: [],
+    settings: []
 };
 
 const navigationSlice = createSlice({
@@ -25,6 +27,7 @@ const navigationSlice = createSlice({
             state.routes = action.payload.routes ?? [];
             state.tags = action.payload.tags ?? {};
             state.system = action.payload.system ?? [];
+            state.settings = action.payload.settings ?? [];
             action.payload.routes.forEach((route) => {
                 if (route.page?.identifier) {
                     state.pageLookup[route.page.identifier] = route.page;

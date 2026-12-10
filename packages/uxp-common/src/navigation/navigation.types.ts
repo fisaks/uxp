@@ -4,6 +4,7 @@ export type NavigationResponse = {
     routes: NavigationRoute[];
     tags: NavigationTags;
     system: SystemAppMeta[];
+    settings: SettingsAppMeta[];
 };
 export type NavigationRoute = {
     routePattern: string;
@@ -30,4 +31,9 @@ export type SystemAppMeta = {
         health: boolean;
         systemPanel: boolean;
     };
+};
+
+export type SettingsAppMeta = {
+    appId: string;
+    appName: string;
 };

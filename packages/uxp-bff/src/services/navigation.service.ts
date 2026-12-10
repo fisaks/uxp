@@ -1,7 +1,7 @@
 import { getRequestContext, Token } from "@uxp/bff-common";
 
 
-import { AccessType, NavigationRoute, NavigationTags, SystemAppMeta, UserRole } from "@uxp/common";
+import { AccessType, NavigationRoute, NavigationTags, SettingsAppMeta, SystemAppMeta, UserRole } from "@uxp/common";
 import { QueryRunner } from "typeorm";
 import { AppEntity } from "../db/entities/AppEntity";
 import { RouteEntity } from "../db/entities/RouteEntity";
@@ -144,6 +144,34 @@ export class NavigationService {
         });
 
         return systemApps;
+    }
+
+    async getSettingsApps(): Promise<SettingsAppMeta[]> {
+        if (this.isGuest) {
+            return [];
+        }
+        const apps = await this.queryRunner.manager
+            .getRepository(AppEntity)
+            .find({
+                where: { isActive: true },
+                order: { name: "ASC" },
+            });
+
+        return apps
+            .filter((app) => Boolean(app.config?.settingsEntry))
+            .sort((a, b) => {
+                const aSort = a.config?.settingsSortOrder;
+                const bSort = b.config?.settingsSortOrder;
+                const aHas = typeof aSort === "number";
+                const bHas = typeof bSort === "number";
+
+                if (aHas && bHas) return aSort - bSort!;
+                if (aHas) return -1;
+                if (bHas) return 1;
+
+                return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+            })
+            .map((app) => ({ appId: app.identifier, appName: app.name }));
     }
 
 }

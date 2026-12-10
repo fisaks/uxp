@@ -31,6 +31,11 @@ const selectNavigationSystemApps = createSelector(
     navigationState => navigationState.system ?? []
 );
 
+export const selectSettingsApps = createSelector(
+    selectNavigationState,
+    navigationState => navigationState.settings ?? []
+);
+
 export const selectRoutesByIdentifierMap = createSelector(
     selectNavigationRoutes,
     (routes) => {
