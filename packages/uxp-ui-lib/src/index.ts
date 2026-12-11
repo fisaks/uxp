@@ -34,4 +34,5 @@ export * from "./util/browserErrorMessage";
 export * from "./util/processPatchUpdate";
 export * from "./util/SanitizedProps";
 export * from "./util/formatFileSize";
+export * from "./util/createRefreshingAxios";
 
