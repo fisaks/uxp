@@ -7,7 +7,7 @@
     "types": "build_types/vid.bff.d.ts",
     "keywords": [],
     "author": "",
-    "license": "ISC",
+    "license": "MIT",
     "scripts": {
         "build": "pnpm tsc --build",
         "dev": "tsx watch src/vid.bff.ts",

@@ -15,7 +15,7 @@
     },
     "keywords": [],
     "author": "",
-    "license": "ISC",
+    "license": "MIT",
     "peerDependencies": {
         "@emotion/react": "^11.13.5",
         "@emotion/styled": "^11.13.5",

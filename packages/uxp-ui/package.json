@@ -13,7 +13,7 @@
     },
     "keywords": [],
     "author": "",
-    "license": "ISC",
+    "license": "MIT",
     "dependencies": {
         "@emotion/cache": "^11.14.0",
         "@emotion/react": "^11.13.5",

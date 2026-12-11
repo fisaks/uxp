@@ -9,7 +9,7 @@
   ],
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "scripts": {
     "build": "pnpm tsc --build",
     "clean": "pnpm rimraf --glob -v dist tsconfig.tsbuildinfo",

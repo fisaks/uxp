@@ -13,7 +13,7 @@
     },
     "keywords": [],
     "author": "",
-    "license": "ISC",
+    "license": "MIT",
     "dependencies": {
         "@aud/common": "workspace:*",
         "@dnd-kit/core": "^6.3.1",

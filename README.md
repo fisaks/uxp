@@ -239,6 +239,12 @@ If you encounter any issues, check the logs for more information:
     ./mysql.sh
     ```
 
+## License
+
+UXP is released under the [MIT License](LICENSE).
+
+The exception is the images in `packages/uxp-ui/static/` (Star Wars and Witcher artwork). They belong to their respective owners, are not covered by the MIT license, and will be removed on request.
+
 ## Navigating the tmux Environment
 
 - **Detach the tmux Session:** Press `Ctrl+b` and then `d` to detach the session while leaving the processes running.
