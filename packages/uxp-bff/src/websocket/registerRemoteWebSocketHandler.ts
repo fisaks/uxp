@@ -10,6 +10,71 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 
 const RETRY_DELAY = 3000;
 
+// Frames the browser sends while the upstream is not connected are queued, up to these limits.
+const MAX_QUEUED_FRAMES = 1000;
+const MAX_QUEUED_BYTES = 1024 * 1024;
+const CLOSE_TRY_AGAIN_LATER = 1013;
+
+type QueuedFrame = { data: RawData | string; isBinary: boolean; size: number };
+
+const rawDataSize = (data: RawData): number => {
+    if (Array.isArray(data)) return data.reduce((sum, b) => sum + b.length, 0);
+    return data.byteLength;
+};
+
+/**
+ * Listens to the browser socket from the moment the route starts, so frames sent while the
+ * upstream is being looked up, authenticated, connected or reconnected are not lost.
+ */
+const createClientChannel = (clientSocket: WebSocket) => {
+    let upstream: WebSocket | undefined;
+    let closed = false;
+    const queue: QueuedFrame[] = [];
+    let queuedBytes = 0;
+
+    const sendFrame = (target: WebSocket, frame: QueuedFrame) => target.send(frame.data, { binary: frame.isBinary });
+
+    clientSocket.on("message", (data: RawData, isBinary: boolean) => {
+        const frame: QueuedFrame = { data: isBinary ? data : data.toString(), isBinary, size: rawDataSize(data) };
+        if (upstream && upstream.readyState === WebSocket.OPEN && queue.length === 0) {
+            sendFrame(upstream, frame);
+            return;
+        }
+        if (queue.length >= MAX_QUEUED_FRAMES || queuedBytes + frame.size > MAX_QUEUED_BYTES) {
+            queue.length = 0;
+            queuedBytes = 0;
+            clientSocket.close(CLOSE_TRY_AGAIN_LATER, "Too many queued messages");
+            return;
+        }
+        queue.push(frame);
+        queuedBytes += frame.size;
+    });
+    clientSocket.once("close", () => {
+        closed = true;
+        queue.length = 0;
+        queuedBytes = 0;
+    });
+
+    return {
+        isClosed: () => closed,
+        /** Forward everything queued so far to the (new) upstream, then forward live frames. */
+        attach: (socket: WebSocket) => {
+            upstream = socket;
+            while (queue.length > 0 && socket.readyState === WebSocket.OPEN) {
+                const frame = queue.shift()!;
+                queuedBytes -= frame.size;
+                sendFrame(socket, frame);
+            }
+        },
+        /** Upstream lost: queue frames until the next attach. */
+        detach: () => {
+            upstream = undefined;
+        },
+    };
+};
+
+type ClientChannel = ReturnType<typeof createClientChannel>;
+
 const activeSessions = new Map<string, Set<WebSocket>>();
 
 export function registerRemoteWebSocketHandler({ fastify: app, dataSource }: { fastify: FastifyInstance; dataSource: DataSource }) {
@@ -17,6 +82,7 @@ export function registerRemoteWebSocketHandler({ fastify: app, dataSource }: { f
         fastify.get("/ws-api/:appid", { websocket: true }, async (clientSocket, request) => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const appId = (request.params as any)?.appid;
+            const channel = createClientChannel(clientSocket);
             const app = await getRemoteApp(dataSource, appId);
 
             if (!app) {
@@ -50,7 +116,11 @@ export function registerRemoteWebSocketHandler({ fastify: app, dataSource }: { f
 
             }
 
-            const remoteSocket = await connectToRemoteApp(request, app, MAX_CONNECT_ATTEMPTS);
+            const remoteSocket = await connectToRemoteApp(request, app, MAX_CONNECT_ATTEMPTS, channel.isClosed);
+            if (channel.isClosed()) {
+                remoteSocket?.close();
+                return;
+            }
             if (!remoteSocket) {
                 return sendErrorAndClose(clientSocket, request, `uxp/remote_connection`,
                     {
@@ -66,7 +136,7 @@ export function registerRemoteWebSocketHandler({ fastify: app, dataSource }: { f
                 activeSessions.get(user.sessionId)!.add(clientSocket);
             }
 
-            return setupWebSocketProxy(clientSocket, remoteSocket, request, app);
+            return setupWebSocketProxy(clientSocket, remoteSocket, request, app, channel);
         });
     });
 }
@@ -96,18 +166,20 @@ const getClientIp = (request: FastifyRequest) => {
 }
 
 const sendErrorAndClose = (socket: WebSocket, request: FastifyRequest, action: string, errorDetail: ErrorDetail) => {
-    socket.send(
-        createErrorMessageResponse(request, action, errorDetail, undefined)
-    );
+    if (socket.readyState === WebSocket.OPEN) {
+        socket.send(
+            createErrorMessageResponse(request, action, errorDetail, undefined)
+        );
+    }
     closeSocket(socket);
 };
 
 
-const connectToRemoteApp = async (request: FastifyRequest, app: AppEntity, maxRetries = MAX_CONNECT_ATTEMPTS): Promise<WebSocket | null> => {
+const connectToRemoteApp = async (request: FastifyRequest, app: AppEntity, maxRetries = MAX_CONNECT_ATTEMPTS, isAborted: () => boolean = () => false): Promise<WebSocket | null> => {
     const wsurl = buildPath(app.baseUrl, app.config.contextPath, app.config.wsPath ?? "/ws-api");
     let attempt = 0;
     const name = app.name || "unknown";
-    while (attempt < maxRetries) {
+    while (attempt < maxRetries && !isAborted()) {
 
         AppLogger.info(request, { message: `Connecting to remote app ${name} WebSocket: ${wsurl}` });
 
@@ -145,6 +217,10 @@ const connectToRemoteApp = async (request: FastifyRequest, app: AppEntity, maxRe
 
                 ws.once("close", onClose);
             });
+            if (isAborted()) {
+                connectedSocket.close();
+                return null;
+            }
             return connectedSocket;
         } catch (error) {
             AppLogger.error(request, { message: `WebSocket connection to remote app ${name} attempt ${attempt + 1} failed`, error });
@@ -162,7 +238,7 @@ const connectToRemoteApp = async (request: FastifyRequest, app: AppEntity, maxRe
 };
 
 
-const createMessageForwarding = (sourceSocket: WebSocket, targetSocket: WebSocket) => {
+const createMessageForwarding = (targetSocket: WebSocket) => {
     return (message: RawData, isBinary: boolean) => {
         if (targetSocket.readyState === WebSocket.OPEN) {
             targetSocket.send(isBinary ? message : message.toString());
@@ -182,7 +258,7 @@ async function reconnectRemoteSocket(request: FastifyRequest, app: AppEntity, cl
             break;
         }
         AppLogger.warn(request, { message: `Reconnecting to remote WebSocket (attempt ${attempt}/${maxRetries})` });
-        const newSocket = await connectToRemoteApp(request, app, 1);
+        const newSocket = await connectToRemoteApp(request, app, 1, () => clientSocket.readyState !== WebSocket.OPEN);
 
         if (newSocket) return newSocket;
 
@@ -242,13 +318,12 @@ const setupPingPong = (socket: WebSocket, request: FastifyRequest, socketType: "
 }
 const CLIENT = 0, REMOTE = 1;
 
-function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, request: FastifyRequest, app: AppEntity) {
+function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, request: FastifyRequest, app: AppEntity, channel: ClientChannel) {
     const PING_INTERVAL = 30000; // Ping every 30 seconds
     const sockets = [setupPingPong(clientSocket, request, "client", app.name!), setupPingPong(remoteSocket, request, "remote", app.name!)];
 
     const messageHandlers = {
-        clientToRemote: createMessageForwarding(sockets[CLIENT].socket, sockets[REMOTE].socket),
-        remoteToClient: createMessageForwarding(sockets[REMOTE].socket, sockets[CLIENT].socket),
+        remoteToClient: createMessageForwarding(sockets[CLIENT].socket),
     };
 
     const sendPing = () => {
@@ -258,16 +333,16 @@ function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, r
     const pingInterval = setInterval(sendPing, PING_INTERVAL);
 
     const stopMessageForwarding = () => {
-        const [client, remote] = sockets;
+        const [, remote] = sockets;
         AppLogger.debug(request, { message: `Stopping message forwarding for remote app ${app.name}` });
-        client.socket.off("message", messageHandlers.clientToRemote);
+        channel.detach();
         remote.socket.off("message", messageHandlers.remoteToClient);
     }
     const startMessageForwarding = () => {
         AppLogger.debug(request, { message: `Starting message forwarding for remote app ${app.name}` });
-        const [client, remote] = sockets;
+        const [, remote] = sockets;
         remote.socket.on("message", messageHandlers.remoteToClient);
-        client.socket.on("message", messageHandlers.clientToRemote);
+        channel.attach(remote.socket);
     }
     const onRemoteError = (error: Error) => {
         AppLogger.error(request, { message: `Remote WebSocket error for remote app ${app.name}`, error });
@@ -319,12 +394,16 @@ function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, r
                     success: true,
                     action: "uxp/remote_connection",
                 }));
+            if (client.socket.readyState !== WebSocket.OPEN) {
+                newRemoteSocket.close();
+                closeSockets();
+                return;
+            }
             sockets[REMOTE].socket.removeAllListeners();
             const newRemote = setupPingPong(newRemoteSocket, request, "remote", app.name!);
             newRemote.socket.on("error", onRemoteError);
             sockets[REMOTE] = newRemote;
-            messageHandlers.clientToRemote = createMessageForwarding(client.socket, newRemote.socket);
-            messageHandlers.remoteToClient = createMessageForwarding(newRemote.socket, client.socket);
+            messageHandlers.remoteToClient = createMessageForwarding(client.socket);
             newRemote.socket.on("close", remoteClose);
             startMessageForwarding();
         } else {
