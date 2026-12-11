@@ -197,14 +197,13 @@ The `:key` parameter is validated against the `UXP_HEALTH_IDS` enum.
 
 ### Client side
 
-`UxpHealth` (React component, renders null) manages the WebSocket lifecycle:
+`UxpHealth` (React component, renders null) wraps a `WebSocketProvider` on the shell's `UxpBrowserWebSocketManager`:
 
-1. Registers `onMessage("uxp:health:snapshot")` handler
-2. Subscribes to `health/*` pattern via `uxp:subscribe` action
+1. The `uxp:health:snapshot` listener dispatches `healthSnapshotReceived` to Redux on each update
+2. The provider's `subscriptions` prop subscribes to the `health/*` pattern via `uxp:subscribe`. It is sent when the socket opens and again after every reconnect
 3. On subscribe, the server sends the current snapshot immediately
-4. Subsequent broadcasts arrive as the health state changes
-5. Dispatches `healthSnapshotReceived` to Redux on each update
-6. Cleanup on unmount removes all listeners
+4. Later broadcasts arrive as the health state changes
+5. On unmount the provider removes the listener and the subscription
 
 ### Subscription protocol
 

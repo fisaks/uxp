@@ -1,278 +1,230 @@
 # WebSocket Proxying
 
-This document describes how WebSocket traffic flows between the **browser**, **UXP**, and a **remote app**, and how the proxy is set up and kept healthy (auth, ping/pong, reconnection, and logout cleanup).
+How WebSocket traffic flows between the **browser**, **UXP** and a **remote app**, and how the connections are kept healthy (auth, queueing, ping/pong, reconnect, logout cleanup).
+
+A remote app never exposes its WebSocket directly to the browser. The browser connects to UXP, and UXP proxies the frames to the app.
 
 ---
 
-## High-level architecture
+## Overview
 
-A remote app never exposes its WebSocket directly to the browser.
+Each tab has one socket for the UXP shell and one socket per remote app in use, however many placements of the app (page, System Center panel, health) are mounted.
 
-Instead, the browser connects to UXP:
+```mermaid
+flowchart LR
+    subgraph tab["Browser tab"]
+        shell["UXP shell<br/>UxpBrowserWebSocketManager"]
+        appA["App A bundle<br/>BrowserWebSocketManager"]
+        appB["App B bundle<br/>BrowserWebSocketManager"]
+    end
+    subgraph bff["uxp-bff"]
+        localWs["/ws-api<br/>health, shell actions"]
+        proxyWs["/ws-api/:appid<br/>proxy"]
+    end
+    bffA["App A bff<br/>/ws-api"]
+    bffB["App B bff<br/>/ws-api"]
 
+    shell --- localWs
+    appA --- proxyWs
+    appB --- proxyWs
+    proxyWs --- bffA
+    proxyWs --- bffB
 ```
-Browser ──WS──▶ UXP: /ws-api/:appIdentifier ──WS──▶ Remote app: baseUrl + contextPath + wsPath
-```
 
-UXP acts as a **bidirectional WebSocket proxy**:
-- forwards messages in both directions
-- performs optional authentication gating
-- keeps the connections alive with ping/pong
-- attempts to reconnect to the remote app if the upstream WS drops
-- closes client sockets when the user logs out (session-based cleanup)
+The proxy opens one upstream socket per browser socket and forwards frames in both directions. It does not parse them.
 
 ---
 
-## Endpoints and URL building
+## Browser side
 
-### Browser-facing endpoint (UXP)
+`BrowserWebSocketManager` (one per app, in `uxp-ui-lib`) owns the socket of an app. Every `WebSocketProvider` makes its own `BrowserWebSocketClient` from the manager, so multiple mounted placements of the app (bundle) share the socket but keep their own listeners.
 
-UXP exposes a WebSocket endpoint:
-
-- `GET /ws-api/:appid` (Fastify WebSocket route)
-
-This is the **only** URL the browser needs.
-
-### Upstream endpoint (remote app)
-
-UXP connects to the remote app WebSocket by constructing:
-
+```mermaid
+flowchart TB
+    subgraph Page["Placement: page"]
+        PP["WebSocketProvider"] --> PC["Client<br/>own listeners, own Redux store"]
+    end
+    subgraph Drawer["Placement: system drawer"]
+        DP["WebSocketProvider"] --> DC["Client<br/>own listeners, own Redux store"]
+    end
+    PC --> Conn
+    DC --> Conn
+    subgraph Mgr["BrowserWebSocketManager (one per app in tab)"]
+        Conn["WebSocketConnection<br/>subscription table, pending requests, reconnect"]
+    end
+    Conn <-->|one socket| Proxy["uxp-bff /ws-api/:appid"]
 ```
-buildPath(app.baseUrl, app.config.contextPath, app.config.wsPath ?? "/ws-api")
+
+- **Pushes** are delivered to every client that listens for the action. Each placement has its own store, so each needs the data.
+- **Requests** (`sendMessageAsync`) are answered by id on the connection.
+- **Code outside React** (for example Redux thunks) sends through `manager.sendMessage`.
+- **The socket** opens when the first client attaches, and closes shortly after the last one detaches.
+
+### Subscriptions
+
+Subscribe with the `subscriptions` prop of `WebSocketProvider` or with `useWebSocketSubscription`. A subscription is identified by action plus payload.
+
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant A as Client A (page)
+    participant B as Client B (drawer)
+    participant C as WebSocketConnection
+    participant S as App bff
+
+    A->>C: subscribe(x:subscribe, payload)
+    C->>S: x:subscribe (count 1)
+    S-->>A: snapshot
+    B->>C: subscribe(x:subscribe, same payload)
+    C->>S: x:subscribe again (count 2)
+    S-->>B: snapshot
+    Note over C,S: every subscribe is sent, so each placement gets its own snapshot
+    A->>C: unsubscribe
+    Note over C: count 1, nothing sent
+    B->>C: unsubscribe
+    C->>S: x:unsubscribe (count 0)
 ```
 
-So the upstream URL is effectively:
-
-```
-baseUrl + contextPath + (wsPath or "/ws-api")
-```
+- `x:subscribe` gets `x:unsubscribe` at count 0. Other actions are not unsubscribed unless `unsubscribeAction` is given.
+- All active subscriptions are sent again after every reconnect of the browser socket and after the remote app comes back (`remote_up`), because the app forgets them with its socket.
+- Server side, subscriptions belong to the socket, not to the user.
 
 ---
 
 ## Connection setup in UXP
 
-When a client connects to `GET /ws-api/:appid`, UXP does:
+For `GET /ws-api/:appid` the proxy:
 
-1. **Resolve the app**
-   - Reads `appid` from route params
-   - Looks up the remote app from the database (`AppEntity`)
-   - If not found → send an error message and close the socket.
+1. Starts listening to the browser socket right away and queues frames that arrive before the upstream is ready (see below).
+2. Looks up the app (`AppEntity`). Unknown app: error message and close.
+3. Verifies the access token cookie when present. Without a user and without `app.config.wsPublic` it sends `UNAUTHORIZED` and closes.
+4. Connects upstream, up to 3 attempts. The upstream URL is `baseUrl + contextPath + (wsPath ?? "/ws-api")`. It forwards `cookie`, `user-agent` and `x-forwarded-for` (real IP appended).
+5. If the browser left meanwhile, closes the new upstream socket and stops.
+6. Registers the socket under `user.sessionId` (logout cleanup) and starts forwarding. Queued frames are sent first, in order.
 
-2. **Authenticate (optional)**
-   - If the request contains the access token cookie, UXP calls `request.jwtVerify()`.
-   - On success, `request.user` is available as a `Token`.
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant B as Browser
+    participant P as uxp-bff proxy
+    participant A as App bff
 
-3. **Enforce public/private WS access**
-   - If the user is unauthenticated and the app is **not** configured as public (`!app.config.wsPublic`)
-     → UXP sends `UNAUTHORIZED` and closes.
-   - If `wsPublic` is enabled, guests can connect.
+    B->>P: WS upgrade
+    B->>P: first frames (subscribe)
+    Note over P: frames queued
+    P->>P: app lookup, jwtVerify
+    P->>A: connect (cookie forwarded)
+    A-->>P: open
+    P->>A: queued frames, in order
+    A-->>P: snapshot
+    P-->>B: snapshot
+    Note over B,A: from here frames are forwarded as they arrive
+```
 
-4. **Connect to the remote app WebSocket**
-   - UXP opens its own WS client connection to the remote app.
-   - It forwards some request context via headers:
-     - `cookie` (so the remote app can verify the same auth token)
-     - `user-agent`
-     - `x-forwarded-for` (appends the real IP to any existing chain)
+### Frame queue
 
-5. **Register the client socket under the session**
-   - If `user.sessionId` exists, UXP stores `clientSocket` under:
-     - `activeSessions: Map<sessionId, Set<WebSocket>>`
-   - This enables logout cleanup (closing all sockets in the session).
+While the upstream is not connected (setup and upstream reconnect) browser frames wait in a queue of at most 1000 frames or 1 MB. When the limit is exceeded the browser socket is closed with `1013`, and the browser reconnects.
 
-6. **Start the proxy**
-   - UXP calls `setupWebSocketProxy(clientSocket, remoteSocket, request, app)`.
+### The app side
 
----
-
-## Bidirectional message forwarding
-
-Once proxying starts, UXP attaches message listeners:
-
-- **client → remote**
-- **remote → client**
-
-Forwarding preserves the “binary vs text” distinction:
-
-- If `isBinary === true`, the raw frame is forwarded as-is.
-- Otherwise, the message is forwarded as a string.
-
-This proxy layer does not interpret application payloads. It forwards frames.
+`registerLocalWebSocketHandlers` (in `uxp-bff-common`) attaches its `message` handler as soon as the connection is accepted. Each message waits for the token verification to finish, so frames sent right after open are handled in order. Then it stores `{ socket, user, requestMeta }` in the `ServerWebSocketManager` and dispatches by `action`. Each action declares whether it needs authentication, which roles, and an optional payload validation. The proxy may let a connection through, but the app still enforces action-level security.
 
 ---
 
-## Health monitoring with ping/pong
+## Upstream drop and recovery
 
-### UXP ping policy
+When only the upstream socket drops, the browser socket stays open.
 
-UXP runs a ping loop on **both sockets**:
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant B as Browser
+    participant P as uxp-bff proxy
+    participant A as App bff
 
-- `PING_INTERVAL = 30000` (30s)
-- For each socket:
-  - send `ping()`
-  - wait up to `PONG_TIMEOUT = 10000` (10s)
-  - if no pong arrives → close that socket
+    A--xP: upstream closed
+    P-->>B: uxp/remote_connection DISCONNECTED
+    Note over B: UI shows "remote recovering", frames queue in the proxy
+    loop up to 5 attempts, increasing delay
+        P->>A: connect
+    end
+    A-->>P: open
+    P-->>B: uxp/remote_connection success
+    P->>A: queued frames
+    Note over B: remote_up, active subscriptions are sent again
+    B->>P: subscribe (replay)
+    P->>A: subscribe
+    A-->>B: snapshots
+```
 
-This detects dead connections quickly and forces a teardown/reconnect path.
+If all attempts fail, the proxy closes the browser socket and the browser reconnects with backoff.
 
-### Remote app ping policy (and why it differs)
+### Expired access token
 
-The remote app WebSocket handler also sets up its own ping/pong logic, but with a slightly longer cadence:
+The upstream reconnect reuses the cookie of the original upgrade, and the access token has a limited lifetime. Before each attempt the proxy checks the token. If it has expired, it closes the browser socket with code `4001` instead of reconnecting upstream.
 
-- `PING_INTERVAL = 45000` (45 seconds)
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant B as Browser
+    participant P as uxp-bff proxy
+    participant A as App bff
 
-Key behavior:
+    A--xP: upstream closed
+    Note over P: access token expired
+    P-->>B: close 4001
+    B->>B: POST /api/refresh-token
+    B->>P: new WS upgrade (fresh cookie)
+    P->>A: connect
+    Note over B: subscriptions are sent again
+```
 
-- If the remote app **receives a ping from the client side (UXP)**,  
-  it **stops sending its own automatic pings**.
-- From that point on, UXP becomes the primary liveness driver for the connection.
-
-This avoids *dueling ping loops* between UXP and the remote app and ensures that
-only one side actively controls connection health when running inside UXP.
-
-Importantly, this logic also enables **standalone operation**:
-
-- When the remote app is run **without UXP**, no external pings are received
-- The remote app continues sending its own pings
-- Ping/pong liveness monitoring still works correctly
-
-This adaptive behavior allows the same WebSocket implementation to function
-both:
-- behind the UXP WebSocket proxy, and
-- when the app is accessed directly, without special-case code.
----
-
-## Remote app disconnect + automatic upstream reconnection
-
-If the remote app WS closes unexpectedly, UXP:
-
-1. Stops forwarding messages temporarily.
-2. Notifies the browser (via the same client socket) using a control message:
-
-- action: `uxp/remote_connection`
-- error code: `DISCONNECTED`
-
-3. Attempts to reconnect to the remote app:
-   - up to `MAX_RECONNECT_ATTEMPTS = 5`
-   - with increasing delays (`RETRY_DELAY * attempt`)
-
-4. If reconnect succeeds:
-   - UXP sends a success `uxp/remote_connection` message
-   - swaps in the new remote socket
-   - rebinds message forwarding
-   - resumes proxying
-
-5. If reconnect fails:
-   - UXP closes the client socket
-
-This means the browser connection can stay alive while UXP recovers the upstream connection.
+The browser reconnects on any close code other than `1000`: it waits with exponential backoff (limited number of attempts) and refreshes the token before each attempt. A refresh the server rejects (`401`) ends the reconnecting.
 
 ---
 
-## Browser-side behavior during proxy reconnects
+## Keepalive
 
-On the browser side, the `BrowserWebSocketManager` (one per app and tab, shared by all placements of the app through
-per-placement clients) reacts to connection changes:
+The proxy pings **both** sockets at a fixed interval and closes a socket that does not answer in time.
 
-- If the WS closes abnormally (not code `1000`), it schedules reconnection with exponential backoff.
-- It also listens for the `uxp/remote_connection` action:
-  - if it receives a failure with `DISCONNECTED` → it can surface “remote recovering”
-  - if it receives a success → it can surface “remote up”; after a failure it also replays the active subscriptions, because the remote app forgot them with its socket
-- It replays the active subscriptions after every reconnect of the browser socket.
-
-This creates a two-layer resilience model:
-
-- **Browser** reconnects when the UXP socket itself drops
-- **UXP** reconnects when only the upstream remote socket drops
+The app's own handler pings at a longer interval, but stops as soon as it receives a ping from the other side. Behind UXP the proxy drives liveness. Run standalone, the app keeps pinging, with no special case in the code.
 
 ---
 
-## Authentication and authorization on the remote app
+## Message formats
 
-The remote app’s `registerLocalWebSocketHandlers`:
+Both ends handle two frame types, and the proxy forwards both unchanged:
 
-- extracts and verifies the access token from the `ACCESS_TOKEN` cookie
-- stores `{ socket, user, requestMeta }` in a `GenericServerWebSocketManager`
-- dispatches messages by `action` using a preloaded handler map
-
-Each action can declare:
-- whether authentication is required
-- which roles are required
-- optional payload validation (custom validate or AJV schema)
-- optional QueryRunner usage for DB operations
-
-So even if the proxy allows a connection, **the remote app still enforces action-level security**.
+- **Text:** JSON `{ action, id?, payload }`.
+- **Binary:** `MAGIC_BINARY_PREFIX`, header length, JSON header (action, id, payload), then the binary payload.
 
 ---
 
-## Message format support: string and binary
+## Logout cleanup
 
-Both ends support:
-
-### String messages
-JSON objects like:
-
-- `{ action, id?, payload }`
-
-### Binary messages
-Frames that begin with a magic prefix (`MAGIC_BINARY_PREFIX`) followed by:
-
-- a header length
-- JSON header (action/id/payload)
-- remaining bytes as binary payload
-
-The remote app parses this and passes binary payload separately to handlers.
-The browser does the symmetric parsing and dispatch.
-
-UXP forwards frames transparently (it does not parse them).
-
----
-
-## Logout cleanup (closing WS on session end)
-
-UXP tracks active client sockets by `sessionId`.
-
-When a user logs out, UXP can call:
-
-- `closeAllActiveWebSockets(sessionId)`
-
-This:
-- closes all sockets associated with that session
-- removes the session entry from the map
-
-This prevents “zombie” WebSockets from living forever after logout.
+The proxy keeps browser sockets per session in `activeSessions: Map<sessionId, Set<WebSocket>>`. On logout `closeAllActiveWebSockets(sessionId)` closes them all.
 
 ---
 
 ## Setup checklist
 
-To enable WS proxying for a remote app:
-
-1. **UXP must have the app configured**
-   - `AppEntity.baseUrl`
-   - `app.config.contextPath`
-   - `app.config.wsPath` (optional; defaults to `/ws-api`)
-   - `app.config.wsPublic` (optional; allow guests)
-
-2. **Remote app must expose a WS server**
-   - typically mounted at `/ws-api` under its context path
-   - must accept cookies for auth (same token cookie forwarded by UXP)
-
-3. **Browser must connect via UXP**
-   - URL: `/ws-api/:appIdentifier`
-   - remote apps should derive that from config (`data-ws-path` rewritten by UXP)
+1. UXP has the app configured: `AppEntity.baseUrl`, `config.contextPath`, optional `config.wsPath` (default `/ws-api`), optional `config.wsPublic` (allow guests).
+2. The app exposes a WebSocket (usually `/ws-api` under its context path) and accepts the token cookie.
+3. The app's browser code uses the `data-ws-path` that UXP rewrites to `/ws-api/:appIdentifier`.
 
 ---
 
-## Notes and intentional design choices
+## Design notes
 
-- **Proxy is “dumb” by design:** UXP does not interpret app actions; it only forwards frames.
-- **Resilience is layered:** UXP handles upstream reconnect; browser handles portal reconnect.
-- **Security is layered:** UXP can gate guest access; remote app enforces per-action auth/roles.
-- **Keepalive is centralized:** UXP pings both sockets; remote app backs off if UXP is pinging.
+- The proxy is dumb: it forwards frames and never interprets actions.
+- Resilience is layered: UXP recovers the upstream socket, the browser recovers its own socket.
+- Security is layered: UXP gates guests, the app enforces per-action auth and roles.
 
 ---
 
-## Codes
-- [UXP WebSocket Handler](https://github.com/fisaks/uxp/blob/22b291d2bfac4a3580fcf8feca614e0258a46e37/packages/uxp-bff/src/websocket/registerRemoteWebSocketHandler.ts)
-- [Remote App WebSocket Handler](https://github.com/fisaks/uxp/blob/22b291d2bfac4a3580fcf8feca614e0258a46e37/packages/uxp-bff-common/src/websocket/registerLocalWebSocketHandlers.ts)
-- [Browser WebSocket Handler](https://github.com/fisaks/uxp/blob/22b291d2bfac4a3580fcf8feca614e0258a46e37/packages/uxp-ui-lib/src/features/websocket/BrowserWebSocketManager.ts)
+## Code
+
+- Proxy: `packages/uxp-bff/src/websocket/registerRemoteWebSocketHandler.ts`
+- App side: `packages/uxp-bff-common/src/websocket/registerLocalWebSocketHandlers.ts`
+- Browser: `packages/uxp-ui-lib/src/features/websocket/` (`BrowserWebSocketManager`, `BrowserWebSocketClient`, `WebSocketConnection`, `WebSocketProvider`, `useWebSocketSubscription`)
+- UXP shell socket: `packages/uxp-ui/src/app/UxpBrowserWebSocketManager.ts`
