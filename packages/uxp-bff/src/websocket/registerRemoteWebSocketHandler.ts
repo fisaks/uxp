@@ -14,6 +14,9 @@ const RETRY_DELAY = 3000;
 const MAX_QUEUED_FRAMES = 1000;
 const MAX_QUEUED_BYTES = 1024 * 1024;
 const CLOSE_TRY_AGAIN_LATER = 1013;
+// Custom close code: the access token the upstream connection was opened with has expired. The browser
+// reconnects on any non-1000 code and refreshes its token first, so the new connection is authenticated.
+const CLOSE_TOKEN_EXPIRED = 4001;
 
 type QueuedFrame = { data: RawData | string; isBinary: boolean; size: number };
 
@@ -251,11 +254,22 @@ const closeSocket = (socket: WebSocket) => {
     }
 }
 
+/** The upstream reconnect replays the cookie from the original upgrade, so it is only usable until that token expires. */
+const isTokenExpired = (request: FastifyRequest): boolean => {
+    const exp = (request.user as (Token & { exp?: number }) | undefined)?.exp;
+    return typeof exp === "number" && exp * 1000 <= Date.now();
+};
+
 async function reconnectRemoteSocket(request: FastifyRequest, app: AppEntity, clientSocket: WebSocket, maxRetries = MAX_RECONNECT_ATTEMPTS) {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         if (clientSocket.readyState !== WebSocket.OPEN) {
             AppLogger.warn(request, { message: `Client socket also closed stopping reconnection attemtps` });
             break;
+        }
+        if (isTokenExpired(request)) {
+            AppLogger.info(request, { message: `Access token expired, closing client so it reconnects with a fresh token` });
+            clientSocket.close(CLOSE_TOKEN_EXPIRED, "Access token expired");
+            return null;
         }
         AppLogger.warn(request, { message: `Reconnecting to remote WebSocket (attempt ${attempt}/${maxRetries})` });
         const newSocket = await connectToRemoteApp(request, app, 1, () => clientSocket.readyState !== WebSocket.OPEN);
