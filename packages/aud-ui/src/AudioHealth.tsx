@@ -6,13 +6,11 @@ import React, { useCallback, useEffect, useMemo } from "react";
 import {
     AudioAppErrorHandler,
     AudioAppWebSocketResponseListener,
-    AudioHealthBrowserWebSocketManager,
+    AudioAppBrowserWebSocketManager,
 } from "./app/AudioBrowserWebSocketManager";
 
 const APP_ID = "aud";
 const CHECK_INTERVAL_MS = 30_000;
-// The first check waits until the connection through the UXP proxy has settled, as the page does before it subscribes.
-const FIRST_CHECK_DELAY_MS = 500;
 
 const AUDIO_SERVER_ERROR: HealthItem = {
     id: "audio-server",
@@ -92,7 +90,7 @@ const IGNORE_ERROR: AudioAppErrorHandler = () => true;
  * The items have no timestamp, so UXP only shows a notice when a severity or a message changes.
  */
 const AudioHealth: React.FC = () => {
-    const ws = useMemo(() => AudioHealthBrowserWebSocketManager.getInstance(), []);
+    const ws = useMemo(() => AudioAppBrowserWebSocketManager.getInstance(), []);
 
     const check = useCallback(async () => {
         const report = (items: HealthItem[]) =>
@@ -115,10 +113,6 @@ const AudioHealth: React.FC = () => {
         }
     }, [ws]);
 
-    const checkSoon = useCallback(() => {
-        setTimeout(check, FIRST_CHECK_DELAY_MS);
-    }, [check]);
-
     useEffect(() => {
         const timer = setInterval(check, CHECK_INTERVAL_MS);
         return () => clearInterval(timer);
@@ -129,7 +123,7 @@ const AudioHealth: React.FC = () => {
             wsInstance={ws}
             listeners={NO_LISTENERS}
             onError={IGNORE_ERROR}
-            onConnect={checkSoon}
+            onConnect={check}
         >
             {null}
         </WebSocketProvider>

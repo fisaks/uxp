@@ -1,15 +1,15 @@
 import React from "react";
 import { AudioAppActionPayloadRequestMap, AudioAppActionPayloadResponseMap } from "@aud/common";
 import {
-    BrowserWebSocketManager,
     OnConnectListener,
+    ProviderSubscription,
     ReconnectDetails,
     ReconnectListener,
     ReconnectOverlay,
     WebSocketProvider,
 } from "@uxp/ui-lib";
 import { useCallback, useMemo, useState } from "react";
-import { AudioAppErrorHandler, AudioAppWebSocketResponseListener } from "./app/AudioBrowserWebSocketManager";
+import { AudioAppBrowserWebSocketManager, AudioAppErrorHandler, AudioAppWebSocketResponseListener } from "./app/AudioBrowserWebSocketManager";
 import { amplifierStateReceived } from "./features/amplifier/amplifierSlice";
 import { chromecastStateReceived } from "./features/chromecast/chromecastSlice";
 import { connectionLost, connectionReady } from "./features/connection/connectionSlice";
@@ -17,18 +17,24 @@ import { playerPositionReceived, playerStateReceived } from "./features/player/p
 import { contentChanged } from "./features/shared/requestCacheSlice";
 import { useAppDispatch } from "./hooks";
 
+// The server keeps subscriptions until the socket closes, so there is nothing to unsubscribe.
+const SUBSCRIPTIONS: ProviderSubscription<AudioAppActionPayloadRequestMap>[] = [
+    { action: "amplifier_subscribe", payload: {} },
+    { action: "chromecast_subscribe", payload: {} },
+    { action: "player_subscribe", payload: {} },
+    { action: "content_subscribe", payload: {} },
+];
+
 type WebSocketConfigProps = {
-    /** The connection to use: the one of the page or the one of the System Center panel. */
-    getWebSocket: () => BrowserWebSocketManager<AudioAppActionPayloadRequestMap, AudioAppActionPayloadResponseMap>;
     /** The overlay covers the whole screen, so the System Center panel leaves it to the page. */
     reconnectOverlay?: boolean;
     children: React.ReactNode;
 };
 
-export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ getWebSocket, reconnectOverlay = true, children }) => {
+export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ reconnectOverlay = true, children }) => {
     const dispatch = useAppDispatch();
     const [reconnectDetails, setReconnectDetails] = useState<ReconnectDetails | undefined>(undefined);
-    const ws = useMemo(getWebSocket, [getWebSocket]);
+    const ws = useMemo(() => AudioAppBrowserWebSocketManager.getInstance(), []);
 
     const listeners: AudioAppWebSocketResponseListener = useMemo(
         () => ({
@@ -71,17 +77,9 @@ export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ getWebSocket, 
         return true;
     }, []);
 
-    // onConnect fires on the initial connection and on every reconnect, and the server forgets subscriptions with the socket.
     const onConnect: OnConnectListener = useCallback(() => {
-        // Messages are delayed so the connection through the UXP proxy has settled (same as the UHN app).
-        setTimeout(() => {
-            dispatch(connectionReady());
-            ws.sendMessage({ action: "amplifier_subscribe", payload: {} });
-            ws.sendMessage({ action: "chromecast_subscribe", payload: {} });
-            ws.sendMessage({ action: "player_subscribe", payload: {} });
-            ws.sendMessage({ action: "content_subscribe", payload: {} });
-        }, 500);
-    }, [ws, dispatch]);
+        dispatch(connectionReady());
+    }, [dispatch]);
 
     const onReconnect: ReconnectListener = useCallback(
         (details) => {
@@ -105,6 +103,7 @@ export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ getWebSocket, 
                 onError={onError}
                 reconnectListener={onReconnect}
                 onConnect={onConnect}
+                subscriptions={SUBSCRIPTIONS}
             >
                 {children}
             </WebSocketProvider>

@@ -185,6 +185,11 @@ documented yet; this section will be filled in when `aud` is deployed.
   catch-all `/xyz/` rule and the WebSocket never reaches the BFF.
 - `devserver.sh` sources `.env.dev` as a shell file, so a value with spaces must be quoted
   (`NAME="a b"`), or sourcing fails. dotenv, which the BFFs use, accepts the quotes.
-- A BFF that subscribes clients to live data should subscribe in the `onConnect` listener of
-  `WebSocketProvider` (it fires on the first connection and on every reconnect), with a short
-  delay so the connection through the UXP proxy has settled, as `uhn-ui` does.
+- Live data is subscribed with the `subscriptions` prop of `WebSocketProvider` (or `useWebSocketSubscription`
+  in a component). Subscriptions are sent when the connection opens, replayed after every reconnect and after
+  the remote app comes back, and need no delay. An action named `x:subscribe` gets `x:unsubscribe` when the
+  last placement leaves; other actions are never unsubscribed (pass `unsubscribeAction` to change that).
+- All placements of an app in one tab (page, System Center panel, health) share one socket: use the app's single
+  `BrowserWebSocketManager` subclass in every `WebSocketProvider`. Each provider makes its own client, so each
+  placement gets its own listeners and its own snapshot, and the socket closes when the last one unmounts.
+  Code outside React can still send with the manager (`manager.sendMessage`).

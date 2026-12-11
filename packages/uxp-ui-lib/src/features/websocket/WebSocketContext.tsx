@@ -1,12 +1,12 @@
 import { createContext, useContext } from "react";
-import { BrowserWebSocketManager } from "./BrowserWebSocketManager";
+import { BrowserWebSocketClient } from "./BrowserWebSocketClient";
 import { WebSocketAction } from "@uxp/common";
 
 interface WebSocketContextType<
     ActionPayloadRequestMap extends { [K in WebSocketAction<ActionPayloadRequestMap>]: ActionPayloadRequestMap[K] },
     ActionPayloadResponseMap extends { [K in WebSocketAction<ActionPayloadResponseMap>]: ActionPayloadResponseMap[K] }
 > {
-    wsInstance: BrowserWebSocketManager<ActionPayloadRequestMap, ActionPayloadResponseMap>;
+    client: BrowserWebSocketClient<ActionPayloadRequestMap, ActionPayloadResponseMap>;
 }
 
 export const WebSocketContext = createContext<WebSocketContextType<any, any> | undefined>(undefined);
@@ -19,5 +19,5 @@ export const useWebSocketContext = <
     if (!context) {
         throw new Error("useWebSocketContext must be used within a WebSocketProvider");
     }
-    return context.wsInstance as BrowserWebSocketManager<ActionPayloadRequestMap, ActionPayloadResponseMap>;
+    return context.client as BrowserWebSocketClient<ActionPayloadRequestMap, ActionPayloadResponseMap>;
 };

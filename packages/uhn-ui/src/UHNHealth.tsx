@@ -2,7 +2,7 @@
 import { getUxpWindow } from "@uxp/ui-lib";
 import React, { useCallback, useMemo } from "react";
 import { HealthWebSocketConfig } from "./HealthWebSocketConfig";
-import { UHNHealthErrorHandler, UHNHealthWebSocketResponseListener } from "./app/UHNHealthBrowserWebSocketManager";
+import { UHNHealthErrorHandler, UHNHealthWebSocketResponseListener } from "./app/UHNHealthWebSocket";
 
 const UHNHealth: React.FC = () => {
 

@@ -1,11 +1,13 @@
-import { WebSocketProvider } from "@uxp/ui-lib";
-import { CastSessionSnapshot } from "@vid/common";
+import { ProviderSubscription, WebSocketProvider } from "@uxp/ui-lib";
+import { CastSessionSnapshot, VideoAppActionPayloadRequestMap } from "@vid/common";
 import React, { useCallback, useMemo, useRef } from "react";
 import {
     VideoAppBrowserWebSocketManager,
     VideoAppErrorHandler,
     VideoAppWebSocketResponseListener,
 } from "../../app/VideoBrowserWebSocketManager";
+
+const SUBSCRIPTIONS: ProviderSubscription<VideoAppActionPayloadRequestMap>[] = [{ action: "cast_subscribe", payload: {} }];
 
 type GroupFollowerProps = {
     groupId: string;
@@ -38,13 +40,8 @@ export const GroupFollower: React.FC<GroupFollowerProps> = ({ groupId, onRow }) 
         return true;
     }, []);
 
-    // onConnect fires on the first connection and on every reconnect, and the server forgets subscriptions with the socket.
-    const onConnect = useCallback(() => {
-        setTimeout(() => ws.sendMessage({ action: "cast_subscribe", payload: {} }), 500);
-    }, [ws]);
-
     return (
-        <WebSocketProvider wsInstance={ws} listeners={listeners} onError={onError} onConnect={onConnect}>
+        <WebSocketProvider wsInstance={ws} listeners={listeners} onError={onError} subscriptions={SUBSCRIPTIONS}>
             {null}
         </WebSocketProvider>
     );

@@ -1,4 +1,4 @@
-import { BrowserWebSocketManager, WebSocketProvider } from "@uxp/ui-lib";
+import { ProviderSubscription, WebSocketProvider } from "@uxp/ui-lib";
 import { VideoAppActionPayloadRequestMap, VideoAppActionPayloadResponseMap } from "@vid/common";
 import React, { useCallback, useMemo } from "react";
 import {
@@ -22,18 +22,25 @@ import { serverStateReceived } from "../upload/uploadSlice";
 import { resumeApi } from "../resume/resume.api";
 import { castStateReceived } from "./castSlice";
 
-const getPageWebSocket = () => VideoAppBrowserWebSocketManager.getInstance();
+// The server keeps subscriptions until the socket closes, so there is nothing to unsubscribe. movie_copy_jobs is a request, asked again after every reconnect.
+const SUBSCRIPTIONS: ProviderSubscription<VideoAppActionPayloadRequestMap>[] = [
+    { action: "cast_subscribe", payload: {} },
+    { action: "chromecasts_subscribe", payload: {} },
+    { action: "library_subscribe", payload: {} },
+    { action: "agents_subscribe", payload: {} },
+    { action: "subtitles_subscribe", payload: {} },
+    { action: "resume_subscribe", payload: {} },
+    { action: "movie_copy_jobs", payload: {}, unsubscribeAction: null },
+];
 
 type CastProviderProps = {
-    /** The connection to use: the one of the page (default) or the one of the System Center panel. */
-    getWebSocket?: () => BrowserWebSocketManager<VideoAppActionPayloadRequestMap, VideoAppActionPayloadResponseMap>;
     children: React.ReactNode;
 };
 
 /** Keeps the cast state and the state of the Chromecasts in the store live: the BFF pushes it over the WebSocket, and tells the uploader when an upload is done. The state of the player tab is kept live too. */
-export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPageWebSocket, children }) => {
+export const CastProvider: React.FC<CastProviderProps> = ({ children }) => {
     const dispatch = useAppDispatch();
-    const ws = useMemo(getWebSocket, [getWebSocket]);
+    const ws = useMemo(() => VideoAppBrowserWebSocketManager.getInstance(), []);
 
     const listeners: VideoAppWebSocketResponseListener = useMemo(
         () => ({
@@ -80,22 +87,8 @@ export const CastProvider: React.FC<CastProviderProps> = ({ getWebSocket = getPa
         [dispatch]
     );
 
-    // onConnect fires on the first connection and on every reconnect, and the server forgets subscriptions with the socket.
-    const onConnect = useCallback(() => {
-        // Delayed so the connection through the UXP proxy has settled (same as the AUD app).
-        setTimeout(() => {
-            ws.sendMessage({ action: "cast_subscribe", payload: {} });
-            ws.sendMessage({ action: "chromecasts_subscribe", payload: {} });
-            ws.sendMessage({ action: "library_subscribe", payload: {} });
-            ws.sendMessage({ action: "agents_subscribe", payload: {} });
-            ws.sendMessage({ action: "subtitles_subscribe", payload: {} });
-            ws.sendMessage({ action: "resume_subscribe", payload: {} });
-            ws.sendMessage({ action: "movie_copy_jobs", payload: {} });
-        }, 500);
-    }, [ws]);
-
     return (
-        <WebSocketProvider wsInstance={ws} listeners={listeners} onError={onError} onConnect={onConnect}>
+        <WebSocketProvider wsInstance={ws} listeners={listeners} onError={onError} subscriptions={SUBSCRIPTIONS}>
             <BrowserPlayerListener />
             {children}
         </WebSocketProvider>

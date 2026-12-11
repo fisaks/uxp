@@ -170,12 +170,14 @@ This means the browser connection can stay alive while UXP recovers the upstream
 
 ## Browser-side behavior during proxy reconnects
 
-On the browser side, the `BrowserWebSocketManager` reacts to connection changes:
+On the browser side, the `BrowserWebSocketManager` (one per app and tab, shared by all placements of the app through
+per-placement clients) reacts to connection changes:
 
 - If the WS closes abnormally (not code `1000`), it schedules reconnection with exponential backoff.
 - It also listens for the `uxp/remote_connection` action:
   - if it receives a failure with `DISCONNECTED` → it can surface “remote recovering”
-  - if it receives a success → it can surface “remote up”
+  - if it receives a success → it can surface “remote up”; after a failure it also replays the active subscriptions, because the remote app forgot them with its socket
+- It replays the active subscriptions after every reconnect of the browser socket.
 
 This creates a two-layer resilience model:
 

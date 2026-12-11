@@ -11,7 +11,7 @@ import {
     Typography,
 } from '@mui/material';
 import React, { useEffect, useRef, useState } from 'react';
-import { ReconnectDetails } from '../../features/websocket/BrowserWebSocketManager';
+import { ReconnectDetails } from '../../features/websocket/webSocket.types';
 import { useSafeState } from '../../hooks/useSafeState';
 
 interface ReconnectOverlayProps {

@@ -1,4 +1,4 @@
-import { OnConnectListener, ReconnectDetails, ReconnectListener, ReconnectOverlay, WebSocketProvider } from "@uxp/ui-lib";
+import { ProviderSubscription, ReconnectDetails, ReconnectListener, ReconnectOverlay, WebSocketProvider } from "@uxp/ui-lib";
 
 
 
@@ -22,6 +22,11 @@ import { viewsLoaded } from "./features/view/viewSlice";
 
 
 
+// One subscription per pattern, so that patterns shared with other placements (health/*) are counted correctly.
+const SUBSCRIPTIONS: ProviderSubscription<UHNAppActionPayloadRequestMap>[] =
+    ["resource/*", "state/*", "health/*", "view/*", "location/*", "scene/*", "rule/*", "schedule/*", "runtime/*", "availability/*", "electricity/*"]
+        .map((pattern) => ({ action: "uhn:subscribe", payload: { patterns: [pattern] } }) as ProviderSubscription<UHNAppActionPayloadRequestMap>);
+
 type WebSocketConfigProps = {
     children: React.ReactNode;
 
@@ -33,7 +38,6 @@ export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ children }) =>
     const [reconnectDetails, setReconnectDetails] = useState<ReconnectDetails | undefined>(undefined);
 
     const overlayTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const connected = useRef(false);
     const dispatch = useAppDispatch();
     const ws = useMemo(() => UHNAppBrowserWebSocketManager.getInstance(), [])
     const uhnListeners: UHNAppWebSocketResponseListener = useMemo(() => ({
@@ -98,24 +102,7 @@ export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ children }) =>
     const onReconnect: ReconnectListener = useCallback((details: ReconnectDetails) => {
         console.log("WebSocket Reconnect", details);
         setReconnectDetails(details);
-        if (details.connected) {
-            ws.sendMessage({ action: "uhn:subscribe", payload: { patterns: ["resource/*", "state/*", "health/*", "view/*", "location/*", "scene/*", "rule/*", "schedule/*", "runtime/*", "availability/*", "electricity/*"] } });
-            connected.current = true;
-        } else {
-            connected.current = false;
-        }
-
     }, [])
-    const onConnect: OnConnectListener = useCallback(() => {
-        console.log("WebSocket Connected");
-        // Delay subscription slightly to allow the underlying WebSocket connection/handshake
-        // to fully settle before sending subscribe messages, avoiding intermittent race conditions.
-        setTimeout(() => {
-            ws.sendMessage({ action: "uhn:subscribe", payload: { patterns: ["resource/*", "state/*", "health/*", "view/*", "location/*", "scene/*", "rule/*", "schedule/*", "runtime/*", "availability/*", "electricity/*"] } });
-            connected.current = true;
-        }, 500);
-
-    }, []);
     const retry = useCallback(() => {
         ws.clearReconnectDetails();
         ws.connect();
@@ -126,7 +113,7 @@ export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ children }) =>
 
         <WebSocketProvider<UHNAppActionPayloadRequestMap, UHNAppActionPayloadResponseMap>
             wsInstance={ws} listeners={uhnListeners} onError={globalErrorHandler} reconnectListener={onReconnect}
-            onConnect={onConnect}>
+            subscriptions={SUBSCRIPTIONS}>
             {children}
         </WebSocketProvider>
     </>

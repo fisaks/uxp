@@ -2,7 +2,7 @@
 import { UhnSystemSnapshot, UhnSystemStatus } from "@uhn/common";
 import { UxpTheme } from "@uxp/ui-lib";
 import React, { useCallback, useMemo, useState } from "react";
-import { UHNSystemErrorHandler, UHNSystemWebSocketResponseListener } from "./app/UHNSystemBrowserWebSocketManager";
+import { UHNSystemErrorHandler, UHNSystemWebSocketResponseListener } from "./app/UHNSystemWebSocket";
 import { SystemPanel } from "./features/system/SystemPanel";
 import { SystemWebSocketConfig } from "./SystemWebSocketConfig";
 
@@ -21,12 +21,15 @@ const UHNSystem: React.FC = () => {
             console.log("System Snapshot", message);
             setUhnSnapshot(message.payload);
         },
-        "uhn:subscribed": () => {
+        "uhn:subscribed": (message) => {
+            // The socket is shared with the other placements, so ignore their subscription replies.
+            if (!message.payload?.patterns.includes("system/*")) return;
             console.log("System Subscribed");
             setConnectionError(false);
             setSubscribed(true);
         },
-        "uhn:unsubscribed": () => {
+        "uhn:unsubscribed": (message) => {
+            if (!message.payload?.patterns.includes("system/*")) return;
             console.log("System Unsubscribed");
             setSubscribed(false);
         },

@@ -3,7 +3,7 @@ import { UhnSystemCommand, UhnSystemSnapshot, UhnSystemStatus } from "@uhn/commo
 import { selectCurrentUser } from "@uxp/ui-lib";
 import React, { useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { useUHNSystemWebSocket } from "../../app/UHNSystemBrowserWebSocketManager";
+import { useUHNSystemWebSocket } from "../../app/UHNSystemWebSocket";
 import { ExecutionStatusPopover } from "./components/ExecutionStatusPopover";
 import { useExecutionPopover } from "./hooks/useExecutionPopover";
 import { AdvancedSection } from "./sections/AdvancedSection";
