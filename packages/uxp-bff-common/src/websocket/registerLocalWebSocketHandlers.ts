@@ -52,25 +52,41 @@ export function registerLocalWebSocketHandlers({ fastify: app, dataSource, handl
         fastify.get(basePath, { websocket: true }, async (socket /* WebSocket */, request /* FastifyRequest */) => {
             AppLogger.info(request, { message: `WebSocket connection established (local) ${request.ip}` });
 
-            const socketDetails = await setupWebSocketConnection(wsManager, socket, request);
-            if (!socketDetails) {
-                AppLogger.error(request, { message: "Failed to setup WebSocket connection no request meta data could be created" });
-                socket.close();
-                return;
-            }
-            const cleanupPinPong = setupPingPong(socketDetails);
+            // Attach all listeners synchronously: frames sent right after open (while the access token is
+            // still being verified) must not be lost, and a close during setup must still clean up.
+            let closed = false;
+            let cleanupPinPong: (() => void) | undefined;
+            const setup = setupWebSocketConnection(wsManager, socket, request);
 
-            socket.on("message", async (message) => handleWebSocketMessage({ actionMap, socketDetails, message, dataSource }));
+            socket.on("message", async (message) => {
+                const socketDetails = await setup;
+                if (!socketDetails || closed) return;
+                await handleWebSocketMessage({ actionMap, socketDetails, message, dataSource });
+            });
 
             socket.on("error", (error) => {
                 AppLogger.error(request, { message: "WebSocket error occurred", error });
             });
 
             socket.on("close", (code, reason) => {
+                closed = true;
                 AppLogger.info(request, { message: `WebSocket closed (code: ${code}, reason: ${reason.toString()})` });
                 wsManager.removeUser(socket);
-                cleanupPinPong();
+                cleanupPinPong?.();
             });
+
+            const socketDetails = await setup;
+            if (!socketDetails) {
+                AppLogger.error(request, { message: "Failed to setup WebSocket connection no request meta data could be created" });
+                socket.close();
+                return;
+            }
+            if (closed) {
+                // Closed while verifying the token: the close handler ran before the user was added.
+                wsManager.removeUser(socket);
+                return;
+            }
+            cleanupPinPong = setupPingPong(socketDetails);
         });
     });
 }
