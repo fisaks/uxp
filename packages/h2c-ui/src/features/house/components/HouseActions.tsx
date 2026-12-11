@@ -16,7 +16,7 @@ import { deleteHouse } from "../houseThunks";
 import { buildPath } from '@uxp/common';
 
 import { House } from '@h2c/common';
-import { getBaseRoutePath } from '../../../config';
+import { getBaseRoutePath } from '@uxp/ui-lib';
 import { createHouseVersion } from '../house.api';
 import { HouseHistoryDrawer } from './HouseHistoryDrawer';
 import HouseVersionLabelDialog from './HouseVersionLabelDialog';

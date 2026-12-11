@@ -1,6 +1,6 @@
 import { AudioAppActionPayloadRequestMap, AudioAppActionPayloadResponseMap } from "@aud/common";
 import { BrowserWebSocketManager, ErrorHandler, useWebSocket, WebSocketResponseListenerObj } from "@uxp/ui-lib";
-import { getWSPath } from "../config";
+import { getWSPath } from "@uxp/ui-lib";
 
 export type AudioAppWebSocketResponseListener = WebSocketResponseListenerObj<AudioAppActionPayloadResponseMap>;
 export type AudioAppErrorHandler = ErrorHandler<AudioAppActionPayloadRequestMap, AudioAppActionPayloadResponseMap>;

@@ -8,7 +8,7 @@ import VidApp from "./VidApp";
 import VidSettings from "./VidSettings";
 import VidSystem from "./VidSystem";
 import { createStore } from "./app/store";
-import { getAppOption, getUxpAppIdentifier, getUxpContentId, initializeConfig } from "./config";
+import { getAppOption, getUxpAppIdentifier, getUxpContentId, initializeConfig } from "@uxp/ui-lib";
 const styleInsert = require("../../tools/src/insert-function.cjs");
 
 declare const module: __WebpackModuleApi.Module;

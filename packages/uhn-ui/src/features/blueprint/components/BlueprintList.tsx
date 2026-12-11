@@ -28,7 +28,7 @@ import { ConfirmDialog, InlineError, LinearFetchLine, Loading, mapApiErrorsToMes
 import React, { useMemo, useState } from "react";
 import { useAppDispatch } from "../../../app/store";
 
-import { getBaseUrl } from "../../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { useActivateBlueprintMutation, useDeactivateBlueprintMutation, useDeleteBlueprintMutation, useFetchBlueprintsQuery } from "../blueprint.api";
 import { openActivationListDialog, openBlueprintVersionLogDialog } from "../blueprintSlice";
 

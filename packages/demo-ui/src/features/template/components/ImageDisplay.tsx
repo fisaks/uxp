@@ -1,7 +1,7 @@
 import { Box } from "@mui/material";
 import React from "react";
 import * as styles from "./ImageDisplay.module.css"; // Importing CSS module
-import { getBaseUrl } from "../../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 const ImageDisplay: React.FC = () => {
     return (

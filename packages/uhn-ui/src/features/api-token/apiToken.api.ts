@@ -1,6 +1,6 @@
 import { ApiTokenCreateResponse, ApiTokenInfo } from "@uhn/common";
 import { uhnApi } from "../../app/uhnApi";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const apiTokenApi = uhnApi.injectEndpoints({
     endpoints: (builder) => ({

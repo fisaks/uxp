@@ -2,7 +2,7 @@ import { useMediaQuery, useTheme } from "@mui/material";
 import { AppBodyContent, LeftSideBar, QUERY_PARAMS_PRINT_VIEW, SidebarMenuItems, useQuery } from "@uxp/ui-lib";
 import { useMemo } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
-import { getBaseRoutePath } from "./config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 import { DocumentPrintPreviewPage } from "./features/document/DocumentPrintPreviewPage";
 import HouseInfoPage from "./features/house/pages/HouseInfoPage";
 import { HousePrintPreviewPage } from "./features/house/pages/HousePrintPreviewPage";

@@ -1,5 +1,5 @@
 import { Collection } from "@aud/common";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 /** 213 seconds is "3:33", and 3725 seconds is "1:02:05". */
 export const formatDuration = (totalSeconds: number) => {

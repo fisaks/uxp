@@ -1,6 +1,6 @@
 import { UserFavorite, UserLocationItemKind } from "@uhn/common";
 import { uhnApi } from "../../app/uhnApi";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const favoriteApi = uhnApi.injectEndpoints({
     endpoints: (builder) => ({

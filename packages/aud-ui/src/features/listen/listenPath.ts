@@ -1,5 +1,5 @@
 import { buildPath } from "@uxp/common";
-import { getBaseRoutePath } from "../../config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 
 export const LISTEN_PATH = "/listen";
 

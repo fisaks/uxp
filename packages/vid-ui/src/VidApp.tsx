@@ -2,7 +2,7 @@ import { RemoteAppListener, RemoteNavigationListener, UxpTheme } from "@uxp/ui-l
 import React, { useMemo } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { VidBody } from "./VidBody";
-import { getBaseRoutePath } from "./config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 
 const VidApp: React.FC = () => {
     const basePath = useMemo(() => getBaseRoutePath(), []);

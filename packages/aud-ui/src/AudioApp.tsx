@@ -3,7 +3,7 @@ import React, { useMemo } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { AudioBody } from "./AudioBody";
 import { WebSocketConfig } from "./WebSocketConfig";
-import { getBaseRoutePath } from "./config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 
 const AudioApp: React.FC = () => {
     const basePath = useMemo(() => getBaseRoutePath(), []);

@@ -3,7 +3,7 @@ import { RichTextEditor, UploadResultWithTrackingId, UploadStartedWithTrackingId
 import axios from "axios";
 import React, { useMemo } from 'react';
 import * as Y from "yjs";
-import { getBaseUrl } from '../../config';
+import { getBaseUrl } from '@uxp/ui-lib';
 type FileUploadResponse = { publicId: string, fileName: string }
 const uploadFile = async (file: File) => {
     const formData = new FormData();

@@ -2,7 +2,7 @@
 import { H2CAppActionPayloadRequestMap, H2CAppActionPayloadResponseMap } from "@h2c/common";
 import { WebSocketAction } from "@uxp/common";
 import { BrowserWebSocketManager, ErrorHandler, SubscriptionOptions, useWebSocket, useWebSocketSubscription, WebSocketResponseListenerObj } from "@uxp/ui-lib";
-import { getWSPath } from "../config";
+import { getWSPath } from "@uxp/ui-lib";
 
 export type H2CAppWebSocketResponseListener = WebSocketResponseListenerObj<H2CAppActionPayloadResponseMap>
 export type H2CAppErrorHandler = ErrorHandler<H2CAppActionPayloadRequestMap, H2CAppActionPayloadResponseMap>

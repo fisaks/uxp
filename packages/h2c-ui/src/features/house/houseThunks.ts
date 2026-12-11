@@ -8,7 +8,7 @@ import { DateTime } from "luxon";
 
 
 import * as Y from 'yjs';
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { getDocument } from "../document/document.api";
 import { createLoadingErrorAwareThunk } from "../loading-error/loadingErrorSlice";
 import { fetchHouse, fetchHouseVersion } from "./house.api";

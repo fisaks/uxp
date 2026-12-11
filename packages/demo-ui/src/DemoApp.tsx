@@ -3,7 +3,7 @@ import React, { useMemo } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { DemoBody } from "./DemoBody";
 import { WebSocketConfig } from "./WebSocketConfig";
-import { getBaseRoutePath } from "./config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 
 
 const DemoApp: React.FC = () => {

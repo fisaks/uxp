@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const fetchTemplate = createAsyncThunk("template/fetchTemplate", async (_, { rejectWithValue }) => {
     try {

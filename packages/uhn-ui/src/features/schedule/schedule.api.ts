@@ -1,6 +1,6 @@
 import { UhnScheduleCreatePayload, UhnScheduleMutePayload, UhnScheduleUnmutePayload, UserScheduleInfo } from "@uhn/common";
 import { uhnApi } from "../../app/uhnApi";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const scheduleApi = uhnApi.injectEndpoints({
     endpoints: (builder) => ({

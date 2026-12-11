@@ -2,7 +2,7 @@ import axios from "axios";
 
 import { DocumentVersions } from "@h2c/common";
 import { AxiosUtil } from "@uxp/common";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 
 export type DocumentMetaData = {

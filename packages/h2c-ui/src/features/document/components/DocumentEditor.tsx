@@ -3,7 +3,7 @@ import { RichTextEditor, useCollaborativeDoc, useUploadTracker, YDocVersionDetai
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import * as Y from "yjs";
 import { H2CAppErrorHandler, H2CAppWebSocketResponseListener, useH2CWebSocket, useH2CWebSocketSubscription } from "../../../app/H2CAppBrowserWebSocketManager";
-import { getBaseRoutePath, getBaseUrl } from "../../../config";
+import { getBaseRoutePath, getBaseUrl } from "@uxp/ui-lib";
 
 import { H2CAppResponseMessage } from "@h2c/common";
 import { buildPath } from "@uxp/common";

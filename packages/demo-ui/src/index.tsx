@@ -4,7 +4,7 @@ import React from "react";
 import ReactDOM from "react-dom/client"; // React 18's new API
 import { Provider } from "react-redux";
 import { createStore } from "./app/store";
-import { getAppOption, getUxpAppIdentifier, getUxpContentId, initializeConfig } from "./config";
+import { getAppOption, getUxpAppIdentifier, getUxpContentId, initializeConfig } from "@uxp/ui-lib";
 import DemoApp from "./DemoApp";
 import DemoView from "./DemoView";
 const styleInsert = require("../../tools/src/insert-function.cjs");

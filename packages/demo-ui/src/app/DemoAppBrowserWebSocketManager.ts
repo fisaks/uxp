@@ -2,7 +2,7 @@
 import { BrowserWebSocketManager, ErrorHandler, useWebSocket, WebSocketResponseListenerObj } from "@uxp/ui-lib";
 
 import { DemoAppActionPayloadRequestMap, DemoAppActionPayloadResponseMap } from "@demo/common";
-import { getWSPath } from "../config";
+import { getWSPath } from "@uxp/ui-lib";
 
 
 export type DemoAppWebSocketResponseListener = WebSocketResponseListenerObj<DemoAppActionPayloadResponseMap>

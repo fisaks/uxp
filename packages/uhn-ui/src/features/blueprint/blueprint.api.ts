@@ -5,7 +5,7 @@ import {
     BlueprintVersionLog
 } from '@uhn/common';
 import { uhnApi } from '../../app/uhnApi';
-import { getBaseUrl } from '../../config';
+import { getBaseUrl } from '@uxp/ui-lib';
 
 
 export const blueprintApi = uhnApi.injectEndpoints({

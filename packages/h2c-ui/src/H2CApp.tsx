@@ -1,7 +1,7 @@
 import { RemoteAppListener, RemoteNavigationListener, UxpTheme } from "@uxp/ui-lib";
 import React, { useMemo } from "react";
 import { BrowserRouter } from "react-router-dom";
-import { getBaseRoutePath } from "./config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 import { H2CBody } from "./H2CBody";
 import { WebSocketConfig } from "./WebSocketConfig";
 

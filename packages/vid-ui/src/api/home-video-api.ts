@@ -1,6 +1,6 @@
 import { HomeVideoStreamLink, isMovieId, MovieStreamLink, MovieStreamReady } from "@vid/common";
 import axiosInstance from "./axiosInstance";
-import { getBaseUrl } from "../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 /** An address on the API of the BFF. */
 export const apiUrl = (path: string) => `${getBaseUrl().replace(/\/$/, "")}/api/${path}`;

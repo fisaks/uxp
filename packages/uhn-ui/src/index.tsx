@@ -5,7 +5,7 @@ import React from "react";
 import ReactDOM from "react-dom/client"; // React 18's new API
 import { Provider } from "react-redux";
 import { createStore } from "./app/store";
-import { getAppOption, initializeConfig } from "./config";
+import { getAppOption, initializeConfig } from "@uxp/ui-lib";
 import UHNApp from "./UHNApp";
 import UHNHealth from "./UHNHealth";
 import UHNSystem from "./UHNSystem";

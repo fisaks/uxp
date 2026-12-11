@@ -2,7 +2,7 @@ import { BookStreamLink } from "@aud/common";
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAudioWebSocket } from "../../app/AudioBrowserWebSocketManager";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { errorText } from "../shared/errorText";
 import { useRequest } from "../shared/useRequest";
 

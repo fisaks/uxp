@@ -1,6 +1,6 @@
 import { FieldKeyType, FieldKeyWithType, GetFieldKeyByTypeResponse, NewFieldKeyPayload, RemoveFieldKeyPayload } from "@h2c/common";
 import axios from "axios";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { createLoadingErrorAwareThunk } from "../loading-error/loadingErrorSlice";
 
 export const fetchFieldsByType = createLoadingErrorAwareThunk("fieldKeys/fetch", async (types: FieldKeyType | FieldKeyType[]) => {

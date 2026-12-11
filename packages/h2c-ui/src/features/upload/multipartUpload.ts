@@ -1,7 +1,7 @@
 import { FileUploadResponse } from "@h2c/common";
 import { UploadHandler } from "@uxp/ui-lib";
 import axios from "axios";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const uploadAttachment: UploadHandler<FileUploadResponse> = (file, onProgress, signal) => {
     const formData = new FormData();

@@ -2,7 +2,7 @@
 import { UHNAppActionPayloadRequestMap, UHNAppActionPayloadResponseMap } from "@uhn/common";
 import { WebSocketAction } from "@uxp/common";
 import { BrowserWebSocketManager, ErrorHandler, SubscriptionOptions, useWebSocket, useWebSocketSubscription, WebSocketResponseListenerObj } from "@uxp/ui-lib";
-import { getWSPath } from "../config";
+import { getWSPath } from "@uxp/ui-lib";
 
 export type UHNAppWebSocketResponseListener = WebSocketResponseListenerObj<UHNAppActionPayloadResponseMap>
 export type UHNAppErrorHandler = ErrorHandler<UHNAppActionPayloadRequestMap, UHNAppActionPayloadResponseMap>

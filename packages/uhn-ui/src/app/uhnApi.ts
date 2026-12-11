@@ -1,6 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { axiosBaseQuery } from './axiosBaseQuery';
-import { getBaseUrl } from '../config';
+import { getBaseUrl } from '@uxp/ui-lib';
 
 export const uhnApi = createApi({
   reducerPath: 'uhnApi',

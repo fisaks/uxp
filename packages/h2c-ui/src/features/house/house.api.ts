@@ -1,7 +1,7 @@
 import { House, HouseCreateVersionPayload, HouseCreateVersionResponse, HouseGetVersionResponse } from "@h2c/common";
 import { AxiosUtil } from "@uxp/common";
 import axios from "axios";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 export const createHouseVersion = async ({ uuidHouse, label }: { uuidHouse: string; label?: string }) => {
     try {

@@ -1,6 +1,6 @@
 import { VideoAppActionPayloadRequestMap, VideoAppActionPayloadResponseMap } from "@vid/common";
 import { BrowserWebSocketManager, ErrorHandler, WebSocketResponseListenerObj } from "@uxp/ui-lib";
-import { getWSPath } from "../config";
+import { getWSPath } from "@uxp/ui-lib";
 
 export type VideoAppWebSocketResponseListener = WebSocketResponseListenerObj<VideoAppActionPayloadResponseMap>;
 export type VideoAppErrorHandler = ErrorHandler<VideoAppActionPayloadRequestMap, VideoAppActionPayloadResponseMap>;

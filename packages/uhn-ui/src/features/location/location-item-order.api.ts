@@ -1,6 +1,6 @@
 import { LocationItemRef, UserLocationItemOrder } from "@uhn/common";
 import { uhnApi } from "../../app/uhnApi";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 
 function upsertLocationItemOrder(locationItemOrders: UserLocationItemOrder[], locationItemOrder: UserLocationItemOrder): void {
     const idx = locationItemOrders.findIndex(o => o.locationId === locationItemOrder.locationId);

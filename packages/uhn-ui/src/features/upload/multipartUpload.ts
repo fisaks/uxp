@@ -1,7 +1,7 @@
 import { FileUploadResponse } from "@h2c/common";
 import { UploadHandler } from "@uxp/ui-lib";
 import axios from "axios";
-import { getBaseUrl } from "../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { BlueprintUploadResponse } from "@uhn/common";
 
 export const uploadBlueprint: UploadHandler<BlueprintUploadResponse> = (file, onProgress, signal) => {

@@ -1,6 +1,6 @@
 import { buildPath } from "@uxp/common";
 import { CastPlayerState, CastQueueRequest } from "@vid/common";
-import { getBaseRoutePath } from "../../config";
+import { getBaseRoutePath } from "@uxp/ui-lib";
 import { PLAYER_WINDOW_PATH } from "../../menu";
 
 /**

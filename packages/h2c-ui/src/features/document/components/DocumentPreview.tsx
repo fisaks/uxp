@@ -2,7 +2,7 @@ import { AsyncContent, mapApiErrorsToMessageString, RichEditorPreview, useSafeSt
 
 
 import { useEffect, useMemo } from "react";
-import { getBaseUrl } from "../../../config";
+import { getBaseUrl } from "@uxp/ui-lib";
 import { DocumentMetaData, getDocument } from "../document.api";
 
 type DocumentPreviewProps = {
