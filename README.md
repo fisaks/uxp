@@ -1,6 +1,13 @@
 # Unified Experience Platform (UXP)
 
-The **Unified Experience Platform (UXP)** is a work-in-progress project aimed at building a modular and extensible platform to unify multiple applications under a single, cohesive user experience. The framework is designed to act as a reverse proxy, integrating backend applications and rendering their content within the same site using a Shadow DOM for isolation and flexibility.
+**UXP** is a platform that puts several separate web applications behind one site and one login. It acts as a
+reverse proxy: each application runs as its own service (a *remote app*), and UXP fetches it, rewrites its
+resource URLs, and renders it inside the shell using a Shadow DOM for style isolation. Users see one site,
+one navigation and one set of roles, whatever the apps behind it are built with.
+
+It was built for one household, and it has grown into a set of apps for home automation, music, video and house
+documentation. The platform itself is not tied to those apps: they are remote apps that follow a small contract,
+and others can be added the same way.
 
 ## Backstory: How UXP Was Born
 
@@ -14,35 +21,83 @@ On top of these challenges, I wanted dashboards to provide an easy way to visual
 
 From these challenges came the inspiration for UXP: a unified, modular platform that could seamlessly integrate all these applications, new and old, into one cohesive and intuitive user experience. And what is more fun than building your own tailored solution? By leveraging modern technologies like reverse proxy integration, Shadow DOM rendering, and centralized role-based access management, I aim to create a platform that not only simplifies life for my family but also serves as a powerful tool for anyone managing multiple applications in their own environment.
 
-## Vision (Work in Progress)
+## What UXP provides
 
-The Unified Experience Platform (UXP) aims to address the challenges of managing and unifying multiple applications into a single, cohesive experience. The platform is designed with flexibility, extensibility, and modularity in mind, enabling seamless integration of diverse applications and devices.
+- **Shell and reverse proxy**: remote apps are fetched, their resource URLs rewritten, and rendered in a Shadow DOM so styles do not leak either way.
+- **Page composition**: a page can mix remote apps, internal components and dashboards.
+- **Roles and access**: routes and content are limited by user group; login with token refresh.
+- **HTTP and WebSocket proxying**: remote app APIs and WebSockets go through UXP (one WebSocket per app per tab, with reconnect, queueing and token refresh).
+- **Platform health and notifications**: health checks of the services, with email notifications and live status in the UI.
+- **Theming**: shared themes with optional effects and sounds.
+- **Standalone remote apps**: every remote app can also run on its own during development.
+- **Configuration**: apps, pages, routes and platform settings are defined in typed config files, per environment.
 
-### Key Objectives
+## Apps built on UXP
 
-- **Reverse Proxy Integration**: Fetch and render remote applications with resource URL rewriting for seamless embedding into the platform.
-- **Shadow DOM Rendering**: Provide style and functionality isolation for embedded applications, ensuring compatibility and a polished user experience.
-- **Centralized Role Management**: Define and control access to routes and content based on user groups, offering a secure and tailored experience for each user.
-- **Flexible Page Composition**: Mix and order external apps, internal components, and dashboards on a single page for a unified view.-
-- **Modular Device Registration**: Enable easy integration and management of modern devices, such as temperature sensors, electricity monitors, and home automation systems.
+Short summaries; each app has its own documentation for details.
 
-- **Support for Specialized Remote Apps:**
-    - **H2C**: A digital "talon kirja" for managing house-related data, inspired by legal requirements in Finland.
-    - **Home Automation Migration**: Revamp the existing UI for managing a Danish LK IHC system while introducing support for newer devices.
-    - **Centralized Music System Control**: Build a unified interface for managing multi-room audio systems.
-    - **Energy Monitoring**: Create dashboards and applications for tracking electricity consumption and prices, providing real-time data and insights.
-    - **Temperature Monitoring**: Support various temperature devices for tracking and visualizing climate data throughout the house.
+- **UHN** (home automation): a master service talking to edge services over MQTT. A *blueprint* describes resources, rules, views, scenes, locations and schedules; rules are TypeScript and run in a sandboxed runtime. Supports IHC controllers, Modbus devices (RTU over serial, and TCP), Zigbee devices (through Zigbee2MQTT), Mi-Light lamps and electricity price data, with a command palette and voice commands in the UI. See [`docs/uhn`](docs/uhn/blueprint-authoring-guide.md).
+- **AUD** (music): a simple central house sound system: one amplifier feeding the rooms through passive speaker selectors, with in-wall volume controls (passive attenuators) in each room. It plays the music library and audiobooks on a Raspberry Pi into an amplifier, plays Spotify on the same output, controls the amplifier including its FM tuner, and follows what is cast to a Chromecast. Playlists, history and search, and audiobooks can be played in the browser. See [`docs/aud`](docs/aud/index.md).
+- **VID** (video): home videos, films, TV series and children's films, played in the browser, in a separate player tab or on Chromecasts, alone or in groups. Queues and playlists, upload from a phone, a Windows agent that rips discs, TMDB metadata, subtitles, audio track choice, and resume with next episode. See [`docs/vid`](docs/vid/index.md).
+- **H2C** (House2Care): a digital "talon kirja", the house documentation required by Finnish law for detached houses. Work in progress and not usable yet.
+- **Demo**: a small sample remote app that shows the contract.
 
-### Additional Considerations
+## Architecture
 
-While the current focus is on addressing my family’s needs, such as simplifying the home UI and managing various devices and systems, the platform has the potential for broader use cases. For example:
+```mermaid
+flowchart TB
+    Browser["Browser<br/>UXP shell + remote apps in Shadow DOM"]
 
-- **Localization Support**: While not necessary for our family, as we prefer an English UI, localization could be added later if the platform grows into something with wider adoption.
-- **Extensibility for New Apps and Devices**: The modular approach ensures that future applications or devices can be easily added without significant rework.
+    subgraph Platform["UXP platform"]
+        Pub["web-pub (nginx)<br/>HTTPS, shell bundle"]
+        BFF["UXP BFF<br/>auth, roles, health<br/>HTTP + WebSocket proxy"]
+        Remote["web-remote (nginx)<br/>remote app bundles<br/>routes /api and /ws-api per app"]
+        Pub --> BFF --> Remote
+    end
 
-### Note
+    subgraph Apps["Remote app backends"]
+        UHN["UHN master"]
+        AUD["AUD BFF"]
+        VID["VID BFF"]
+        Other["H2C, Demo, ..."]
+    end
 
-This project is in its early stages and is still far from implementing all of the envisioned features. Contributions, ideas, and feedback are welcome as the project evolves!
+    subgraph Shared["Platform shared services"]
+        DB[("MySQL")]
+        MQTT["MQTT broker"]
+        Meili["Meilisearch"]
+        Loki["Loki, Grafana<br/>(optional)"]
+    end
+
+    subgraph Outside["Separate machines near the devices, on the same LAN"]
+        Edge["UHN edge (Go)<br/>IHC, Modbus RTU and TCP,<br/>Zigbee via Z2M, Mi-Light"]
+        Pi["Music Pi<br/>amplifier, Chromecast"]
+        Rip["Disc rip agent<br/>(Go, Windows)"]
+    end
+
+    Browser --> Pub
+    Remote --> UHN & AUD & VID & Other
+
+    BFF --> DB
+    UHN & AUD & VID & Other --> DB
+    UHN <--> MQTT
+    Edge <--> MQTT
+    AUD --> Meili
+    AUD -.-> Pi
+    VID <-.-> Rip
+    Apps -.->|logs| Loki
+
+    linkStyle default stroke:#888,stroke-width:1.5px
+```
+
+The browser only talks to UXP. The UXP BFF fetches a remote app's HTML entry from web-remote, rewrites its asset URLs
+to go back through itself, and the shell renders it in a Shadow DOM. The app's API calls and WebSockets take the same
+path, and the BFF checks the user and roles before forwarding them. web-remote maps each app's `/api` and `/ws-api`
+to its backend, so the BFF does not need to know the app containers.
+
+The platform shared services (MySQL, MQTT, Meilisearch, Loki) are not behind the BFF. Each app backend connects to
+them itself, using settings from its own environment. See [platform services](docs/uxp/platform-services.md) and the
+[deployment guide](docs/uxp/deployment-guide.md).
 
 ## Internal Architecture Documentation
 
@@ -53,36 +108,52 @@ These documents capture design intent, trade-offs, and non-obvious behavior
 such as Shadow DOM integration, resource proxying, WebSocket handling,
 styling isolation, and remote app lifecycles.
 
-This is **not API documentation**.
-Field-level behavior is documented in code via JSDoc.
-
-👉 **Read the internal documentation index:**  
+👉 **Read the internal documentation index:**
 (https://github.com/fisaks/uxp/blob/main/docs/uxp/index.md)
 
+## Using UXP for something else
+
+What you get: the shell, navigation, auth and roles, proxying, health monitoring and theming. A new remote app is
+a React frontend plus an optional backend; see [adding a remote app](docs/uxp/adding-a-remote-app.md) and the
+[remote app contract](docs/uxp/remote-app-contract.md).
+
+What a remote app must follow, and the limits to expect:
+
+- React, Emotion and Axios are provided by the shell as browser globals, so a remote app does not bundle them.
+- The app is configured through `data-*` attributes and should also work standalone.
+- Shadow DOM has quirks, for example MUI portals need the shadow container (`usePortalContainerRef()`).
+- Single tenant: one installation serves one organisation or household.
+- MySQL is the database.
+- The existing apps are written for one household's needs, so treat them as examples rather than general products.
 
 ## Project Structure
 
-The project is organized as a **TypeScript** monorepo with the following packages:
+A **TypeScript** monorepo (pnpm) with these packages:
 
-- **`demo-bff`**: Backend for the demo remote application.
-- **`demo-ui`**: Frontend UI for the demo remote application.
-- **`h2c-bff`**: Backend for the H2C (House to Care) remote application.
-- **`h2c-common`**: Shared utilities for the H2C app UI and BFF.
-- **`h2c-ui`**: Frontend UI for the H2C remote application.
-- **`tools`**: Miscellaneous tools and utilities.
-- **`uxp-bff`**: Backend for frontend services for the UXP.
-- **`uxp-bff-common`**: Shared utilities for UXP remote applications.
-- **`uxp-common`**: Shared utilities and types shared across UXP UI, BFF, and remote applications.
-- **`uxp-ui`**: Frontend for the UXP.
-- **`uhn-blueprint`**: Blueprint type system for UHN device resources, rules, views, scenes, and locations.
-- **`uhn-blueprint-tools`**: CLI tools for blueprint projects (Z2M device import, resource/view generation).
-- **`uhn-common`**: Shared types for UHN (runtime IPC, WebSocket messages, resource state).
-- **`uhn-master`**: UHN Master service — state aggregation, rule runtime, WebSocket API.
-- **`uhn-rule-runtime`**: Rule execution engine — runs in sandboxed Node.js, loaded from compiled blueprints.
-- **`uhn-ui`**: UHN frontend — views, locations, command palette, voice commands.
-- **`uxp-ui-lib`**: Shared UI components for the UXP and its remote applications.
+**Platform**
+- **`uxp-ui`**: the shell frontend.
+- **`uxp-bff`**: backend for the shell: auth, roles, proxying, health.
+- **`uxp-common`**: types and utilities shared by the shell, its backend and remote apps.
+- **`uxp-bff-common`**: backend utilities for remote app backends.
+- **`uxp-ui-lib`**: shared UI components for the shell and remote apps.
+- **`uxp-config`**, **`uxp-config-dev`**: platform config types and the development config.
+- **`tools`**: miscellaneous tools and utilities.
 
-![Architecture Diagram](out/docs/uxp/uxp.png)
+**UHN (home automation)**
+- **`uhn-master`**: state aggregation, rule runtime, WebSocket API.
+- **`uhn-rule-runtime`**: rule engine, runs sandboxed and loads compiled blueprints.
+- **`uhn-blueprint`**: blueprint type system for resources, rules, views, scenes and locations.
+- **`uhn-blueprint-tools`**: CLI tools for blueprint projects (device import, resource/view generation).
+- **`uhn-common`**: shared types (runtime IPC, WebSocket messages, resource state).
+- **`uhn-ui`**: frontend: views, locations, command palette, voice commands.
+
+**AUD (music)**: `aud-ui`, `aud-bff`, `aud-common`
+
+**VID (video)**: `vid-ui`, `vid-bff`, `vid-common`
+
+**H2C (house documentation)**: `h2c-ui`, `h2c-bff`, `h2c-common`
+
+**Demo**: `demo-ui`, `demo-bff`, `demo-common`
 
 ## Setup
 
@@ -111,7 +182,7 @@ To start the development environment, run:
 > Starts the development server in a tmux session with multiple windows for different services
 
 ```sh
-devserver.sh`
+devserver.sh
 ```
 
 ### Stop
