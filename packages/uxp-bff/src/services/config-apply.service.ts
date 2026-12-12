@@ -69,12 +69,12 @@ async function applyConfig(
     const manager = queryRunner!.manager;
 
     // Delete in FK order (children first)
-    await manager.delete(RouteTagsEntity, {});
-    await manager.delete(PageAppsEntity, {});
-    await manager.delete(RouteEntity, {});
-    await manager.delete(PageEntity, {});
-    await manager.delete(AppEntity, {});
-    await manager.delete(TagEntity, {});
+    await manager.createQueryBuilder().delete().from(RouteTagsEntity).execute();
+    await manager.createQueryBuilder().delete().from(PageAppsEntity).execute();
+    await manager.createQueryBuilder().delete().from(RouteEntity).execute();
+    await manager.createQueryBuilder().delete().from(PageEntity).execute();
+    await manager.createQueryBuilder().delete().from(AppEntity).execute();
+    await manager.createQueryBuilder().delete().from(TagEntity).execute();
 
     // Insert parents (no FK dependencies)
     const savedTags = await manager.save(config.tags.map((t) => new TagEntity({ name: t.name })));
