@@ -37,3 +37,4 @@ export * from "./util/formatFileSize";
 export * from "./util/createRefreshingAxios";
 
 export * from "./util/appConfig";
+export * from "./util/mountRemoteApp";

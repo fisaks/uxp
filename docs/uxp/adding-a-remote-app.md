@@ -56,11 +56,14 @@ from `uxp-bff-common`: it opens a TypeORM query runner. Add `@fastify/websocket`
 - `package.json`, `tsconfig.json` (references `uxp-common`, `uxp-ui-lib`), `eslint.config.js`
 - `index.html`: the standalone entry. It has the `window.uxp` stub used outside UXP, the
   `data-uxp-remove` library script tags, and the root element (see below).
-- `src/config.ts`: reads the `data-*` attributes from the root element
-- `src/index.tsx`: `initApplication(documentRoot)`; also calls it directly when
-  `window.__UXP_PORTAL__` is not set (standalone mode). Wrap the app in `ShadowRootProvider`
-  (from `uxp-ui-lib`, as `uhn-ui` and `h2c-ui` do) if any component uses `usePortalContainerRef()`;
-  without it the hook throws at render time.
+- `src/index.tsx`: `initApplication(documentRoot)` calls `mountRemoteApp` from `uxp-ui-lib` with
+  the pages, the default page, the store and `styleInsert`; it also calls itself directly when
+  `window.__UXP_PORTAL__` is not set (standalone mode). `mountRemoteApp` reads the `data-*`
+  attributes of the root element (`getBaseUrl()`, `getAppOption()` etc. from `uxp-ui-lib`), creates
+  the Emotion cache and the React root, and wraps the page in `ShadowRootProvider`, so
+  `usePortalContainerRef()` works. It returns `{ main, rerender, unmount }`; return `unmount`
+  from `initApplication`. Keep `module.hot.accept([...])` in `index.tsx` and call `rerender`
+  from it (webpack needs the literal module paths there). See `demo-ui/src/index.tsx`.
 - `src/app/store.ts`: Redux store that must include `remoteApp: remoteAppReducer`
 - `src/XyzApp.tsx`: `UxpTheme`, `RemoteAppListener`, `BrowserRouter basename={basePath}`,
   `RemoteNavigationListener`

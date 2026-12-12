@@ -1572,6 +1572,9 @@ importers:
 
   packages/uxp-ui-lib:
     dependencies:
+      '@emotion/cache':
+        specifier: ^11.14.0
+        version: 11.14.0
       '@emotion/react':
         specifier: ^11.13.5
         version: 11.14.0(@types/react@18.3.20)(react@18.3.1)
