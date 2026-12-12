@@ -1,8 +1,7 @@
 import { BookStreamLink } from "@aud/common";
-import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAudioWebSocket } from "../../app/AudioBrowserWebSocketManager";
-import { getBaseUrl } from "@uxp/ui-lib";
+import { createRefreshingAxios, getBaseUrl } from "@uxp/ui-lib";
 import { errorText } from "../shared/errorText";
 import { useRequest } from "../shared/useRequest";
 
@@ -13,6 +12,9 @@ const REWIND_SEC = 15;
 const SKIP_SEC = 30;
 /** The speeds the speed button goes through, the same as on the Now Playing page. */
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+
+// Each request gives its full url; a 401 (expired token) renews the token and sends the request again.
+const axios = createRefreshingAxios();
 
 const baseUrl = () => getBaseUrl().replace(/\/$/, "");
 
@@ -43,9 +45,7 @@ export const useBookListener = (albumId: string) => {
 
     const loadLink = useCallback(async () => {
         try {
-            const { data: fresh } = await axios.post<BookStreamLink>(`${baseUrl()}/api/audiobooks/${albumId}/stream-link`, undefined, {
-                withCredentials: true,
-            });
+            const { data: fresh } = await axios.post<BookStreamLink>(`${baseUrl()}/api/audiobooks/${albumId}/stream-link`, undefined);
             setLink(fresh);
             setSrc(`${baseUrl()}${fresh.streamPath}?${fresh.query}`);
             setLinkError(undefined);
