@@ -22,6 +22,10 @@ const VALID_KEYS = [
     "healthChecks.tlsCert.warnDays",
     "healthChecks.tlsCert.errorDays",
     "healthChecks.tlsCert.intervalHours",
+    "healthChecks.hosts",
+    "healthChecks.hosts.enabled",
+    "healthChecks.hosts.errorDays",
+    "healthChecks.hosts.hosts",
 ] as const satisfies GlobalConfigKey[];
 
 /** Runtime shape for AJV schema validation (the DotPath union is compile-time only) */
@@ -109,7 +113,22 @@ export const ValidateGlobalConfigValue: KeywordDefinition = {
             case "healthChecks.tlsCert.intervalHours":
                 return typeof value === "number" && value >= 1 && value <= 168;
 
+            case "healthChecks.hosts.enabled":
+                return typeof value === "boolean";
+            case "healthChecks.hosts.errorDays":
+                return typeof value === "number" && value > 0 && value <= 365;
+            case "healthChecks.hosts.hosts":
+                return Array.isArray(value)
+                    && value.length <= 20
+                    && value.every((h: unknown) => {
+                        const host = h as { id?: unknown; staleAfterHours?: unknown };
+                        return typeof host === "object" && host !== null
+                            && typeof host.id === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(host.id)
+                            && typeof host.staleAfterHours === "number" && host.staleAfterHours >= 1 && host.staleAfterHours <= 720;
+                    });
+
             case "healthChecks.tlsCert":
+            case "healthChecks.hosts":
             case "healthChecks":
                 return typeof value === "object" && value !== null;
 

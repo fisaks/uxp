@@ -1,6 +1,6 @@
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { Box, Button, FormControlLabel, IconButton, Switch, TextField, Tooltip, Typography, useTheme } from "@mui/material";
-import { TlsCertCheckConfig } from "@uxp/common";
+import { HostHealthCheckConfig, HostHealthCheckHost, TlsCertCheckConfig } from "@uxp/common";
 import { createDebouncedUpdater, Loading } from "@uxp/ui-lib";
 import axiosInstance from "../../../app/axiosInstance";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,6 +19,12 @@ const defaultTlsCert: TlsCertCheckConfig = {
     intervalHours: 6,
 };
 
+const defaultHosts: HostHealthCheckConfig = {
+    enabled: false,
+    errorDays: 30,
+    hosts: [],
+};
+
 const HealthChecksSettingsPage: React.FC = () => {
     const dispatch = useAppDispatch();
     const theme = useTheme();
@@ -29,12 +35,19 @@ const HealthChecksSettingsPage: React.FC = () => {
     const healthChecks = fullConfig?.healthChecks;
     const [tlsCert, setTlsCert] = useState<TlsCertCheckConfig>(healthChecks?.tlsCert ?? defaultTlsCert);
 
+    const [hostsCfg, setHostsCfg] = useState<HostHealthCheckConfig>(healthChecks?.hosts ?? defaultHosts);
+    // Host list edited as text: one "id:staleAfterHours" per line
+    const [hostsText, setHostsText] = useState("");
+
     useEffect(() => {
         dispatch(fetchFullGlobalSettings({}));
     }, []);
 
     useEffect(() => {
         setTlsCert({ ...defaultTlsCert, ...healthChecks?.tlsCert });
+        const hosts = { ...defaultHosts, ...healthChecks?.hosts };
+        setHostsCfg(hosts);
+        setHostsText(hosts.hosts.map((h) => `${h.id}:${h.staleAfterHours}`).join("\n"));
     }, [fullConfig]);
 
     // TODO: Add per-field validation when migrated to RTK Query
@@ -54,6 +67,39 @@ const HealthChecksSettingsPage: React.FC = () => {
         (field: keyof TlsCertCheckConfig, value: string | number | boolean) => {
             setTlsCert((prev) => ({ ...prev, [field]: value }));
             debouncedPatch(dispatch, { key: `healthChecks.tlsCert.${field}`, value } as never);
+        },
+        [dispatch, debouncedPatch]
+    );
+
+    const handleHostsChange = useCallback(
+        (field: "enabled" | "errorDays", value: number | boolean) => {
+            setHostsCfg((prev) => ({ ...prev, [field]: value }));
+            debouncedPatch(dispatch, { key: `healthChecks.hosts.${field}`, value } as never);
+        },
+        [dispatch, debouncedPatch]
+    );
+
+    const parseHosts = (text: string): HostHealthCheckHost[] | undefined => {
+        const hosts: HostHealthCheckHost[] = [];
+        for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+            const [id, hours] = line.split(":").map((x) => x.trim());
+            const staleAfterHours = Number(hours);
+            if (!id || !Number.isFinite(staleAfterHours)) return undefined;
+            hosts.push({ id, staleAfterHours });
+        }
+        return hosts;
+    };
+
+    const handleHostsListChange = useCallback(
+        (text: string) => {
+            setHostsText(text);
+            const hosts = parseHosts(text);
+            if (!hosts) {
+                setPatchError("Host lines must look like id:hours, e.g. uxp:3");
+                return;
+            }
+            setPatchError(undefined);
+            debouncedPatch(dispatch, { key: "healthChecks.hosts.hosts", value: hosts } as never);
         },
         [dispatch, debouncedPatch]
     );
@@ -170,6 +216,45 @@ const HealthChecksSettingsPage: React.FC = () => {
                         <Typography variant="body2" color="text.secondary">{recheckResult}</Typography>
                     )}
                     {isPatching && <Loading size={16} />}
+                </Box>
+            </Box>
+
+            <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2, maxWidth: 480, mt: 2 }}>
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
+                    <Typography variant="h3" component="h3">
+                        Hosts (updates and reboot)
+                    </Typography>
+                    <FormControlLabel
+                        control={
+                            <Switch
+                                checked={hostsCfg.enabled}
+                                onChange={(e) => handleHostsChange("enabled", e.target.checked)}
+                            />
+                        }
+                        label={hostsCfg.enabled ? "Enabled" : "Disabled"}
+                    />
+                </Box>
+
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 2, opacity: hostsCfg.enabled ? 1 : 0.5 }}>
+                    <TextField
+                        label="Escalate to error after (days)"
+                        type="number"
+                        value={hostsCfg.errorDays}
+                        onChange={(e) => handleHostsChange("errorDays", parseInt(e.target.value) || 30)}
+                        size="small"
+                        disabled={!hostsCfg.enabled}
+                    />
+                    <TextField
+                        label="Expected hosts"
+                        value={hostsText}
+                        onChange={(e) => handleHostsListChange(e.target.value)}
+                        size="small"
+                        multiline
+                        minRows={2}
+                        disabled={!hostsCfg.enabled}
+                        placeholder="One per line: id:hours without report, e.g. uxp:3"
+                        helperText="A host with no report for this many hours warns, twice as long is an error."
+                    />
                 </Box>
             </Box>
         </Box>
