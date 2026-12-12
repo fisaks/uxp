@@ -9,6 +9,7 @@ import PlaylistPlayIcon from "@mui/icons-material/PlaylistPlay";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
 import FiberNewIcon from "@mui/icons-material/FiberNew";
 import HistoryIcon from "@mui/icons-material/History";
+import StorageIcon from "@mui/icons-material/Storage";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import React from "react";
 
@@ -28,6 +29,7 @@ export const MENU_ITEMS: MenuItem[] = [
     { path: "/continue", label: "Continue watching", icon: <HistoryIcon /> },
     { path: "/recent", label: "Recently added", icon: <FiberNewIcon /> },
     { path: "/copies", label: "Preparing audio", icon: <AutorenewIcon /> },
+    { path: "/system", label: "System", icon: <StorageIcon /> },
 ];
 
 export const HOME_PATH = "/";
@@ -45,6 +47,7 @@ export const SUBTITLES_PATH = MENU_ITEMS[8].path;
 export const CONTINUE_PATH = MENU_ITEMS[9].path;
 export const RECENT_PATH = MENU_ITEMS[10].path;
 export const COPIES_PATH = MENU_ITEMS[11].path;
+export const SYSTEM_PATH = MENU_ITEMS[12].path;
 
 /** The page of the search results, which is not a place of the menu. */
 export const SEARCH_PATH = "/search";

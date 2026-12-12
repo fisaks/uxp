@@ -26,6 +26,8 @@ import { useRecentlyAdded } from "../movie/recentlyAdded";
 import { groupSeries } from "../movie/series";
 import { Mosaic } from "../shared/Mosaic";
 import { PAGE_WIDTH } from "../shared/pageWidth";
+import { SYSTEM_POLL_MS, useGetSystemQuery } from "../system/system.api";
+import { bytesText, diskLevel } from "../system/systemFormat";
 import { useContinueItems } from "../resume/useContinueItems";
 import { ScanLibrary } from "./ScanLibrary";
 
@@ -111,6 +113,13 @@ export const HomePage: React.FC = () => {
     const continueTile = MENU_ITEMS[9];
     const recentTile = MENU_ITEMS[10];
     const copiesTile = MENU_ITEMS[11];
+    const systemTile = MENU_ITEMS[12];
+    const { data: system, isError: systemUnreachable } = useGetSystemQuery(undefined, { pollingInterval: SYSTEM_POLL_MS });
+    const mediaDisk = system?.disks.find((d) => d.id === "media");
+    const systemProblems = system && [
+        ...system.disks.filter((d) => diskLevel(d) !== "ok").map((d) => (d.available ? `${d.id} disk is nearly full` : `${d.id} disk cannot be read`)),
+        !system.ffmpegAvailable || !system.ffprobeAvailable ? "ffmpeg or ffprobe is missing" : undefined,
+    ].filter(Boolean);
     const activeCopies = useAppSelector(selectActiveMovieCopies);
     const copiesMaking = activeCopies.filter((c) => c.status !== "queued").length;
     const copiesWaiting = activeCopies.length - copiesMaking;
@@ -291,7 +300,15 @@ export const HomePage: React.FC = () => {
                         lines={[[copiesMaking ? `${copiesMaking} in progress` : undefined, copiesWaiting ? `${copiesWaiting} waiting` : undefined].filter(Boolean).join(" · ")]}
                     />
                 )}
-
+                <Tile
+                    to={systemTile.path}
+                    icon={systemTile.icon}
+                    title={systemTile.label}
+                    lines={[
+                        systemUnreachable ? "Server does not answer" : mediaDisk && (mediaDisk.available ? `${bytesText(mediaDisk.freeBytes)} free` : "Media disk cannot be read"),
+                        systemProblems?.[0] as string | undefined,
+                    ]}
+                />
             </Box>
             <ScanLibrary />
         </Box>

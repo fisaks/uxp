@@ -438,6 +438,23 @@ export const audioCacheUsage = async (): Promise<{ usedBytes: number; limitBytes
     return { usedBytes, limitBytes: REMUX_MAX_BYTES };
 };
 
+/** Removes every copy that is not made or played now (played in the last `REMUX_IN_USE_MS`), to free the disk. A copy that is wanted again is made again. */
+export const clearAudioCache = async (): Promise<void> => {
+    const now = Date.now();
+    const folders = SCRATCH_DIR === REMUX_DIR ? [REMUX_DIR] : [REMUX_DIR, SCRATCH_DIR];
+    for (const dir of folders) {
+        for (const name of await readdir(dir).catch(() => [])) {
+            const file = path.join(dir, name);
+            const info = await stat(file).catch(() => undefined);
+            if (!info || now - info.mtimeMs < REMUX_IN_USE_MS || [...running.values()].some((job) => job.partial === file)) {
+                continue;
+            }
+            await rm(file, { force: true });
+        }
+    }
+    AppLogger.info(undefined, { message: "[Audio] The audio copies were cleared" });
+};
+
 /** Cleans the cache now and then every `REMUX_SWEEP_INTERVAL_MS`. */
 export const startAudioCacheCleanup = (): void => {
     void sweep();

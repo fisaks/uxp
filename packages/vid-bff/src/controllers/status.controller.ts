@@ -1,6 +1,7 @@
 import { Route } from "@uxp/bff-common";
 import { VidStatus, VidSystemStatus } from "@vid/common";
 import { FastifyReply } from "fastify";
+import { clearAudioCache } from "../movie/audio-remux";
 import { emptyTrash } from "../system/trash";
 import { getSystemStatus } from "../system/system-status";
 import { homeVideoService } from "../home-video/home-video.service";
@@ -35,6 +36,13 @@ export class StatusController {
     @Route("delete", "/system/trash", { authenticate: true, roles: ["admin"] })
     async emptyTrash(_req: unknown, reply: FastifyReply) {
         await emptyTrash();
+        return reply.code(204).send();
+    }
+
+    /** Removes the audio copies that are not made or played now. They are made again when wanted. Admin only. */
+    @Route("delete", "/system/audio-cache", { authenticate: true, roles: ["admin"] })
+    async clearAudioCache(_req: unknown, reply: FastifyReply) {
+        await clearAudioCache();
         return reply.code(204).send();
     }
 }

@@ -26,6 +26,7 @@ import {
     CHROMECASTS_PATH,
     CONTINUE_PATH,
     COPIES_PATH,
+    SYSTEM_PATH,
     RECENT_PATH,
     HOME_PATH,
     HOME_VIDEOS_PATH,
@@ -41,6 +42,7 @@ import {
     SUBTITLES_PATH,
 } from "./menu";
 import { CopyQueuePage } from "./features/movie/CopyQueuePage";
+import { SystemPage } from "./features/system/SystemPage";
 import { RecentlyAddedPage } from "./features/movie/RecentlyAddedPage";
 import { ContinueWatchingPage } from "./features/resume/ContinueWatchingPage";
 import { RipPage } from "./features/rip/RipPage";
@@ -85,6 +87,7 @@ const Pages = () => {
                 <Route path={CONTINUE_PATH} element={<ContinueWatchingPage />} />
                 <Route path={RECENT_PATH} element={<RecentlyAddedPage />} />
                 <Route path={COPIES_PATH} element={<CopyQueuePage />} />
+                <Route path={SYSTEM_PATH} element={<SystemPage />} />
                 <Route path={RIP_PATH} element={<RipPage />} />
                 <Route path={SUBTITLES_PATH} element={<SubtitleQueuePage />} />
                 <Route path={SEARCH_PATH} element={<SearchPage />} />

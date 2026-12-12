@@ -20,3 +20,9 @@ export const selectActiveMovieCopies = createSelector(
             .filter((copy) => copy.status in RUNNING_FIRST)
             .sort((a, b) => RUNNING_FIRST[a.status] - RUNNING_FIRST[b.status])
 );
+
+/** The copies that failed and were not tried again. */
+export const selectFailedMovieCopies = createSelector(
+    (root: RootState) => root.movieCopy.copies,
+    (copies) => Object.values(copies).filter((copy) => copy.status === "failed")
+);
