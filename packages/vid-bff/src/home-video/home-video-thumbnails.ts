@@ -1,5 +1,5 @@
 import { execFile } from "child_process";
-import { access, mkdir, rename, rm } from "fs/promises";
+import { access, mkdir, readdir, rename, rm } from "fs/promises";
 import path from "path";
 import { promisify } from "util";
 
@@ -36,9 +36,30 @@ export class HomeVideoThumbnails {
         return this.share(id, () => this.render(this.target(id), videoFile, sec));
     }
 
-    /** Removes the poster frame of the clip, if there is one. */
-    remove(id: string): Promise<void> {
-        return rm(this.target(id), { force: true });
+    /** The path of the frame of the clip at the whole second, made first if it does not exist. Kept next to the poster frame. */
+    frame(id: string, videoFile: string, sec: number): Promise<string> {
+        const target = path.join(this.dir, `${id}.f${sec}.jpg`);
+        return this.share(`${id}.f${sec}`, async () => {
+            try {
+                await access(target);
+                return target;
+            } catch {
+                // Not made yet.
+            }
+            return this.render(target, videoFile, sec);
+        });
+    }
+
+    /** Removes the poster frame of the clip and its other frames, if there are any. */
+    async remove(id: string): Promise<void> {
+        await rm(this.target(id), { force: true });
+        let names: string[] = [];
+        try {
+            names = await readdir(this.dir);
+        } catch {
+            return;
+        }
+        await Promise.all(names.filter((name) => name.startsWith(`${id}.f`)).map((name) => rm(path.join(this.dir, name), { force: true })));
     }
 
     private target(id: string): string {

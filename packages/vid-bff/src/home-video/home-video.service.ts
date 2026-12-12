@@ -216,6 +216,16 @@ export class HomeVideoService {
             : undefined;
     }
 
+    /** The path of the frame of the clip at the second (cut to the length of the clip), undefined when there is no such clip. */
+    frame(id: string, sec: number): Promise<string> | undefined {
+        const clip = this.scanned.get(id);
+        if (!clip || !homeVideoConfig.folder) {
+            return undefined;
+        }
+        const last = Math.max(Math.floor(clip.durationSeconds - 0.5), 0);
+        return this.thumbnails.frame(id, path.join(homeVideoConfig.folder, clip.file), Math.min(sec, last));
+    }
+
     /**
      * Makes a new poster frame for the clip and remembers where it was taken. Without `sec` the place is random, in the middle of the clip
      * (not the first or last 5 %, which are often black). Throws when there is no such clip, the folder is not set up or the frame cannot be made.

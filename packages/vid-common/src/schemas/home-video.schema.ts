@@ -1,5 +1,5 @@
 import { SchemaValidate } from "@uxp/common";
-import { HomeVideoClipParams, HomeVideoClipUpdate, HomeVideoPosterRequest, HomeVideoSearchQuery, HomeVideoStreamQuery } from "../types/home-video.type";
+import { HomeVideoClipParams, HomeVideoClipUpdate, HomeVideoFrameQuery, HomeVideoPosterRequest, HomeVideoSearchQuery, HomeVideoStreamQuery } from "../types/home-video.type";
 
 const ID_PATTERN = "^[0-9a-f]{16}$";
 const LABELS_SCHEMA = { type: "array", items: { type: "string", minLength: 1, maxLength: 100 }, maxItems: 100 };
@@ -36,6 +36,16 @@ export const HomeVideoPosterSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<HomeVideoPosterRequest, undefined, HomeVideoClipParams>;
+
+export const HomeVideoFrameSchema = {
+    params: HomeVideoClipParamsSchema.params,
+    querystring: {
+        type: "object",
+        properties: { sec: { type: "integer", minimum: 0 } },
+        required: ["sec"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, HomeVideoFrameQuery, HomeVideoClipParams>;
 
 export const HomeVideoStreamSchema = {
     params: HomeVideoClipParamsSchema.params,

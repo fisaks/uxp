@@ -25,6 +25,11 @@ export type HomeVideoClip = {
 };
 
 /** Asks for a new poster frame. `sec` is where in the clip to take it; without it the server picks a random place. */
+export type HomeVideoFrameQuery = {
+    /** The second of the clip, whole seconds. */
+    sec: number;
+};
+
 export type HomeVideoPosterRequest = {
     sec?: number;
 };

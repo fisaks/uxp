@@ -6,6 +6,8 @@ import {
     HomeVideoClipParamsSchema,
     HomeVideoClipUpdate,
     HomeVideoClipUpdateSchema,
+    HomeVideoFrameQuery,
+    HomeVideoFrameSchema,
     HomeVideoLabels,
     HomeVideoPosterRequest,
     HomeVideoPosterSchema,
@@ -80,6 +82,16 @@ export class HomeVideoController {
     @Route("get", "/home-videos/clips/:id/thumbnail", { authenticate: true, schema: HomeVideoClipParamsSchema })
     async getThumbnail(req: FastifyRequest<{ Params: HomeVideoClipParams }>, reply: FastifyReply) {
         const made = homeVideoService.thumbnail(req.params.id);
+        if (!made) {
+            throw noSuchClip();
+        }
+        return this.sendPoster(reply, made);
+    }
+
+    /** A frame of a clip at a second, for bookmarks and the frame strip. Made once, then kept. */
+    @Route("get", "/home-videos/clips/:id/frame", { authenticate: true, schema: HomeVideoFrameSchema })
+    async getFrame(req: FastifyRequest<{ Params: HomeVideoClipParams; Querystring: HomeVideoFrameQuery }>, reply: FastifyReply) {
+        const made = homeVideoService.frame(req.params.id, req.query.sec);
         if (!made) {
             throw noSuchClip();
         }
