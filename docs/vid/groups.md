@@ -66,7 +66,7 @@ The tab is not a member in the BFF. It **follows** the group's row and never set
 
 - The picker opens or reuses the tab from the click, with `follow: <group id>`, and then starts the group.
 - The tab has its own small WebSocket connection that only subscribes to `cast_state`
-  (`GroupFollower`). Each pushed row gives a target position (the row's position plus the time since it was
+  (`GroupStateListener`). Each pushed row gives a target position (the row's position plus the time since it was
   sent, at the group's rate; the clock difference to the server is estimated from the arrival times).
 - The tab applies the same two stages as the BFF, but can also speed up: skew over 1 s seeks, from 0.15 s to
   1 s the rate is the base rate times 0.95 (ahead) or 1.05 (behind), and under 0.1 s back to the base rate.

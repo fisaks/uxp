@@ -9,7 +9,7 @@ import {
 
 const SUBSCRIPTIONS: ProviderSubscription<VideoAppActionPayloadRequestMap>[] = [{ action: "cast_subscribe", payload: {} }];
 
-type GroupFollowerProps = {
+type GroupStateListenerProps = {
     groupId: string;
     /** The row of the group in each state that is pushed, undefined while the group has no row. `receivedAt` is epoch milliseconds. */
     onRow: (row: CastSessionSnapshot | undefined, receivedAt: number) => void;
@@ -19,7 +19,7 @@ type GroupFollowerProps = {
  * Listens to the state of the casts for the row of one group, for a player tab that plays along with it. The tab has no
  * other use of the connection, so this is all it subscribes to.
  */
-export const GroupFollower: React.FC<GroupFollowerProps> = ({ groupId, onRow }) => {
+export const GroupStateListener: React.FC<GroupStateListenerProps> = ({ groupId, onRow }) => {
     const ws = useMemo(() => VideoAppBrowserWebSocketManager.getInstance(), []);
     const latest = useRef(onRow);
     latest.current = onRow;

@@ -2,7 +2,7 @@ import { Box, Typography } from "@mui/material";
 import { UxpTheme } from "@uxp/ui-lib";
 import React from "react";
 import { CastErrorNotice, CastRows } from "./features/cast/CastBar";
-import { CastProvider } from "./features/cast/CastProvider";
+import { WebSocketConfig } from "./WebSocketConfig";
 import { useCast } from "./features/cast/useCast";
 
 const Casts: React.FC = () => {
@@ -22,9 +22,9 @@ const Casts: React.FC = () => {
 /** The Video tab of the System Center: what the Chromecasts play, with the buttons for them, in the narrow drawer. */
 const VidSystem: React.FC = () => (
     <UxpTheme>
-        <CastProvider>
+        <WebSocketConfig>
             <Casts />
-        </CastProvider>
+        </WebSocketConfig>
     </UxpTheme>
 );
 

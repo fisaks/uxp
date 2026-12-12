@@ -45,7 +45,7 @@ import { ToggleIconButton } from "../shared/ToggleIconButton";
 import { useReportResume } from "../resume/useReportResume";
 import { BrowserPlayerCommand, FromPlayerMessage, openChannel, PLAYER_TAB_ID, showMainWindow, ToPlayerMessage } from "./browserPlayerLink";
 import { followAction } from "./followSkew";
-import { GroupFollower } from "./GroupFollower";
+import { GroupStateListener } from "./GroupStateListener";
 
 const SKIP_SECONDS = 30;
 /** The state is sent on the progress of the video at this pace at most. */
@@ -397,7 +397,7 @@ export const BrowserPlayerPage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PLAYER_MAX_WIDTH, mx: "auto" }}>
             {followGroup && (
-                <GroupFollower groupId={followGroup} onRow={(row, receivedAt) => latest.current.groupRowReceived(row, receivedAt)} />
+                <GroupStateListener groupId={followGroup} onRow={(row, receivedAt) => latest.current.groupRowReceived(row, receivedAt)} />
             )}
             <Box
                 ref={frame}

@@ -5,22 +5,22 @@ import {
     VideoAppBrowserWebSocketManager,
     VideoAppErrorHandler,
     VideoAppWebSocketResponseListener,
-} from "../../app/VideoBrowserWebSocketManager";
-import { vidApi } from "../../app/vidApi";
-import { movieCopyJobsReceived, movieCopyReceived } from "../movie/movieCopySlice";
-import { libraryReceived } from "../library/librarySlice";
-import { BrowserPlayerListener } from "../browser-player/BrowserPlayerListener";
-import { useAppDispatch } from "../../hooks";
-import { chromecastsReceived } from "../chromecast/chromecastSlice";
-import { homeVideoApi } from "../home-video/home-video.api";
-import { agentsReceived } from "../rip/ripSlice";
-import { subtitlesReceived } from "../subtitle/subtitleSlice";
-import { LOCAL_ERROR_ACTIONS } from "../rip/useActionError";
-import { saveFailed } from "../home-video/saveErrorSlice";
-import { errorText } from "../../api/errorText";
-import { serverStateReceived } from "../upload/uploadSlice";
-import { resumeApi } from "../resume/resume.api";
-import { castStateReceived } from "./castSlice";
+} from "./app/VideoBrowserWebSocketManager";
+import { vidApi } from "./app/vidApi";
+import { movieCopyJobsReceived, movieCopyReceived } from "./features/movie/movieCopySlice";
+import { libraryReceived } from "./features/library/librarySlice";
+import { BrowserPlayerListener } from "./features/browser-player/BrowserPlayerListener";
+import { useAppDispatch } from "./hooks";
+import { chromecastsReceived } from "./features/chromecast/chromecastSlice";
+import { homeVideoApi } from "./features/home-video/home-video.api";
+import { agentsReceived } from "./features/rip/ripSlice";
+import { subtitlesReceived } from "./features/subtitle/subtitleSlice";
+import { LOCAL_ERROR_ACTIONS } from "./features/rip/useActionError";
+import { saveFailed } from "./features/home-video/saveErrorSlice";
+import { errorText } from "./api/errorText";
+import { serverStateReceived } from "./features/upload/uploadSlice";
+import { resumeApi } from "./features/resume/resume.api";
+import { castStateReceived } from "./features/cast/castSlice";
 
 // The server keeps subscriptions until the socket closes, so there is nothing to unsubscribe. movie_copy_jobs is a request, asked again after every reconnect.
 const SUBSCRIPTIONS: ProviderSubscription<VideoAppActionPayloadRequestMap>[] = [
@@ -33,12 +33,12 @@ const SUBSCRIPTIONS: ProviderSubscription<VideoAppActionPayloadRequestMap>[] = [
     { action: "movie_copy_jobs", payload: {}, unsubscribeAction: null },
 ];
 
-type CastProviderProps = {
+type WebSocketConfigProps = {
     children: React.ReactNode;
 };
 
 /** Keeps the cast state and the state of the Chromecasts in the store live: the BFF pushes it over the WebSocket, and tells the uploader when an upload is done. The state of the player tab is kept live too. */
-export const CastProvider: React.FC<CastProviderProps> = ({ children }) => {
+export const WebSocketConfig: React.FC<WebSocketConfigProps> = ({ children }) => {
     const dispatch = useAppDispatch();
     const ws = useMemo(() => VideoAppBrowserWebSocketManager.getInstance(), []);
 

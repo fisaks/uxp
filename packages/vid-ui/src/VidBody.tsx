@@ -4,7 +4,7 @@ import { AppBodyContent } from "@uxp/ui-lib";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { BrowserPlayerPage } from "./features/browser-player/BrowserPlayerPage";
 import { CastBar, CAST_ROW_ROOM } from "./features/cast/CastBar";
-import { CastProvider } from "./features/cast/CastProvider";
+import { WebSocketConfig } from "./WebSocketConfig";
 import { useBarSessions } from "./features/cast/useBarSessions";
 import { PlayerPage } from "./features/cast/PlayerPage";
 import { CastGroupsPage } from "./features/cast-group/CastGroupsPage";
@@ -104,11 +104,11 @@ const Pages = () => {
 };
 
 const AppPages = () => (
-    <CastProvider>
+    <WebSocketConfig>
         <Pages />
         <CastBar />
         <SaveErrorNotice />
-    </CastProvider>
+    </WebSocketConfig>
 );
 
 /** The player tab is a page of its own, without the pages and the bar of the app. */
