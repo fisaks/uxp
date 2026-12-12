@@ -2,7 +2,7 @@ import "./env";
 import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
 import { AppLogger, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import path from "path";
 import { chromecastService } from "./chromecast/chromecast.service";
 import { audiobookService, libraryService } from "./library/library.service";
@@ -19,7 +19,7 @@ import { AudioServerWebSocketManager } from "./ws/AudioServerWebSocketManager";
 // The request lines of Fastify (two per request, and a browser asks for many covers) are only logged when debugging.
 const debugging = process.env.LOG_LEVEL === "debug";
 const fastify = Fastify({
-    disableRequestLogging: !debugging,
+    logController: new LogController({ disableRequestLogging: !debugging }),
     logger: { enabled: true, level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("aud-bff", process.env.AUD_LOKI_URL || undefined) },
 });
 AppLogger.initialize(fastify.log);

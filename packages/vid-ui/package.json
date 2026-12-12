@@ -30,11 +30,11 @@
         "@uxp/common": "workspace:*",
         "@uxp/ui-lib": "workspace:*",
         "@vid/common": "workspace:*",
-        "axios": "^1.7.8",
+        "axios": "^1.22.0",
         "luxon": "^3.5.0",
         "react-redux": "^9.1.2",
         "react-virtuoso": "^4.18.3",
-        "react-router-dom": "^7.0.1",
+        "react-router-dom": "^7.18.7",
         "redux-logger": "^3.0.6"
     },
     "peerDependencies": {

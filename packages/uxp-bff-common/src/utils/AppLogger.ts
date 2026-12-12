@@ -46,9 +46,14 @@ type ErrorLogArgs =
     | [requestMeta: FastifyRequest | RequestMetaData | undefined, payload: ErrorLogMessage]
     | [payload: ErrorLogMessage]; // con
 
-export type LogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
+export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
+
+// Narrow view of the fastify logger / console so level methods can be called without casts
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LevelLogger = Record<LogLevel, (...args: any[]) => void> & { level?: string };
+
 export class AppLogger {
-    private static fastifyLogger: FastifyInstance["log"] | typeof console;
+    private static fastifyLogger: LevelLogger;
     private static level: LogLevel = "info";
     public static initialize(logger: FastifyInstance["log"]) {
         if (!this.fastifyLogger) {
@@ -104,7 +109,7 @@ export class AppLogger {
         };
     }
 
-    private static log(request: FastifyRequest | RequestMetaData | undefined, level: "info" | "warn" | "error" | "debug" | "trace", message: ErrorLogMessage) {
+    private static log(request: FastifyRequest | RequestMetaData | undefined, level: LogLevel, message: ErrorLogMessage) {
         this.ensureInitialized();
 
         const metadata = !request ? {} : this.isRequestMetaData(request) ? request : this.extractMetadata(request) ?? {};

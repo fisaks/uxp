@@ -1,5 +1,5 @@
 import fastifyWebsocket from "@fastify/websocket";
-import Fastify, { FastifyRequest } from "fastify";
+import Fastify, { FastifyRequest, LogController } from "fastify";
 import env from "./config/env";
 
 const { AppDataSource } = require("./db/typeorm.config");
@@ -45,7 +45,7 @@ const fastify = Fastify({
             level: (label) => ({ level: label.toUpperCase() }),
         },
     },
-    disableRequestLogging: true,
+    logController: new LogController({ disableRequestLogging: true }),
     ajv: { customOptions: { allErrors: true, $data: true, keywords: [ValidateGlobalConfigValue], coerceTypes: true } },
 });
 AppLogger.initialize(fastify.log);
