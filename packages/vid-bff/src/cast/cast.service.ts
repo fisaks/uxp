@@ -14,7 +14,7 @@ import {
 import { AppErrorV2, AppLogger } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { WebSocket } from "ws";
-import { audioTrackFile } from "../movie/audio-remux";
+import { audioTrackFile, audioTrackReady } from "../movie/audio-remux";
 import { movieService } from "../movie/movie.service";
 import { resumeService } from "../resume/resume.service";
 import { signStreamQuery } from "../stream/signed-url";
@@ -57,6 +57,8 @@ export class CastService {
     /** Every Chromecast with what plays on it, whoever cast it. */
     readonly monitor = new ChromecastMonitor(this.wsManager, (contentId) => this.clipOfStream(contentId)?.id);
     private readonly sessions = new Map<string, CastSession>();
+    /** The sessions that started a film while the copy of its audio track was written, with the track and the size of the film that name the copy. */
+    private readonly liveCopies = new WeakMap<CastSession, { audio: number; size: number }>();
     private readonly queues = new CastQueueStore(this.config.queuesFile);
     /** Clips in a row that failed on a device, to stop a queue where none plays. */
     private readonly failures = new Map<string, number>();
@@ -353,7 +355,7 @@ export class CastService {
      * Plays the clip the queue is at on the device, in the place of what plays there. A clip that is no longer in the library is
      * skipped. False, and the queue is gone, when nothing in it can play.
      */
-    private startQueued(device: FoundDevice, positionSec = 0, connectDelayMs = 0): boolean {
+    private startQueued(device: FoundDevice, positionSec = 0, connectDelayMs = 0, autoplay = true): boolean {
         const queue = this.queues.get(device.id);
         const baseUrl = this.requireBaseUrl();
         if (!queue) {
@@ -368,7 +370,7 @@ export class CastService {
                 playable.clip,
                 playable.skipped ? 0 : positionSec,
                 connectDelayMs,
-                true,
+                autoplay,
                 this.monitor.settings.stereoOnly(device.id)
             );
             return true;
@@ -418,6 +420,14 @@ export class CastService {
         AppLogger.info(undefined, { message: `[Cast] ${clip.file} on "${device.name}" from ${Math.round(positionSec)} s` });
         const file = downmix ? movieService.filePath(clip.id) : undefined;
         const info = downmix ? movieService.audioInfo(clip.id) : undefined;
+        // A copy that is not made yet is streamed as it is written, which cannot be seeked; see `swapToFinishedCopy`.
+        const copySize = clip.audio > 0 && !downmix ? movieService.audioInfo(clip.id)?.sizeBytes : undefined;
+        if (copySize !== undefined) {
+            audioTrackReady(clip.id, clip.audio, copySize).then(
+                (ready) => !ready && this.sessions.get(device.id) === session && this.liveCopies.set(session, { audio: clip.audio, size: copySize }),
+                () => undefined
+            );
+        }
         if (file && info) {
             // The first request would otherwise wait for the file to be made, longer than the TV waits for the video to start.
             const { done, release } = audioTrackFile(file, clip.id, clip.audio, info.sizeBytes, true, info.durationSeconds);
@@ -597,7 +607,9 @@ export class CastService {
         if (run) {
             run.pause();
         } else {
-            this.session(deviceId).pause();
+            const session = this.session(deviceId);
+            session.pause();
+            this.swapToFinishedCopy(deviceId, session, undefined);
         }
         return this.getState();
     }
@@ -607,9 +619,43 @@ export class CastService {
         if (run) {
             run.seek(positionSec);
         } else {
-            this.session(deviceId).seek(positionSec);
+            const session = this.session(deviceId);
+            // A TV that plays a copy that was still written cannot seek in it; when the copy is made it is loaded again at the place.
+            if (!this.liveCopies.has(session)) {
+                session.seek(positionSec);
+            } else {
+                this.swapToFinishedCopy(deviceId, session, positionSec, () => session.seek(positionSec));
+            }
         }
         return this.getState();
+    }
+
+    /**
+     * A TV that started a film while the copy of its audio track was written plays a stream with no length, which cannot be seeked. When the
+     * copy is made this loads it again at the place, at a pause or a seek, like the player of the browser. `otherwise` runs when it is not made yet.
+     * A paused TV stays paused.
+     */
+    private swapToFinishedCopy(deviceId: string, session: CastSession, positionSec: number | undefined, otherwise?: () => void) {
+        const live = this.liveCopies.get(session);
+        if (!live) {
+            otherwise?.();
+            return;
+        }
+        audioTrackReady(session.snapshot.clipId, live.audio, live.size).then(
+            (ready) => {
+                if (!ready || this.sessions.get(deviceId) !== session) {
+                    otherwise?.();
+                    return;
+                }
+                this.liveCopies.delete(session);
+                try {
+                    this.restart(deviceId, positionSec, positionSec !== undefined);
+                } catch (error) {
+                    AppLogger.warn(undefined, { message: `[Cast] Could not load the finished copy on ${deviceId}`, error });
+                }
+            },
+            () => otherwise?.()
+        );
     }
 
     /**
@@ -668,7 +714,7 @@ export class CastService {
     }
 
     /** Takes the cast down on the Chromecast and casts the same clip again from where it was, or from `positionSec`. */
-    restart(deviceId: string, positionSec?: number): CastState {
+    restart(deviceId: string, positionSec?: number, autoplay = true): CastState {
         if (this.runningGroup(deviceId)) {
             throw new AppErrorV2({
                 code: ErrorCodes.INVALID_STATE,
@@ -680,7 +726,7 @@ export class CastService {
         const position = positionSec ?? old.currentPositionSec;
         old.takeDown();
         // The queue stays, so the clip that was cast goes on from where it was.
-        this.startQueued(device, position, RESTART_GAP_MS);
+        this.startQueued(device, position, RESTART_GAP_MS, autoplay);
         this.publish();
         return this.getState();
     }
