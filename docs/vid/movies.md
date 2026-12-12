@@ -78,15 +78,37 @@ an MP4 and cannot switch, and neither can a Chromecast, so the track is chosen i
 - `GET /api/movies/stream/:id?exp=...&sig=...&audio=N` streams track `N` (from 0). Without `audio`, or with 0, it is
   the file as it is. Another track is streamed from a copy of the film that holds only that track (`ffmpeg -c copy`,
   the first video stream and the one audio stream), made the first time and kept in
-  `<VID_DATA_DIR>/audio-remux/<id>.<track>.<size of the file>.mp4`. A copy takes seconds, as nothing is encoded, and
-  costs about the size of the film on disk. Two requests for the same copy share one ffmpeg run. A track the file
+  `<VID_DATA_DIR>/audio-remux/<id>.<track>.<size of the file>.mp4`. A copy of a small film takes seconds, as nothing is encoded, and
+  costs about the size of the film on disk; a Blu-ray takes minutes, see Switching audio on a big film. Two requests for the same copy share one ffmpeg run. A track the file
   does not have is a 404. A copy of a file that was changed stays in the folder: empty it now and then.
 - `PUT /api/movies/items/:id/audio {audio: index}` sets the **kept audio track** of the requesting user (`audio` in the item, 0 until one
-  is chosen), used by every place that user plays the film. It makes the copy first, so the next player does not wait,
-  and then saves the choice. A Chromecast that plays the film from its own queue loads it again with the new
+  is chosen), used by every place that user plays the film. It only saves the choice, at once; the copy is asked for
+  with `POST /api/movies/items/:id/copies` first, see below. A Chromecast that plays the film from its own queue loads it again with the new
   track, from where it is. A group plays the film out on the track it had.
 - The page player and the player tab have an audio button when the film has more than one track. It reloads the
   video on the new track at the same place. The player page of a Chromecast has one too.
+
+### Switching audio on a big film
+
+The copy of a Blu-ray takes about 10 minutes, so a switch cannot be a single request (a proxy gives up after a minute) and the film
+cannot stop meanwhile. That is why the flow has several steps:
+
+- `POST .../copies {audio, stereo}` starts the copy and returns at once. Copies run one at a time (two on one disk make both slow);
+  progress follows as `movie_copy_state` over WebSocket. The percent is split over the steps: copy, index pass and, when
+  `VID_SCRATCH_DIR` is set, the move to the copies folder, which is polled by file size.
+- The film plays on in the old track. When the copy is made, the player (`useAudioSwitch`) saves the track with `PUT .../audio` and
+  loads the film again at the same place. Switching is done by the page, so it only happens while the player page is open.
+- **Watch now from the start** plays the new track at once, from the copy as ffmpeg writes it (the first request streams the growing
+  file). Such a stream has no length and cannot be seeked. A browser loads the finished file at the next pause or seek
+  (`useCopySwap`); a Chromecast does the same (`CastService.swapToFinishedCopy`): a cast that started on an unfinished copy is loaded
+  again at the place at the next pause or seek once the copy exists. `PUT .../audio {fromStart: true}` reloads the TV from 0.
+- `VID_SCRATCH_DIR` is there to make this faster. The copy reads the film from one disk and writes the growing file to another, and the
+  index pass reads the scratch disk and writes the finished file to the copies folder, so no pass reads and writes the same disk. A
+  scratch directory on an SSD is faster still. Without it everything happens on the library disk (a USB drive, for example).
+- The copy is fragmented MP4 so it can be streamed while written, and a second pass adds the index (`global_sidx`) that Chrome needs
+  to seek. Both facts are why a copy is made in two passes and the last moments of it show no progress.
+- Two files per track: the plain copy (Cast and home theatre, Dolby passes through) and the stereo copy (browser without AC-3,
+  a Chromecast set to stereo). The player asks for the one its device plays.
 
 The converter keeps the tracks it keeps (see Converting), so a film made from a source with several languages has
 them here.
