@@ -4,6 +4,7 @@ import { ErrorCodes } from "@uxp/common";
 import { randomBytes } from "crypto";
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "fs/promises";
 import path from "path";
+import { trashChanged } from "../system/trash";
 import { homeVideoConfig, TRASH_FOLDER, TRASH_KEEP_MS, UPLOADS_FOLDER } from "./home-video.config";
 import { HomeVideoMetadataStore, HomeVideoMetadata } from "./home-video-metadata-store";
 import { homeVideoSearch } from "./home-video-search";
@@ -210,6 +211,7 @@ export class HomeVideoService {
         // The time in the trash counts from now, not from when the file was written.
         const now = new Date();
         await utimes(path.join(trash, name), now, now);
+        trashChanged();
         this.scanned.delete(id);
         this.store.deleteMetadata(clip.file);
         await this.thumbnails.remove(id);
@@ -225,6 +227,7 @@ export class HomeVideoService {
                     AppLogger.info(undefined, { message: `[Trash] Removing ${name}, it has been there for over 30 days` });
                     await rm(path.join(trash, name), { force: true });
                     await rm(path.join(trash, `${name}.json`), { force: true });
+                    trashChanged();
                 }
             }
         } catch (error) {

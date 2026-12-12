@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { trashChanged } from "../system/trash";
 import { TRASH_FOLDER } from "./movie.config";
 
 /** A file that is moved out of the library is kept in the trash for 30 days. */
@@ -27,4 +28,5 @@ export const moveToTrash = (folder: string, file: string): void => {
             fs.rmSync(path.join(trash, name), { force: true });
         }
     }
+    trashChanged();
 };

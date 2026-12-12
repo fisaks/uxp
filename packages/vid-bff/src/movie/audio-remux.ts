@@ -426,6 +426,18 @@ const sweep = async (): Promise<void> => {
     }
 };
 
+/** What the copies take now, for the System page. Unfinished files count too, as they take the disk. */
+export const audioCacheUsage = async (): Promise<{ usedBytes: number; limitBytes: number }> => {
+    const folders = SCRATCH_DIR === REMUX_DIR ? [REMUX_DIR] : [REMUX_DIR, SCRATCH_DIR];
+    let usedBytes = 0;
+    for (const dir of folders) {
+        for (const name of await readdir(dir).catch(() => [])) {
+            usedBytes += (await stat(path.join(dir, name)).catch(() => undefined))?.size ?? 0;
+        }
+    }
+    return { usedBytes, limitBytes: REMUX_MAX_BYTES };
+};
+
 /** Cleans the cache now and then every `REMUX_SWEEP_INTERVAL_MS`. */
 export const startAudioCacheCleanup = (): void => {
     void sweep();

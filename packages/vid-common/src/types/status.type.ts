@@ -10,3 +10,36 @@ export type VidStatus = {
 export type LibraryState = {
     scanning: boolean;
 };
+
+/** Free and total space of the disk that holds a folder. */
+export type DiskSpace = {
+    /** What the folder is for. */
+    id: "media" | "data" | "scratch";
+    /** The folder is readable and the disk answered. When false, the sizes are 0. */
+    available: boolean;
+    freeBytes: number;
+    totalBytes: number;
+};
+
+/** The audio copies on disk. */
+export type AudioCacheUsage = {
+    usedBytes: number;
+    /** The size the cleanup keeps the copies under. */
+    limitBytes: number;
+};
+
+/** What the VID server reports about its disks, tools and library, for the System page and the health indicator. */
+export type VidSystemStatus = {
+    /** Media disk first; data and scratch only when they are set and on their own folder. */
+    disks: DiskSpace[];
+    audioCache: AudioCacheUsage;
+    /** What deleted and replaced files take in the trash folders. */
+    trashBytes: number;
+    ffmpegAvailable: boolean;
+    ffprobeAvailable: boolean;
+    tmdbConfigured: boolean;
+    searchAvailable: boolean;
+    library: { movies: number; kids: number; tv: number; homeVideos: number };
+    /** When the server started, as epoch milliseconds. */
+    startedAt: number;
+};
