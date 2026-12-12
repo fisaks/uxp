@@ -109,7 +109,10 @@ const createDevServerConfig = ({ baseConfig, dir, id, port, watch = [`${id}-comm
                     pathRewrite: { [`^/${id}/api`]: "/api" },
                     secure: false,
                     // A response the browser has cancelled, like a video that is sought, is not ended by the proxy itself and stays open to the BFF.
-                    ...(cancelProxyOnClose ? { onProxyRes: (proxyRes, req, res) => res.on("close", () => proxyRes.destroy()) } : {}),
+                    // The browser can cancel before the BFF has answered, so check for that too: its close event has already been sent by then.
+                    ...(cancelProxyOnClose
+                        ? { onProxyRes: (proxyRes, req, res) => (res.destroyed ? proxyRes.destroy() : res.on("close", () => proxyRes.destroy())) }
+                        : {}),
                 },
                 {
                     context: [`/${id}/ws-api`],

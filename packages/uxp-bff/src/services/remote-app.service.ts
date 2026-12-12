@@ -136,7 +136,12 @@ async function fetchRemoteAppResource({
         const reqHeaders = { ...req.headers };
         delete reqHeaders["content-length"];
 
+        // A request the browser has cancelled, like a video that is sought, must not keep going to the remote app.
+        const abortController = new AbortController();
+        reply.raw.on("close", () => abortController.abort());
+
         const response = await axios({
+            signal: abortController.signal,
             method: req.method, // Forward the method (GET, POST, etc.)
             url: targetUrl,
             headers: reqHeaders["content-type"] ? reqHeaders : { ...reqHeaders, "content-type": null }, // Forward headers
@@ -156,7 +161,15 @@ async function fetchRemoteAppResource({
         reply.raw.writeHead(response.status, headers);
         //return reply.send(response.data);
         response.data.pipe(reply.raw);
+        // The browser can cancel after the response arrived but before this point. pipe does not end the remote response on its own.
+        reply.raw.on("close", () => response.data.destroy());
+        if (reply.raw.destroyed) {
+            response.data.destroy();
+        }
     } catch (error) {
+        if (axios.isCancel(error)) {
+            return; // The browser went away, nothing to answer
+        }
         AppLogger.error(req, {
             error: error,
             message: `Failed to fetch resource for app ${appIdentifier}`,

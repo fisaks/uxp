@@ -39,6 +39,9 @@ module.exports = merge(baseConfig, {
                 changeOrigin: true, // Handle host header changes
 
                 secure: false, // If the backend is using HTTP, not HTTPS
+                // A response the browser has cancelled, like a video that is sought, is not ended by the proxy itself and stays open to the BFF.
+                // The browser can cancel before the BFF has answered, so check for that too: its close event has already been sent by then.
+                onProxyRes: (proxyRes, req, res) => (res.destroyed ? proxyRes.destroy() : res.on("close", () => proxyRes.destroy())),
             },
             {
                 context: ["/ws-api"], // Match paths starting with /ws-api
