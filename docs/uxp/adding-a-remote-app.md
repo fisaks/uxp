@@ -92,11 +92,11 @@ After creating the packages run `pnpm install` from the repo root.
 
 ## 3. Webpack (UI)
 
-Three configs, copied from `demo-ui`:
+Three small configs, copied from `demo-ui`. Each calls a function in `webpack.app.config.cjs` at the repo root:
 
-- `webpack.config.cjs`: the entry, output and `HtmlWebpackPlugin` (`publicPath: "/xyz/"`)
-- `webpack.devserver.config.cjs`: dev server on the UI port, proxies, HMR path
-- `webpack.production.config.cjs`: minified build, content-hashed file names
+- `webpack.config.cjs`: `createAppConfig({ dir, id, name, pages })` gives the entry, output and one `HtmlWebpackPlugin` per page (`publicPath: "/xyz/"`)
+- `webpack.devserver.config.cjs`: `createDevServerConfig({ ..., port })` gives the dev server on the UI port (BFF on port + 1), proxies and HMR path
+- `webpack.production.config.cjs`: `createProductionConfig({ ..., name })` gives the minified build with content-hashed file names
 
 **The `META_TAG` and `output.library.name` must be identical.** UXP loads the script tagged
 `data-uxp-remote-app="<META_TAG>"` and then calls `window[<META_TAG>].initApplication(shadowRoot)`.
