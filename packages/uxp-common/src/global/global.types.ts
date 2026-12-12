@@ -31,8 +31,20 @@ export type TlsCertCheckConfig = {
     intervalHours: number;    // default 6
 };
 
+export type HostHealthCheckHost = {
+    id: string;               // matches the host id the status script reports, key `host:<id>`
+    staleAfterHours: number;  // no report for this long -> warn, twice as long -> error
+};
+
+export type HostHealthCheckConfig = {
+    enabled: boolean;         // master toggle, off = reports are ignored and no stale check runs
+    errorDays: number;        // a host reporting warn for longer than this -> error (default 30)
+    hosts: HostHealthCheckHost[];
+};
+
 export type HealthChecksConfig = {
     tlsCert?: TlsCertCheckConfig;
+    hosts?: HostHealthCheckConfig;
 };
 
 // --- Global config ---

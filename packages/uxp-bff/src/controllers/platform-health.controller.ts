@@ -18,7 +18,11 @@ export class PlatformHealthController {
         requireApiKey(req, "UXP_HEALTH_API_KEY");
 
         const { key, severity, message, details, source } = req.body;
-        await PlatformHealthService.upsert(key, severity, message, details, source ?? "external");
+        if (PlatformHealthService.isHostKey(key)) {
+            await PlatformHealthService.upsertHostReport(key, severity, message, details, source ?? "external");
+        } else {
+            await PlatformHealthService.upsert(key, severity, message, details, source ?? "external");
+        }
         reply.status(204).send();
     }
 

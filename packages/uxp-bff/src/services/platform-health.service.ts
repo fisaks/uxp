@@ -1,9 +1,10 @@
 import EventEmitter from "events";
 import { AppLogger, getRequestContext, runBackgroundTask } from "@uxp/bff-common";
-import { GlobalConfigData, HealthChecksConfig, HealthItem, HealthSeverity, TlsCertCheckConfig, UxpHealthId, UxpHealthSnapshot } from "@uxp/common";
+import { GlobalConfigData, HealthChecksConfig, HealthItem, HealthSeverity, HostHealthCheckConfig, TlsCertCheckConfig, UxpHealthId, UxpHealthSnapshot } from "@uxp/common";
 import { GlobalConfigEntity } from "../db/entities/GlobalConfigEntity";
 import { PlatformHealthEntity } from "../db/entities/PlatformHealthEntity";
 import { runTlsCertCheck, HealthCheckResult } from "./health-checks/tls-cert.check";
+import { checkHostStale, escalateHostReport } from "./health-checks/host.check";
 import { notificationChannelService } from "./notification/notification.service";
 
 const { AppDataSource } = require("../db/typeorm.config");
@@ -14,6 +15,9 @@ type RegisteredCheck = {
     checkFn: () => Promise<void>;
     timer: ReturnType<typeof setInterval> | null;
 };
+
+const HOST_PREFIX = "host:";
+const HOST_STALE_INTERVAL_MS = 15 * 60 * 1000;
 
 type PlatformHealthEventMap = {
     healthChanged: [snapshot: UxpHealthSnapshot];
@@ -33,6 +37,8 @@ class PlatformHealthServiceImpl extends EventEmitter<PlatformHealthEventMap> {
 
     private cache = new Map<string, PlatformHealthEntity>();
     private checks = new Map<UxpHealthId, RegisteredCheck>();
+    private hostsConfig: HostHealthCheckConfig | undefined;
+    private hostStaleTimer: ReturnType<typeof setInterval> | null = null;
 
     constructor() {
         super();
@@ -63,6 +69,62 @@ class PlatformHealthServiceImpl extends EventEmitter<PlatformHealthEventMap> {
         notificationChannelService.reloadConfig(config?.notification ?? {});
 
         this.manageHealthChecks(config?.healthChecks);
+        await this.manageHostChecks(config?.healthChecks?.hosts);
+    }
+
+    isHostKey(key: string): boolean {
+        return key.startsWith(HOST_PREFIX);
+    }
+
+    /** Report pushed by a host status script. Ignored while host checks are disabled. Needs a request context. */
+    async upsertHostReport(key: UxpHealthId, severity: HealthSeverity, message: string, details?: Record<string, unknown>, source?: string): Promise<void> {
+        const config = this.hostsConfig;
+        if (!config?.enabled) return;
+
+        const result = escalateHostReport(config, severity, message, details);
+        await this.upsert(key, result.severity, result.message, details, source);
+    }
+
+    private async manageHostChecks(config?: HostHealthCheckConfig): Promise<void> {
+        this.hostsConfig = config;
+
+        if (this.hostStaleTimer) {
+            clearInterval(this.hostStaleTimer);
+            this.hostStaleTimer = null;
+        }
+
+        if (!config?.enabled) {
+            // Disabled: drop the host items so they do not linger in the health menu
+            for (const key of Array.from(this.cache.keys())) {
+                if (this.isHostKey(key)) await this.remove(key as UxpHealthId);
+            }
+            return;
+        }
+
+        const checkFn = async () => {
+            await runBackgroundTask(AppDataSource, async () => {
+                await this.runHostStaleCheck();
+            });
+        };
+        this.hostStaleTimer = setInterval(() => {
+            checkFn().catch((err) => AppLogger.error({ message: "Host stale check failed", object: { error: String(err) } }));
+        }, HOST_STALE_INTERVAL_MS);
+        // Not run immediately: a restart must not alert before hosts had a chance to report
+    }
+
+    /** Must be called within a request context */
+    private async runHostStaleCheck(): Promise<void> {
+        const config = this.hostsConfig;
+        if (!config?.enabled) return;
+
+        for (const host of config.hosts ?? []) {
+            const key = `${HOST_PREFIX}${host.id}` as UxpHealthId;
+            const row = await getRepo().findOne({ where: { key } });
+            const result = checkHostStale(host, row?.details);
+            if (!result) continue;
+            // Keep the last report's details (reportedAt) so the age keeps growing and escalates
+            await this.upsert(key, result.severity, result.message, result.details ?? row?.details ?? undefined, result.source);
+        }
     }
 
     private manageHealthChecks(healthChecks?: HealthChecksConfig): void {
