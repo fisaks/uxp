@@ -27,6 +27,7 @@ home videos and films alike.
 - [Cast groups](./groups.md): several Chromecasts playing the same video in step
 - [Player tab](./player-tab.md): the browser as a player in a tab of its own
 - [Resume and autoplay](./resume.md): where each account stopped, Continue on a device, and the next episode of a series
+- [System page and health](./system.md): disk space, caches, tools, background work and the UXP health indicator
 
 ---
 

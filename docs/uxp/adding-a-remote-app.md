@@ -113,6 +113,8 @@ Dev server essentials:
 Optional extras seen in other apps, only needed when used: `health.html` / `system.html`
 entries (`healthEntry` / `systemEntry`), a `settings.html` entry for a My Settings view (`settingsEntry`, see [System capabilities](./system_capabilities.md)), an AJV alias, a `static/` folder.
 
+A `health.html` page is a faceless page that polls the app's server and calls `getUxpWindow()?.signal.health({appId, items, updatedAt})` with items `{id, severity: ok|warn|error, message}`; a failed request is reported as an error item, since a server cannot report its own death. It needs a `health` entry in the webpack `pages` and a `healthEntry` in the app's UXP config. See [VID system page and health](../vid/system.md) for an example.
+
 ---
 
 ## 4. Platform wiring
