@@ -19,6 +19,9 @@ export const createStreamLink = (id: string) =>
 export const thumbnailUrl = (id: string, posterSec?: number | null) =>
     homeVideosUrl(`clips/${id}/thumbnail`) + (posterSec != null ? `?v=${posterSec}` : "");
 
+/** The frame of a clip at a second (whole seconds, the server keeps it once made). */
+export const frameUrl = (id: string, sec: number) => homeVideosUrl(`clips/${id}/frame`) + `?sec=${Math.floor(sec)}`;
+
 /** The stream link is a path on the API; the browser plays it from the same address as the rest of the API. */
 export const streamUrl = (link: HomeVideoStreamLink | MovieStreamLink) => `${getBaseUrl().replace(/\/$/, "")}${link.path}`;
 

@@ -18,7 +18,7 @@ import {
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { thumbnailUrl } from "../../api/home-video-api";
+import { thumbnailUrl } from "../../api/home-video-urls";
 import { MovieItem } from "@vid/common";
 import { HOME_VIDEOS_PATH, SEARCH_PATH } from "../../menu";
 import { clipName, formatDate } from "../home-video/clipFormat";

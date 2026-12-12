@@ -4,9 +4,11 @@ import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/ma
 import React, { useEffect, useRef, useState } from "react";
 import { BROWSER_PLAYBACK_RATES, INLINE_PLAYER_ID } from "@vid/common";
 import { Link, useParams } from "react-router-dom";
-import { thumbnailUrl } from "../../api/home-video-api";
+import { thumbnailUrl } from "../../api/home-video-urls";
 import { CastPicker } from "../cast/CastPicker";
 import { RateButton } from "../cast/RateButton";
+import { ClipBookmarkAdd } from "./ClipBookmarkAdd";
+import { ClipBookmarks } from "./ClipBookmarks";
 import { ClipDelete } from "./ClipDelete";
 import { ClipForm } from "./ClipForm";
 import { ClipPosterMenu } from "./ClipPosterMenu";
@@ -24,9 +26,9 @@ import { useGetClipsQuery } from "./home-video.api";
 const STEP_BUTTON_SX = { minWidth: 0, px: { xs: 0.5, sm: 1.5 } };
 const CONTROLS_SX = {
     gap: 1,
-    order: { xs: -1, sm: 0 },
-    flexBasis: { xs: "100%", sm: "auto" },
-    justifyContent: { xs: "flex-end", sm: "flex-start" },
+    order: { xs: -1, md: 0 },
+    flexBasis: { xs: "100%", md: "auto" },
+    justifyContent: { xs: "flex-end", md: "flex-start" },
 };
 const STEP_LABEL_SX = { display: { xs: "none", sm: "inline" } };
 
@@ -53,7 +55,8 @@ export const ClipPage: React.FC = () => {
     return (
         <Box sx={{ p: { xs: 0, sm: 2 }, maxWidth: PAGE_WIDTH, mx: "auto" }}>
             {/* The video is the same size for every clip, so the page does not jump when you step to the next one. */}
-            <Box sx={{ bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9" }}>
+            {/* On a phone the video stays at the top while the page scrolls, so a tap on a bookmark is seen. */}
+            <Box sx={{ bgcolor: "common.black", borderRadius: 1, overflow: "hidden", aspectRatio: "16 / 9", position: { xs: "sticky", sm: "static" }, top: 0, zIndex: 2 }}>
                 {failed ? (
                     <Alert severity="error">The video could not be opened.</Alert>
                 ) : (
@@ -72,7 +75,7 @@ export const ClipPage: React.FC = () => {
                     )
                 )}
             </Box>
-            <Stack direction="row" alignItems="center" sx={{ my: 1.5, gap: 1, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
+            <Stack direction="row" alignItems="center" sx={{ my: 1.5, gap: 1, flexWrap: { xs: "wrap", md: "nowrap" } }}>
                 <Button
                     component={Link}
                     to={previous ? clipPath(previous.id) : "#"}
@@ -94,7 +97,7 @@ export const ClipPage: React.FC = () => {
                         {index + 1} of {clips.length}
                     </Typography>
                 </Box>
-                {/* On a phone the buttons have a row of their own above the title, so the title and the arrows have the room. */}
+                {/* Below the md breakpoint the buttons have a row of their own above the title, so the title and the arrows have the room. */}
                 <Stack direction="row" alignItems="center" sx={CONTROLS_SX}>
                     <RateButton
                         rates={BROWSER_PLAYBACK_RATES}
@@ -105,6 +108,7 @@ export const ClipPage: React.FC = () => {
                         }}
                     />
                     <ClipPosterMenu clip={clip} getPosition={() => video.current?.currentTime ?? 0} />
+                    <ClipBookmarkAdd clip={clip} getPosition={() => video.current?.currentTime ?? 0} />
                     {target && (
                         <ContinueButton
                             target={target}
@@ -139,6 +143,14 @@ export const ClipPage: React.FC = () => {
                     <NavigateNextIcon />
                 </Button>
             </Stack>
+            <ClipBookmarks
+                clip={clip}
+                onJump={(sec) => {
+                    if (!video.current) return;
+                    video.current.currentTime = sec;
+                    void video.current.play().catch(() => undefined);
+                }}
+            />
             <ClipForm key={clip.id} clip={clip} />
             <ClipDelete clip={clip} />
         </Box>

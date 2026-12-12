@@ -1,6 +1,6 @@
 import { isMovieId, MovieAudioTrack, MovieSubtitle } from "@vid/common";
 import { useCallback } from "react";
-import { thumbnailUrl } from "../../api/home-video-api";
+import { thumbnailUrl } from "../../api/home-video-urls";
 import { clipPath } from "../home-video/ClipTile";
 import { clipName } from "../home-video/clipFormat";
 import { useGetClipsQuery } from "../home-video/home-video.api";

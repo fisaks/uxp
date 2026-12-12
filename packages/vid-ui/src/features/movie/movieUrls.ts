@@ -1,4 +1,4 @@
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 
 const moviesUrl = (path: string) => apiUrl(`movies/${path}`);
 

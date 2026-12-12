@@ -21,7 +21,7 @@ import {
 } from "@vid/common";
 import { fullscreenFrameSx, toggleFullscreen } from "../video/fullscreen";
 import React, { useEffect, useRef, useState } from "react";
-import { createStreamLink, streamUrl } from "../../api/home-video-api";
+import { createStreamLink, streamUrl } from "../../api/home-video-urls";
 import {
     useEditCastQueueMutation,
     useNextCastMutation,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createStreamLink, streamUrl } from "../../api/home-video-api";
+import { createStreamLink, streamUrl } from "../../api/home-video-urls";
 
 /** The link to the stream of a video, made when `enabled` and again for the next video, since a link runs out. Nothing is made before. */
 export const useStreamUrl = (id: string, enabled = true) => {

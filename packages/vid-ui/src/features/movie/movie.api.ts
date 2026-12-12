@@ -12,7 +12,7 @@ import {
     PlaybackChoiceKind,
     PlaybackDefaults,
 } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { vidApi } from "../../app/vidApi";
 import { compareMovies } from "./movieFormat";
 import { posterBumped } from "./movieUrls";

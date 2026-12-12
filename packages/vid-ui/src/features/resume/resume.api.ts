@@ -1,5 +1,5 @@
 import { AutoplayNextRequest, ResumeReportRequest, ResumeState, SeriesAutoplayRequest } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { vidApi } from "../../app/vidApi";
 
 export const resumeApi = vidApi.injectEndpoints({

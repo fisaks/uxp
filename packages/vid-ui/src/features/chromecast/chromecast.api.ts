@@ -1,5 +1,5 @@
 import { ChromecastsState } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { rejectionText } from "../../api/errorText";
 import { vidApi } from "../../app/vidApi";
 import { castErrorCleared, castFailed } from "../cast/castSlice";

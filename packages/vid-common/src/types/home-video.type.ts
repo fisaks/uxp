@@ -22,6 +22,31 @@ export type HomeVideoClip = {
     uploadedAt: string | null;
     /** Where in the clip the poster frame is taken, in seconds. null when the user has not chosen one: the poster is then taken at 10 % of the clip. */
     posterSec: number | null;
+    /** The places the users have marked in the clip, in the order of the clip. Shared by everyone. */
+    bookmarks: HomeVideoBookmark[];
+};
+
+/** A named place in a clip. */
+export type HomeVideoBookmark = {
+    id: string;
+    /** Where in the clip, in seconds. */
+    sec: number;
+    name: string;
+};
+
+/** A new bookmark. Without a name the place in the clip is the name. */
+export type HomeVideoBookmarkAdd = {
+    sec: number;
+    name?: string;
+};
+
+export type HomeVideoBookmarkRename = {
+    name: string;
+};
+
+export type HomeVideoBookmarkParams = {
+    id: string;
+    bookmarkId: string;
 };
 
 /** Asks for a new poster frame. `sec` is where in the clip to take it; without it the server picks a random place. */

@@ -1,5 +1,5 @@
 import { UploadCreateRequest, UploadSession, UploadStatus } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import axiosInstance from "../../api/axiosInstance";
 import { vidApi } from "../../app/vidApi";
 

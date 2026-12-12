@@ -5,7 +5,7 @@ import { Box, ButtonBase, Paper, Typography } from "@mui/material";
 import React from "react";
 import { Link } from "react-router-dom";
 import { HomeVideoClip, MovieItem } from "@vid/common";
-import { thumbnailUrl } from "../../api/home-video-api";
+import { thumbnailUrl } from "../../api/home-video-urls";
 import { CHROMECASTS_PATH, MENU_ITEMS, playerPath, UPLOAD_PATH } from "../../menu";
 import { useAppSelector } from "../../hooks";
 import { PLAYER_TAB_ID } from "../browser-player/browserPlayerLink";

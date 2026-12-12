@@ -1,8 +1,26 @@
-import { HomeVideoClip, HomeVideoClipUpdate, HomeVideoPosterRequest, HomeVideoLabels, HomeVideoSearchResult } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { HomeVideoBookmarkAdd, HomeVideoClip, HomeVideoClipUpdate, HomeVideoPosterRequest, HomeVideoLabels, HomeVideoSearchResult } from "@vid/common";
+import { apiUrl } from "../../api/home-video-urls";
+import type { AppDispatch } from "../../app/store";
 import { vidApi } from "../../app/vidApi";
 import { compareClips } from "./clipFormat";
 import { saveFailed } from "./saveErrorSlice";
+
+/** When a bookmark call is done the clip in the list is replaced with the clip it returns; when it fails the user is told. */
+const bookmarksChanged =
+    (failure: string) =>
+    async ({ id }: { id: string }, { dispatch, queryFulfilled }: { dispatch: AppDispatch; queryFulfilled: Promise<{ data: HomeVideoClip }> }) => {
+        try {
+            const { data } = await queryFulfilled;
+            dispatch(
+                homeVideoApi.util.updateQueryData("getClips", undefined, (clips) => {
+                    const index = clips.findIndex((c) => c.id === id);
+                    if (index >= 0) clips[index] = data;
+                })
+            );
+        } catch {
+            dispatch(saveFailed(failure));
+        }
+    };
 
 export const homeVideoApi = vidApi.injectEndpoints({
     endpoints: (builder) => ({
@@ -59,6 +77,19 @@ export const homeVideoApi = vidApi.injectEndpoints({
                 }
             },
         }),
+        /** Adds a bookmark; the clip in the list gets the new list of bookmarks. */
+        addBookmark: builder.mutation<HomeVideoClip, { id: string; bookmark: HomeVideoBookmarkAdd }>({
+            query: ({ id, bookmark }) => ({ url: apiUrl(`home-videos/clips/${id}/bookmarks`), method: "POST", data: bookmark }),
+            onQueryStarted: bookmarksChanged("The bookmark could not be added."),
+        }),
+        renameBookmark: builder.mutation<HomeVideoClip, { id: string; bookmarkId: string; name: string }>({
+            query: ({ id, bookmarkId, name }) => ({ url: apiUrl(`home-videos/clips/${id}/bookmarks/${bookmarkId}`), method: "PATCH", data: { name } }),
+            onQueryStarted: bookmarksChanged("The bookmark could not be renamed."),
+        }),
+        deleteBookmark: builder.mutation<HomeVideoClip, { id: string; bookmarkId: string }>({
+            query: ({ id, bookmarkId }) => ({ url: apiUrl(`home-videos/clips/${id}/bookmarks/${bookmarkId}`), method: "DELETE" }),
+            onQueryStarted: bookmarksChanged("The bookmark could not be deleted."),
+        }),
         /** Deletes an uploaded clip: the server moves its file to the trash. */
         deleteClip: builder.mutation<void, string>({
             query: (id) => ({ url: apiUrl(`home-videos/clips/${id}`), method: "DELETE" }),
@@ -68,4 +99,8 @@ export const homeVideoApi = vidApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useDeleteClipMutation, useGetClipsQuery, useGetLabelsQuery, useSearchClipsQuery, useSetPosterMutation, useUpdateClipMutation } = homeVideoApi;
+export const {
+    useAddBookmarkMutation,
+    useDeleteBookmarkMutation,
+    useRenameBookmarkMutation,
+    useDeleteClipMutation, useGetClipsQuery, useGetLabelsQuery, useSearchClipsQuery, useSetPosterMutation, useUpdateClipMutation } = homeVideoApi;

@@ -1,6 +1,7 @@
-import { HomeVideoClip, HomeVideoClipUpdate, HomeVideoLabels } from "@vid/common";
+import { HomeVideoBookmark, HomeVideoClip, HomeVideoClipUpdate, HomeVideoLabels } from "@vid/common";
 import { AppErrorV2, AppLogger, tryReadJsonFile, writeJsonFile } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
+import { randomBytes } from "crypto";
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "fs/promises";
 import path from "path";
 import { homeVideoConfig, TRASH_FOLDER, TRASH_KEEP_MS, UPLOADS_FOLDER } from "./home-video.config";
@@ -36,7 +37,19 @@ const toClip = (scanned: ScannedClip, metadata: HomeVideoMetadata | undefined): 
     originalName: metadata?.originalName ?? null,
     uploadedAt: metadata?.uploadedAt ?? null,
     posterSec: metadata?.posterSec ?? null,
+    bookmarks: metadata?.bookmarks ?? [],
 });
+
+const noSuchBookmark = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such bookmark", params: { resource: "bookmark" } });
+
+/** A place in a clip as 1:23 or 1:02:03. */
+const formatPlace = (sec: number): string => {
+    const total = Math.floor(sec);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = String(total % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+};
 
 /** The home videos: what the scan finds in the home video folder, with the metadata the user has set. */
 export class HomeVideoService {
@@ -224,6 +237,53 @@ export class HomeVideoService {
         }
         const last = Math.max(Math.floor(clip.durationSeconds - 0.5), 0);
         return this.thumbnails.frame(id, path.join(homeVideoConfig.folder, clip.file), Math.min(sec, last));
+    }
+
+    /** Adds a bookmark to the clip, at the second (cut to the length of the clip). Without a name the place is the name, such as 1:23. */
+    addBookmark(id: string, sec: number, name?: string): HomeVideoClip {
+        const clip = this.savableClip(id);
+        const place = Math.round(Math.min(sec, Math.max(clip.durationSeconds - 0.5, 0)) * 10) / 10;
+        const bookmark: HomeVideoBookmark = { id: randomBytes(4).toString("hex"), sec: place, name: name ?? formatPlace(place) };
+        return this.setBookmarks(clip, [...this.bookmarksOf(clip), bookmark]);
+    }
+
+    renameBookmark(id: string, bookmarkId: string, name: string): HomeVideoClip {
+        const clip = this.savableClip(id);
+        const bookmarks = this.bookmarksOf(clip);
+        if (!bookmarks.some((b) => b.id === bookmarkId)) {
+            throw noSuchBookmark();
+        }
+        return this.setBookmarks(clip, bookmarks.map((b) => (b.id === bookmarkId ? { ...b, name } : b)));
+    }
+
+    deleteBookmark(id: string, bookmarkId: string): HomeVideoClip {
+        const clip = this.savableClip(id);
+        const bookmarks = this.bookmarksOf(clip);
+        if (!bookmarks.some((b) => b.id === bookmarkId)) {
+            throw noSuchBookmark();
+        }
+        return this.setBookmarks(clip, bookmarks.filter((b) => b.id !== bookmarkId));
+    }
+
+    private bookmarksOf(clip: ScannedClip): HomeVideoBookmark[] {
+        return this.store.getMetadata(clip.file)?.bookmarks ?? [];
+    }
+
+    private setBookmarks(clip: ScannedClip, bookmarks: HomeVideoBookmark[]): HomeVideoClip {
+        this.store.updateMetadata(clip.file, { bookmarks: [...bookmarks].sort((a, b) => a.sec - b.sec) });
+        return toClip(clip, this.store.getMetadata(clip.file));
+    }
+
+    /** The clip, when it exists and its metadata can be saved. Throws otherwise. */
+    private savableClip(id: string): ScannedClip {
+        const clip = this.scanned.get(id);
+        if (!clip) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such clip", params: { resource: "clip" } });
+        }
+        if (!this.store.canSave()) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The home video metadata cannot be saved right now" });
+        }
+        return clip;
     }
 
     /**

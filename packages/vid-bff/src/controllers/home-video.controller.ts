@@ -1,6 +1,12 @@
 import { AppErrorV2, AppLogger, Route } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import {
+    HomeVideoBookmarkAdd,
+    HomeVideoBookmarkAddSchema,
+    HomeVideoBookmarkParams,
+    HomeVideoBookmarkParamsSchema,
+    HomeVideoBookmarkRename,
+    HomeVideoBookmarkRenameSchema,
     HomeVideoClip,
     HomeVideoClipParams,
     HomeVideoClipParamsSchema,
@@ -102,6 +108,21 @@ export class HomeVideoController {
     @Route("put", "/home-videos/clips/:id/poster", { authenticate: true, schema: HomeVideoPosterSchema })
     async setPoster(req: FastifyRequest<{ Params: HomeVideoClipParams; Body: HomeVideoPosterRequest }>): Promise<HomeVideoClip> {
         return homeVideoService.setPoster(req.params.id, req.body.sec);
+    }
+
+    @Route("post", "/home-videos/clips/:id/bookmarks", { authenticate: true, schema: HomeVideoBookmarkAddSchema })
+    async addBookmark(req: FastifyRequest<{ Params: HomeVideoClipParams; Body: HomeVideoBookmarkAdd }>): Promise<HomeVideoClip> {
+        return homeVideoService.addBookmark(req.params.id, req.body.sec, req.body.name);
+    }
+
+    @Route("patch", "/home-videos/clips/:id/bookmarks/:bookmarkId", { authenticate: true, schema: HomeVideoBookmarkRenameSchema })
+    async renameBookmark(req: FastifyRequest<{ Params: HomeVideoBookmarkParams; Body: HomeVideoBookmarkRename }>): Promise<HomeVideoClip> {
+        return homeVideoService.renameBookmark(req.params.id, req.params.bookmarkId, req.body.name);
+    }
+
+    @Route("delete", "/home-videos/clips/:id/bookmarks/:bookmarkId", { authenticate: true, schema: HomeVideoBookmarkParamsSchema })
+    async deleteBookmark(req: FastifyRequest<{ Params: HomeVideoBookmarkParams }>): Promise<HomeVideoClip> {
+        return homeVideoService.deleteBookmark(req.params.id, req.params.bookmarkId);
     }
 
     /** The poster frame for a Chromecast, which has no cookie. Allowed by the same signature as the stream. */

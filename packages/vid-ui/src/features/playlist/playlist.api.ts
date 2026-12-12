@@ -1,5 +1,5 @@
 import { Playlist, PlaylistRenameRequest, PlaylistSaveRequest } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { vidApi } from "../../app/vidApi";
 
 export const playlistApi = vidApi.injectEndpoints({

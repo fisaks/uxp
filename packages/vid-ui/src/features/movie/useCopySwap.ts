@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useState } from "react";
-import { isStreamReady } from "../../api/home-video-api";
+import { isStreamReady } from "../../api/home-video-urls";
 import { Resume } from "./resume.type";
 
 const POLL_MS = 5000;

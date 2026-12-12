@@ -1,5 +1,5 @@
 import { CastGroup, CastGroupRequest } from "@vid/common";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { vidApi } from "../../app/vidApi";
 
 export const castGroupApi = vidApi.injectEndpoints({

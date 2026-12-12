@@ -2,7 +2,7 @@ import { Box, ButtonBase, Typography } from "@mui/material";
 import { HomeVideoClip } from "@vid/common";
 import React from "react";
 import { Link } from "react-router-dom";
-import { thumbnailUrl } from "../../api/home-video-api";
+import { thumbnailUrl } from "../../api/home-video-urls";
 import { HOME_VIDEOS_PATH } from "../../menu";
 import { clipName, formatDate, formatDuration } from "./clipFormat";
 

@@ -1,5 +1,5 @@
 import { SchemaValidate } from "@uxp/common";
-import { HomeVideoClipParams, HomeVideoClipUpdate, HomeVideoFrameQuery, HomeVideoPosterRequest, HomeVideoSearchQuery, HomeVideoStreamQuery } from "../types/home-video.type";
+import { HomeVideoBookmarkAdd, HomeVideoBookmarkParams, HomeVideoBookmarkRename, HomeVideoClipParams, HomeVideoClipUpdate, HomeVideoFrameQuery, HomeVideoPosterRequest, HomeVideoSearchQuery, HomeVideoStreamQuery } from "../types/home-video.type";
 
 const ID_PATTERN = "^[0-9a-f]{16}$";
 const LABELS_SCHEMA = { type: "array", items: { type: "string", minLength: 1, maxLength: 100 }, maxItems: 100 };
@@ -36,6 +36,34 @@ export const HomeVideoPosterSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<HomeVideoPosterRequest, undefined, HomeVideoClipParams>;
+
+const BOOKMARK_NAME = { type: "string", minLength: 1, maxLength: 100 };
+
+export const HomeVideoBookmarkAddSchema = {
+    params: HomeVideoClipParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { sec: { type: "number", minimum: 0 }, name: BOOKMARK_NAME },
+        required: ["sec"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<HomeVideoBookmarkAdd, undefined, HomeVideoClipParams>;
+
+const BOOKMARK_PARAMS = {
+    type: "object",
+    properties: { id: { type: "string", pattern: ID_PATTERN }, bookmarkId: { type: "string", pattern: "^[0-9a-f]{8}$" } },
+    required: ["id", "bookmarkId"],
+    additionalProperties: false,
+};
+
+export const HomeVideoBookmarkRenameSchema = {
+    params: BOOKMARK_PARAMS,
+    body: { type: "object", properties: { name: BOOKMARK_NAME }, required: ["name"], additionalProperties: false },
+} as unknown as SchemaValidate<HomeVideoBookmarkRename, undefined, HomeVideoBookmarkParams>;
+
+export const HomeVideoBookmarkParamsSchema = {
+    params: BOOKMARK_PARAMS,
+} as unknown as SchemaValidate<undefined, undefined, HomeVideoBookmarkParams>;
 
 export const HomeVideoFrameSchema = {
     params: HomeVideoClipParamsSchema.params,

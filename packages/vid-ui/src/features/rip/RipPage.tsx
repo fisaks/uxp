@@ -17,7 +17,7 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import { AgentInfo } from "@vid/common";
 import React from "react";
 import { useAppSelector } from "../../hooks";
-import { apiUrl } from "../../api/home-video-api";
+import { apiUrl } from "../../api/home-video-urls";
 import { StopAgent, UpdateAgent } from "./AgentControls";
 import { DriveSection } from "./DriveSection";
 import { RipJobs } from "./RipJobs";
