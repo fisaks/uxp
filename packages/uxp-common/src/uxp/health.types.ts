@@ -60,7 +60,14 @@ export type HealthSnapshot<AppId extends string = string, Id extends string = st
 
 /** UXP platform health check IDs */
 export const UXP_HEALTH_IDS = ["tls-cert"] as const;
-export type UxpHealthId = (typeof UXP_HEALTH_IDS)[number];
+export type UxpBuiltinHealthId = (typeof UXP_HEALTH_IDS)[number];
+
+/** Items pushed by a host (cron script) use the key `host:<id>`, e.g. `host:uxp` */
+export type UxpHostHealthId = `host:${string}`;
+export type UxpHealthId = UxpBuiltinHealthId | UxpHostHealthId;
+
+/** Valid health key: a builtin id or `host:<id>` (lowercase letters, digits, dashes) */
+export const UXP_HEALTH_KEY_PATTERN = `^(${UXP_HEALTH_IDS.join("|")}|host:[a-z0-9][a-z0-9-]{0,63})$`;
 
 export type UxpHealthSnapshot = HealthSnapshot<"uxp", UxpHealthId>;
 

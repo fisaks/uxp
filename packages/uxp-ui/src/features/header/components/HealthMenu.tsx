@@ -138,7 +138,7 @@ export const HealthMenu: React.FC<HealthMenuProps> = ({ anchorEl, onClose }) => 
                                             {n.action.label}
                                         </Button>
                                     )}
-                                    {app.appId === "uxp" && (
+                                    {app.appId === "uxp" && !n.id.startsWith("host:") && (
                                         <Button size="small"
                                             disabled={rechecking === n.id}
                                             onClick={() => handleRecheck(n.id)}>
