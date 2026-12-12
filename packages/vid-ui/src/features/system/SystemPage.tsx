@@ -6,9 +6,14 @@ import { errorText } from "../../api/errorText";
 import { useAppSelector } from "../../hooks";
 import { COPIES_PATH, RIP_PATH, SUBTITLES_PATH } from "../../menu";
 import { selectActiveMovieCopies, selectFailedMovieCopies } from "../movie/movieCopySelectors";
+import { ScanLibrary } from "../home/ScanLibrary";
+import { isUnlabelled } from "../home-video/clipFormat";
+import { useGetClipsQuery } from "../home-video/home-video.api";
+import { useGetMovieItemsQuery } from "../movie/movie.api";
 import { selectAgents } from "../rip/ripSelectors";
 import { PAGE_WIDTH } from "../shared/pageWidth";
 import { selectSubtitleDownloads } from "../subtitle/subtitleSelectors";
+import { missingPath } from "./MissingPage";
 import { SYSTEM_POLL_MS, useClearAudioCacheMutation, useEmptyTrashMutation, useGetSystemQuery } from "./system.api";
 import { bytesText, DISK_NAMES, diskLevel } from "./systemFormat";
 
@@ -46,6 +51,11 @@ export const SystemPage: React.FC = () => {
     const failedCopies = useAppSelector(selectFailedMovieCopies);
     const subtitles = useAppSelector(selectSubtitleDownloads);
     const agents = useAppSelector(selectAgents);
+    const { data: items } = useGetMovieItemsQuery(undefined);
+    const { data: clips } = useGetClipsQuery();
+    const noMatch = items?.filter((i) => i.tmdbId === null).length ?? 0;
+    const noPoster = items?.filter((i) => !i.hasPoster).length ?? 0;
+    const unlabelled = clips?.filter(isUnlabelled).length ?? 0;
 
     const subtitleWaiting = subtitles?.downloads.filter((d) => ["queued", "searching", "downloading", "waiting-for-quota"].includes(d.state)).length ?? 0;
     const subtitleAttention = subtitles?.downloads.filter((d) => d.state === "needs-attention" || d.state === "failed").length ?? 0;
@@ -117,6 +127,13 @@ export const SystemPage: React.FC = () => {
                             <Row label="Home videos" value={system.library.homeVideos} />
                         </List>
                     </Section>
+                    <Section title="Needs a look">
+                        <List disablePadding>
+                            <Row label="Films and episodes without a TMDB match" to={missingPath("no-tmdb")} value={items ? noMatch : "-"} />
+                            <Row label="Films and episodes without a poster" to={missingPath("no-poster")} value={items ? noPoster : "-"} />
+                            <Row label="Home videos without a label" to={missingPath("unlabelled")} value={clips ? unlabelled : "-"} />
+                        </List>
+                    </Section>
                     <Section title="Tools">
                         <List disablePadding>
                             <Row label="ffmpeg" value={okChip(system.ffmpegAvailable)} />
@@ -186,9 +203,11 @@ export const SystemPage: React.FC = () => {
                             value={`${subtitleWaiting} waiting${subtitleAttention ? ` · ${subtitleAttention} need a look` : ""}`}
                         />
                     )}
+                    {subtitles?.enabled && <Row label="Subtitle downloads left today" value={subtitles.remaining ?? "-"} />}
                     <Row label="Rip agents" to={RIP_PATH} value={agents ? `${agentsOnline} of ${agentsTotal} online` : "-"} />
                 </List>
             </Section>
+            <ScanLibrary />
         </Box>
     );
 };

@@ -42,6 +42,7 @@ import {
     SUBTITLES_PATH,
 } from "./menu";
 import { CopyQueuePage } from "./features/movie/CopyQueuePage";
+import { MissingPage } from "./features/system/MissingPage";
 import { SystemPage } from "./features/system/SystemPage";
 import { RecentlyAddedPage } from "./features/movie/RecentlyAddedPage";
 import { ContinueWatchingPage } from "./features/resume/ContinueWatchingPage";
@@ -88,6 +89,7 @@ const Pages = () => {
                 <Route path={RECENT_PATH} element={<RecentlyAddedPage />} />
                 <Route path={COPIES_PATH} element={<CopyQueuePage />} />
                 <Route path={SYSTEM_PATH} element={<SystemPage />} />
+                <Route path={`${SYSTEM_PATH}/missing/:kind`} element={<MissingPage />} />
                 <Route path={RIP_PATH} element={<RipPage />} />
                 <Route path={SUBTITLES_PATH} element={<SubtitleQueuePage />} />
                 <Route path={SEARCH_PATH} element={<SearchPage />} />
