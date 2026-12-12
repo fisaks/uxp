@@ -4,7 +4,7 @@ module.exports = createAppConfig({
     dir: __dirname,
     id: "vid",
     name: "uxp-vid",
-    pages: ["index", "system", "settings"],
+    pages: ["index", "system", "settings", "health"],
     aliasAjv: false,
     copyStatic: false,
 });
