@@ -36,6 +36,8 @@ const SUBTITLE_EXTENSIONS = new Set([".srt", ".sub"]);
 
 const EPISODE_PATTERN = /^(.*?)\s*-\s*S(\d+)E(\d+)\s*-\s*(.+)$/i;
 const YEAR_PATTERN = /(?<![0-9])((?:19|20)\d{2})(?![0-9])/;
+/** The year of `Title (Year)`. It wins over any other number that looks like a year, as in `1917 (2019)`. */
+const BRACKET_YEAR_PATTERN = /\(((?:19|20)\d{2})\)/;
 /** Where the release tags start in a scene name. The title is everything before the first of them. */
 const RELEASE_TAG_PATTERN = /[\s._[(-]+(?:xvid|divx|dvdrip|bdrip|brrip|swesub|swedish|swesubbed|internal|remastered|unrated|ac3|multisubs)\b/i;
 
@@ -45,7 +47,7 @@ const stripExtension = (name: string) => name.slice(0, name.length - path.extnam
 const cleanName = (rawName: string): { title: string; year: number | null } => {
     let name = rawName.replace(/\[www\.[^\]]*\]/gi, "");
     name = name.replace(/-\d+$/, "");
-    const yearMatch = YEAR_PATTERN.exec(name);
+    const yearMatch = BRACKET_YEAR_PATTERN.exec(name) ?? YEAR_PATTERN.exec(name);
     const year = yearMatch ? Number(yearMatch[1]) : null;
     // Cut at the year first (a title never contains one here), then at the first release tag.
     if (yearMatch) {
