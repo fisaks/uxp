@@ -126,7 +126,10 @@ Currently implemented:
 |-------|----|--------|----------------|
 | TLS Certificate | `tls-cert` | `builtin:tls-cert` | Connects to the configured domain on port 443, reads cert expiry |
 
-Valid health check IDs are defined in `UXP_HEALTH_IDS` — a single source of truth that derives the `UxpHealthId` type and the runtime enum for schema validation.
+| Host reports | `host:<id>` | `external` | Pending updates and reboot of a host, pushed by a script on that host (see below); the server only judges them |
+| Host stale | `host:<id>` | own source | A configured host that has not reported for `staleAfterHours` |
+
+Builtin check IDs are defined in `UXP_HEALTH_IDS`. `UxpHealthId` is those IDs or a `host:<id>` key (`UXP_HEALTH_KEY_PATTERN` validates the key in the schemas).
 
 ### TLS certificate check
 
@@ -137,6 +140,20 @@ Configurable via `healthChecks.tlsCert`:
 - **warnDays** — days before expiry to trigger warning (default: 14)
 - **errorDays** — days before expiry to trigger error (default: 7)
 - **intervalHours** — check frequency (default: 6)
+
+### Host checks (updates and reboot)
+
+Configured via `healthChecks.hosts` (admin page: Health Checks, "Hosts"):
+
+- **enabled** — master toggle, default off: when off, host reports are ignored and the `host:` items are removed, so dev and same-host installs never alert
+- **errorDays** — a host that has had a security update or a pending reboot for this long turns from warn to error
+- **hosts** — the expected hosts, `{ id, staleAfterHours }`; `id` is `a-z`, `0-9`, `-`
+
+A script on each host (cron, hourly, root) pushes `host:<id>` through the external API below with `source: external`. It reports `warn` when a security update or a reboot is pending, else `ok`, and puts the facts in `details`: `updates`, `securityUpdates`, `rebootPending`, `pendingSince`, `reportedAt`. The script never installs updates and never reboots. Pending reboot is `/var/run/reboot-required` when it exists, else the running kernel compared with the newest one in `/lib/modules`.
+
+The server escalates `warn` to `error` when `pendingSince` is older than `errorDays` (`escalateHostReport` in `health-checks/host.check.ts`), and every 15 minutes checks that each configured host has reported lately (`checkHostStale`): a missing or old `reportedAt` gives `warn` after `staleAfterHours` and `error` after twice that. The usual notification state machine applies, so a stale host also gets a recovery email when it reports again.
+
+A host script needs the URL of `POST /api/cli/platform-health`, `UXP_HEALTH_API_KEY` and its host id; how it is installed is up to the deployment. The endpoint is meant for the LAN (plain HTTP, bearer key).
 
 ### Health state model
 
@@ -183,7 +200,7 @@ Admins can trigger a manual recheck from the UI:
 |----------|------|---------|
 | `POST /platform-health/recheck/:key` | Admin role | Re-run a health check (silent — no email) |
 
-The `:key` parameter is validated against the `UXP_HEALTH_IDS` enum.
+The `:key` parameter is validated against `UXP_HEALTH_IDS`. `host:` items have no recheck: they are reported by the host.
 
 ---
 
@@ -242,7 +259,7 @@ The Control Panel includes:
 
 - **Global Settings** — site name
 - **Notifications** — email channel config (SMTP, recipients, test email)
-- **Health Checks** — TLS cert check config (domain, thresholds, interval, manual recheck)
+- **Health Checks** — TLS cert check config (domain, thresholds, interval, manual recheck) and host checks (toggle, `errorDays`, expected hosts)
 
 ---
 
