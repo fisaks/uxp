@@ -20,8 +20,8 @@ import {
     Stack,
     TextField,
     Typography,
-    useMediaQuery,
-    useTheme,
+
+
 } from "@mui/material";
 import { HomeVideoBookmark, HomeVideoClip } from "@vid/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
@@ -36,12 +36,11 @@ const THUMB_SX = { width: 96, height: 54, objectFit: "cover", borderRadius: 0.5,
 type Opened = { anchor: HTMLElement; bookmark: HomeVideoBookmark };
 
 /**
- * The bookmarks of a clip, shared by everyone: a section under the player that is open on a desktop and closed on a phone. Tapping a row jumps the player there.
+ * The bookmarks of a clip, shared by everyone: a section under the player. Tapping a row jumps the player there.
  */
 export const ClipBookmarks: React.FC<{ clip: HomeVideoClip; onJump: (sec: number) => void }> = ({ clip, onJump }) => {
     const portalContainer = usePortalContainerRef();
-    const desktop = useMediaQuery(useTheme().breakpoints.up("sm"));
-    const [open, setOpen] = useState(desktop);
+    const [open, setOpen] = useState(false);
     const [opened, setOpened] = useState<Opened | null>(null);
     const [renaming, setRenaming] = useState<HomeVideoBookmark | null>(null);
     const [deleting, setDeleting] = useState<HomeVideoBookmark | null>(null);

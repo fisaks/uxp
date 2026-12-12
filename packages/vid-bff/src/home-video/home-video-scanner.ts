@@ -18,6 +18,28 @@ export type ScannedClip = {
     mtimeMs: number;
     /** The date in the name of the folder or the file, if there is one. */
     parsedDate: string | null;
+    /**
+     * The start of each chapter in the file, in whole seconds, without the chapters that are shorter than `MIN_CHAPTER_SECONDS`. `[]` when
+     * the file has none. Undefined when the file has not been probed for chapters yet, which is what makes the scan probe it.
+     */
+    chapters?: number[];
+};
+
+/** A chapter shorter than this is a transition, not a place worth showing. */
+const MIN_CHAPTER_SECONDS = 2;
+
+/** The part of the JSON that `ffprobe -print_format json -show_chapters` prints. */
+type FfprobeChapters = { chapters?: Array<{ start_time?: string; end_time?: string }> };
+
+/** The start of each chapter of the file in whole seconds (rounded up, so the frame is inside the chapter), the short ones left out. */
+export const probeChapters = async (file: string): Promise<number[]> => {
+    const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-print_format", "json", "-show_chapters", file], { maxBuffer: 10 * 1024 * 1024 });
+    const { chapters = [] } = JSON.parse(stdout) as FfprobeChapters;
+    const starts = chapters
+        .map(({ start_time, end_time }) => ({ start: Number(start_time), end: Number(end_time) }))
+        .filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && end - start >= MIN_CHAPTER_SECONDS)
+        .map(({ start }) => Math.ceil(start));
+    return [...new Set(starts)];
 };
 
 export const clipId = (file: string) => createHash("sha1").update(file).digest("hex").slice(0, 16);
@@ -93,6 +115,9 @@ const listVideoFiles = async (folder: string, relative = ""): Promise<string[]> 
     return files;
 };
 
+/** The chapters, or `[]` when the file cannot be probed for them: the clip is still a clip, and it is not probed again until it changes. */
+export const probeChaptersOrNone = (file: string): Promise<number[]> => probeChapters(file).catch(() => []);
+
 /** The clips in the folder. A clip that is unchanged since `previous` (same size and time) is not probed again. */
 export const scanFolder = async (folder: string, previous: Map<string, ScannedClip>): Promise<ScannedClip[]> => {
     const clips: ScannedClip[] = [];
@@ -100,11 +125,13 @@ export const scanFolder = async (folder: string, previous: Map<string, ScannedCl
         const { size, mtimeMs } = await stat(path.join(folder, file));
         const known = previous.get(file);
         if (known && known.sizeBytes === size && known.mtimeMs === mtimeMs) {
-            clips.push(known);
+            // A clip from before chapters were read is probed once for them.
+            clips.push(known.chapters ? known : { ...known, chapters: await probeChaptersOrNone(path.join(folder, file)) });
             continue;
         }
         const { durationSeconds, width, height } = await probe(path.join(folder, file));
-        clips.push({ id: clipId(file), file, durationSeconds, width, height, sizeBytes: size, mtimeMs, parsedDate: parseDate(file) });
+        const chapters = await probeChaptersOrNone(path.join(folder, file));
+        clips.push({ id: clipId(file), file, durationSeconds, width, height, sizeBytes: size, mtimeMs, parsedDate: parseDate(file), chapters });
     }
     return clips;
 };

@@ -9,6 +9,8 @@ import { CastPicker } from "../cast/CastPicker";
 import { RateButton } from "../cast/RateButton";
 import { ClipBookmarkAdd } from "./ClipBookmarkAdd";
 import { ClipBookmarks } from "./ClipBookmarks";
+import { ClipFrames } from "./ClipFrames";
+import { ClipChapterSkip } from "./ClipChapterSkip";
 import { ClipDelete } from "./ClipDelete";
 import { ClipForm } from "./ClipForm";
 import { ClipPosterMenu } from "./ClipPosterMenu";
@@ -107,6 +109,15 @@ export const ClipPage: React.FC = () => {
                             if (video.current) video.current.playbackRate = value;
                         }}
                     />
+                    <ClipChapterSkip
+                        clip={clip}
+                        getPosition={() => video.current?.currentTime ?? 0}
+                        onJump={(sec) => {
+                            if (!video.current) return;
+                            video.current.currentTime = sec;
+                            void video.current.play().catch(() => undefined);
+                        }}
+                    />
                     <ClipPosterMenu clip={clip} getPosition={() => video.current?.currentTime ?? 0} />
                     <ClipBookmarkAdd clip={clip} getPosition={() => video.current?.currentTime ?? 0} />
                     {target && (
@@ -144,6 +155,14 @@ export const ClipPage: React.FC = () => {
                 </Button>
             </Stack>
             <ClipBookmarks
+                clip={clip}
+                onJump={(sec) => {
+                    if (!video.current) return;
+                    video.current.currentTime = sec;
+                    void video.current.play().catch(() => undefined);
+                }}
+            />
+            <ClipFrames
                 clip={clip}
                 onJump={(sec) => {
                     if (!video.current) return;

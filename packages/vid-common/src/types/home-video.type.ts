@@ -24,6 +24,8 @@ export type HomeVideoClip = {
     posterSec: number | null;
     /** The places the users have marked in the clip, in the order of the clip. Shared by everyone. */
     bookmarks: HomeVideoBookmark[];
+    /** Where the chapters of the file start, in whole seconds, without the very short ones. Empty when the file has no chapters. */
+    chapters: number[];
 };
 
 /** A named place in a clip. */

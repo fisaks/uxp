@@ -7,7 +7,7 @@ import path from "path";
 import { homeVideoConfig, TRASH_FOLDER, TRASH_KEEP_MS, UPLOADS_FOLDER } from "./home-video.config";
 import { HomeVideoMetadataStore, HomeVideoMetadata } from "./home-video-metadata-store";
 import { homeVideoSearch } from "./home-video-search";
-import { clipId, parseDate, probe, ScannedClip, scanFolder } from "./home-video-scanner";
+import { clipId, parseDate, probe, probeChaptersOrNone, ScannedClip, scanFolder } from "./home-video-scanner";
 import { HomeVideoThumbnails } from "./home-video-thumbnails";
 import { scanTracker } from "../library/scan-tracker";
 
@@ -38,6 +38,7 @@ const toClip = (scanned: ScannedClip, metadata: HomeVideoMetadata | undefined): 
     uploadedAt: metadata?.uploadedAt ?? null,
     posterSec: metadata?.posterSec ?? null,
     bookmarks: metadata?.bookmarks ?? [],
+    chapters: scanned.chapters ?? [],
 });
 
 const noSuchBookmark = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such bookmark", params: { resource: "bookmark" } });
@@ -97,9 +98,41 @@ export class HomeVideoService {
             AppLogger.info(undefined, { message: `Home videos: ${clips.length} clips` });
             this.search.reindex();
             await this.purgeTrash(folder);
+            void this.makeChapterFrames(folder);
         } catch (error) {
             AppLogger.warn(undefined, { message: "Could not scan the home video folder", error });
         }
+    }
+
+    private framing = false;
+
+    /**
+     * Makes the frames of the chapters that are not made yet, one at a time, so the clip page finds them there. It runs after the scan, not in it:
+     * the first time it is some 1500 seeks in a big library. A frame that a request wants first is made by the request and shared with this.
+     */
+    private async makeChapterFrames(folder: string): Promise<void> {
+        if (this.framing) {
+            return;
+        }
+        this.framing = true;
+        try {
+            for (const clip of [...this.scanned.values()]) {
+                for (const sec of clip.chapters ?? []) {
+                    // A clip that is gone (deleted, or a later scan) is not worked on.
+                    if (this.scanned.get(clip.id) !== clip) {
+                        break;
+                    }
+                    await this.thumbnails.frame(clip.id, path.join(folder, clip.file), this.cutToClip(clip, sec)).catch(() => undefined);
+                }
+            }
+        } finally {
+            this.framing = false;
+        }
+    }
+
+    /** The second, cut to the last whole second of the clip. */
+    private cutToClip(clip: ScannedClip, sec: number): number {
+        return Math.min(sec, Math.max(Math.floor(clip.durationSeconds - 0.5), 0));
     }
 
     flush(): Promise<void> {
@@ -138,7 +171,8 @@ export class HomeVideoService {
         const full = path.join(folder, file);
         const { size, mtimeMs } = await stat(full);
         const { durationSeconds, width, height } = await probe(full);
-        const scanned: ScannedClip = { id: clipId(file), file, durationSeconds, width, height, sizeBytes: size, mtimeMs, parsedDate: parseDate(file) };
+        const chapters = await probeChaptersOrNone(full);
+        const scanned: ScannedClip = { id: clipId(file), file, durationSeconds, width, height, sizeBytes: size, mtimeMs, parsedDate: parseDate(file), chapters };
         this.scanned.set(scanned.id, scanned);
         this.store.updateMetadata(file, { ...upload, uploadedAt: new Date().toISOString(), ...(date !== undefined && { date }) });
         this.search.reindex();
@@ -235,8 +269,7 @@ export class HomeVideoService {
         if (!clip || !homeVideoConfig.folder) {
             return undefined;
         }
-        const last = Math.max(Math.floor(clip.durationSeconds - 0.5), 0);
-        return this.thumbnails.frame(id, path.join(homeVideoConfig.folder, clip.file), Math.min(sec, last));
+        return this.thumbnails.frame(id, path.join(homeVideoConfig.folder, clip.file), this.cutToClip(clip, sec));
     }
 
     /** Adds a bookmark to the clip, at the second (cut to the length of the clip). Without a name the place is the name, such as 1:23. */
