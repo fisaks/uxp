@@ -126,12 +126,15 @@ export class MovieController {
         return movieService.cancelCopy(req.params.id, req.body.audio, req.body.stereo);
     }
 
-    /** Sets the audio track of a film for the user, at once. A Chromecast that plays the film for the user loads it again with the new track, from where it is. */
+    /**
+     * Sets the audio track of a film for the user, at once. A Chromecast that plays the film for the user loads it again with the new track, from where it is,
+     * or from the beginning with `fromStart`, for a copy that is not made yet.
+     */
     @Route("put", "/movies/items/:id/audio", { authenticate: true, schema: MovieAudioUpdateSchema })
     async updateAudio(req: FastifyRequest<{ Params: MovieItemParams; Body: MovieAudioUpdate }>): Promise<MovieItem> {
         const username = (req.user as Token).username;
         const item = await movieService.setAudio(username, req.params.id, req.body.audio);
-        castService.reloadClip(req.params.id, username);
+        castService.reloadClip(req.params.id, username, req.body.fromStart);
         return item;
     }
 

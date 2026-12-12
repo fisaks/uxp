@@ -86,7 +86,7 @@ export const useAudioSwitch = ({ id, beforeSwitch, onFailed, beforeWatchNow }: A
     const watchNow = () => {
         if (!target) return;
         beforeWatchNow?.();
-        setMovieAudio({ id, audio: target.audio })
+        setMovieAudio({ id, audio: target.audio, fromStart: true })
             .unwrap()
             .then(() => setTarget(undefined))
             .catch(fail);

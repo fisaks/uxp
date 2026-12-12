@@ -92,7 +92,7 @@ export const movieApi = vidApi.injectEndpoints({
         }),
         /** Sets the audio track of a film. The BFF has a Chromecast that plays the film load it again with the track. */
         setMovieAudio: builder.mutation<MovieItem, { id: string } & MovieAudioUpdate>({
-            query: ({ id, audio }) => ({ url: apiUrl(`movies/items/${id}/audio`), method: "PUT", data: { audio } }),
+            query: ({ id, audio, fromStart }) => ({ url: apiUrl(`movies/items/${id}/audio`), method: "PUT", data: { audio, fromStart } }),
             invalidatesTags: ["Movies"],
         }),
         /** Sets the subtitle that shows when the film is played, null for none. */

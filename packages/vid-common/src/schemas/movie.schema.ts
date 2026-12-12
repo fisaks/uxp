@@ -44,7 +44,7 @@ export const MovieAudioUpdateSchema = {
     params: MovieItemParamsSchema.params,
     body: {
         type: "object",
-        properties: { audio: { type: "integer", minimum: 0, maximum: 31 } },
+        properties: { audio: { type: "integer", minimum: 0, maximum: 31 }, fromStart: { type: "boolean" } },
         required: ["audio"],
         additionalProperties: false,
     },

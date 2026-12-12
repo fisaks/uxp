@@ -651,23 +651,24 @@ export class CastService {
      * Casts the clip again, from where it is, on each device that plays it from its own queue: the audio track of a film is chosen in
      * the stream, so the TV has to load the stream of the new track. A group is left to play the clip out, and a cast that the server
      * only joined is not ours to restart. The audio track is the choice of a user, so only the devices that play for `username` load it again.
+     * `fromStart` loads it from the beginning, for a copy that is still written and cannot be seeked.
      */
-    reloadClip(clipId: string, username: string) {
+    reloadClip(clipId: string, username: string, fromStart = false) {
         for (const [deviceId, session] of this.sessions) {
             const queue = this.queues.get(deviceId);
             if (this.watchers.get(deviceId) !== username || !queue || queue.clipIds[queue.index] !== clipId || session.snapshot.clipId !== clipId || session.finished) {
                 continue;
             }
             try {
-                this.restart(deviceId);
+                this.restart(deviceId, fromStart ? 0 : undefined);
             } catch (error) {
                 AppLogger.warn(undefined, { message: `[Cast] Could not load the new audio track on ${deviceId}`, error });
             }
         }
     }
 
-    /** Takes the cast down on the Chromecast and casts the same clip again from where it was. */
-    restart(deviceId: string): CastState {
+    /** Takes the cast down on the Chromecast and casts the same clip again from where it was, or from `positionSec`. */
+    restart(deviceId: string, positionSec?: number): CastState {
         if (this.runningGroup(deviceId)) {
             throw new AppErrorV2({
                 code: ErrorCodes.INVALID_STATE,
@@ -676,7 +677,7 @@ export class CastService {
         }
         const old = this.session(deviceId);
         const device = this.device(deviceId);
-        const position = old.currentPositionSec;
+        const position = positionSec ?? old.currentPositionSec;
         old.takeDown();
         // The queue stays, so the clip that was cast goes on from where it was.
         this.startQueued(device, position, RESTART_GAP_MS);

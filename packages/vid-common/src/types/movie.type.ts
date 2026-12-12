@@ -216,6 +216,8 @@ export const MOVIE_SEARCH_INDEX = "vid_movies";
 /** The audio track to play from now on, wherever the film is played. */
 export type MovieAudioUpdate = {
     audio: number;
+    /** A Chromecast that plays the film loads it again from the beginning instead of from where it is, for a copy that is not made yet and cannot be seeked. */
+    fromStart?: boolean;
 };
 
 /** The copy of a film with an audio track to make ahead. `stereo` asks for the AAC stereo copy, for a browser that cannot play Dolby or surround sound. */
