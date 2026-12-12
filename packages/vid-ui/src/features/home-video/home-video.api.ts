@@ -1,4 +1,4 @@
-import { HomeVideoClip, HomeVideoClipUpdate, HomeVideoLabels, HomeVideoSearchResult } from "@vid/common";
+import { HomeVideoClip, HomeVideoClipUpdate, HomeVideoPosterRequest, HomeVideoLabels, HomeVideoSearchResult } from "@vid/common";
 import { apiUrl } from "../../api/home-video-api";
 import { vidApi } from "../../app/vidApi";
 import { compareClips } from "./clipFormat";
@@ -42,6 +42,23 @@ export const homeVideoApi = vidApi.injectEndpoints({
                 }
             },
         }),
+        /** Takes a new poster frame, at the second given or at a random place. The clip in the list gets the place, which changes the address of the poster. */
+        setPoster: builder.mutation<HomeVideoClip, { id: string; request: HomeVideoPosterRequest }>({
+            query: ({ id, request }) => ({ url: apiUrl(`home-videos/clips/${id}/poster`), method: "PUT", data: request }),
+            onQueryStarted: async ({ id }, { dispatch, queryFulfilled }) => {
+                try {
+                    const { data } = await queryFulfilled;
+                    dispatch(
+                        homeVideoApi.util.updateQueryData("getClips", undefined, (clips) => {
+                            const index = clips.findIndex((c) => c.id === id);
+                            if (index >= 0) clips[index] = data;
+                        })
+                    );
+                } catch {
+                    dispatch(saveFailed("The poster could not be changed."));
+                }
+            },
+        }),
         /** Deletes an uploaded clip: the server moves its file to the trash. */
         deleteClip: builder.mutation<void, string>({
             query: (id) => ({ url: apiUrl(`home-videos/clips/${id}`), method: "DELETE" }),
@@ -51,4 +68,4 @@ export const homeVideoApi = vidApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useDeleteClipMutation, useGetClipsQuery, useGetLabelsQuery, useSearchClipsQuery, useUpdateClipMutation } = homeVideoApi;
+export const { useDeleteClipMutation, useGetClipsQuery, useGetLabelsQuery, useSearchClipsQuery, useSetPosterMutation, useUpdateClipMutation } = homeVideoApi;

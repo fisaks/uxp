@@ -15,7 +15,9 @@ export const createStreamLink = (id: string) =>
         >(apiUrl(isMovieId(id) ? `movies/items/${id}/stream-link` : `home-videos/clips/${id}/stream-link`))
         .then(({ data }) => data);
 
-export const thumbnailUrl = (id: string) => homeVideosUrl(`clips/${id}/thumbnail`);
+/** The poster frame of a clip. `posterSec` is only there to change the address when the poster is changed, so the browser does not show the old picture. */
+export const thumbnailUrl = (id: string, posterSec?: number | null) =>
+    homeVideosUrl(`clips/${id}/thumbnail`) + (posterSec != null ? `?v=${posterSec}` : "");
 
 /** The stream link is a path on the API; the browser plays it from the same address as the rest of the API. */
 export const streamUrl = (link: HomeVideoStreamLink | MovieStreamLink) => `${getBaseUrl().replace(/\/$/, "")}${link.path}`;

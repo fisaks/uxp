@@ -7,6 +7,8 @@ import {
     HomeVideoClipUpdate,
     HomeVideoClipUpdateSchema,
     HomeVideoLabels,
+    HomeVideoPosterRequest,
+    HomeVideoPosterSchema,
     HomeVideoSearchQuery,
     HomeVideoSearchResult,
     HomeVideoSearchSchema,
@@ -82,6 +84,12 @@ export class HomeVideoController {
             throw noSuchClip();
         }
         return this.sendPoster(reply, made);
+    }
+
+    /** Takes a new poster frame: at the second in the body, or at a random place when there is none. */
+    @Route("put", "/home-videos/clips/:id/poster", { authenticate: true, schema: HomeVideoPosterSchema })
+    async setPoster(req: FastifyRequest<{ Params: HomeVideoClipParams; Body: HomeVideoPosterRequest }>): Promise<HomeVideoClip> {
+        return homeVideoService.setPoster(req.params.id, req.body.sec);
     }
 
     /** The poster frame for a Chromecast, which has no cookie. Allowed by the same signature as the stream. */

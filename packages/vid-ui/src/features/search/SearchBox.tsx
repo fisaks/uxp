@@ -213,7 +213,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({ autoFocus, onDone }) => {
                                         <ListItemAvatar sx={{ minWidth: POSTER_WIDTH + 12 }}>
                                             <Box
                                                 component="img"
-                                                src={thumbnailUrl(clip.id)}
+                                                src={thumbnailUrl(clip.id, clip.posterSec)}
                                                 alt=""
                                                 sx={{
                                                     display: "block",

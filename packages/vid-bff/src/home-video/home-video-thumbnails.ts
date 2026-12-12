@@ -17,49 +17,54 @@ export class HomeVideoThumbnails {
 
     constructor(private readonly dir: string) {}
 
-    /** The path of the poster frame of the clip, made first if it does not exist. */
-    get(id: string, videoFile: string, durationSeconds: number): Promise<string> {
-        let promise = this.making.get(id);
-        if (!promise) {
-            promise = this.make(id, videoFile, durationSeconds).finally(() => this.making.delete(id));
-            this.making.set(id, promise);
-        }
-        return promise;
+    /** The path of the poster frame of the clip, made first if it does not exist. `posterSec` is the place the user chose, if any. */
+    get(id: string, videoFile: string, durationSeconds: number, posterSec?: number): Promise<string> {
+        return this.share(id, async () => {
+            const target = this.target(id);
+            try {
+                await access(target);
+                return target;
+            } catch {
+                // Not made yet.
+            }
+            return this.render(target, videoFile, posterSec ?? Math.floor(durationSeconds * POSITION));
+        });
+    }
+
+    /** Makes the poster frame of the clip again, taken at the second, over the one that is there. */
+    replace(id: string, videoFile: string, sec: number): Promise<string> {
+        return this.share(id, () => this.render(this.target(id), videoFile, sec));
     }
 
     /** Removes the poster frame of the clip, if there is one. */
     remove(id: string): Promise<void> {
-        return rm(path.join(this.dir, `${id}.jpg`), { force: true });
+        return rm(this.target(id), { force: true });
     }
 
-    private async make(id: string, videoFile: string, durationSeconds: number): Promise<string> {
-        const target = path.join(this.dir, `${id}.jpg`);
-        try {
-            await access(target);
-            return target;
-        } catch {
-            // Not made yet.
-        }
+    private target(id: string): string {
+        return path.join(this.dir, `${id}.jpg`);
+    }
+
+    /** One frame is made at a time for a clip: a request that comes while it is being made waits for it. A replacement waits for the one before it. */
+    private share(id: string, work: () => Promise<string>): Promise<string> {
+        const before = this.making.get(id);
+        const promise = (before ? before.catch(() => undefined).then(work) : work()).finally(() => {
+            if (this.making.get(id) === promise) {
+                this.making.delete(id);
+            }
+        });
+        this.making.set(id, promise);
+        return promise;
+    }
+
+    private async render(target: string, videoFile: string, sec: number): Promise<string> {
         await mkdir(this.dir, { recursive: true });
         const temporary = `${target}.tmp.jpg`;
         // The video is anamorphic (the pixels are not square), so the width is scaled to the shape it is shown in.
         try {
             await execFileAsync(
                 "ffmpeg",
-                [
-                    "-v",
-                    "error",
-                    "-y",
-                    "-ss",
-                    String(Math.floor(durationSeconds * POSITION)),
-                    "-i",
-                    videoFile,
-                    "-frames:v",
-                    "1",
-                    "-vf",
-                    `scale=iw*sar:ih,setsar=1,scale=${WIDTH}:-2`,
-                    temporary,
-                ],
+                ["-v", "error", "-y", "-ss", String(sec), "-i", videoFile, "-frames:v", "1", "-vf", `scale=iw*sar:ih,setsar=1,scale=${WIDTH}:-2`, temporary],
                 { timeout: TIMEOUT_MS }
             );
         } catch (error) {

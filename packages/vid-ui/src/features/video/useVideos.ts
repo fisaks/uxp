@@ -40,7 +40,7 @@ export const useVideos = (): ((id: string | undefined) => VideoInfo | undefined)
                 return (
                     clip && {
                         name: clipName(clip),
-                        imageUrl: thumbnailUrl(id),
+                        imageUrl: thumbnailUrl(id, clip.posterSec),
                         portrait: false,
                         durationSeconds: clip.durationSeconds,
                         path: clipPath(id),

@@ -34,7 +34,7 @@ export const ClipTile: React.FC<{ clip: HomeVideoClip }> = ({ clip }) => (
         >
             <Box
                 component="img"
-                src={thumbnailUrl(clip.id)}
+                src={thumbnailUrl(clip.id, clip.posterSec)}
                 alt=""
                 loading="lazy"
                 sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover", transition: "transform 0.2s" }}

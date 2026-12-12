@@ -35,7 +35,7 @@ const MOSAIC_CLIPS = 4;
 const spreadPosters = (clips: HomeVideoClip[]): string[] => {
     const step = clips.length / MOSAIC_CLIPS;
     const spread = clips.length < MOSAIC_CLIPS ? clips : Array.from({ length: MOSAIC_CLIPS }, (_, i) => clips[Math.floor(i * step)]);
-    return spread.map((clip) => thumbnailUrl(clip.id));
+    return spread.map((clip) => thumbnailUrl(clip.id, clip.posterSec));
 };
 
 type TileProps = {

@@ -35,6 +35,7 @@ const toClip = (scanned: ScannedClip, metadata: HomeVideoMetadata | undefined): 
     uploadedBy: metadata?.uploadedBy ?? null,
     originalName: metadata?.originalName ?? null,
     uploadedAt: metadata?.uploadedAt ?? null,
+    posterSec: metadata?.posterSec ?? null,
 });
 
 /** The home videos: what the scan finds in the home video folder, with the metadata the user has set. */
@@ -211,8 +212,35 @@ export class HomeVideoService {
     thumbnail(id: string): Promise<string> | undefined {
         const clip = this.scanned.get(id);
         return clip && homeVideoConfig.folder
-            ? this.thumbnails.get(id, path.join(homeVideoConfig.folder, clip.file), clip.durationSeconds)
+            ? this.thumbnails.get(id, path.join(homeVideoConfig.folder, clip.file), clip.durationSeconds, this.store.getMetadata(clip.file)?.posterSec)
             : undefined;
+    }
+
+    /**
+     * Makes a new poster frame for the clip and remembers where it was taken. Without `sec` the place is random, in the middle of the clip
+     * (not the first or last 5 %, which are often black). Throws when there is no such clip, the folder is not set up or the frame cannot be made.
+     */
+    async setPoster(id: string, sec?: number): Promise<HomeVideoClip> {
+        const clip = this.scanned.get(id);
+        if (!clip) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such clip", params: { resource: "clip" } });
+        }
+        if (!this.store.canSave()) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_READY, message: "The home video metadata cannot be saved right now" });
+        }
+        const where = sec ?? clip.durationSeconds * (0.05 + Math.random() * 0.9);
+        const posterSec = Math.round(Math.min(where, Math.max(clip.durationSeconds - 0.5, 0)) * 100) / 100;
+        try {
+            await this.thumbnails.replace(id, path.join(this.folderOrThrow(), clip.file), posterSec);
+        } catch (error) {
+            if (error instanceof AppErrorV2) {
+                throw error;
+            }
+            AppLogger.warn(undefined, { message: `Could not make a poster frame for ${clip.file}`, error });
+            throw new AppErrorV2({ code: ErrorCodes.INTERNAL_SERVER_ERROR, message: "The poster frame could not be made" });
+        }
+        this.store.updateMetadata(clip.file, { posterSec });
+        return toClip(clip, this.store.getMetadata(clip.file));
     }
 }
 

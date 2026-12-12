@@ -9,6 +9,7 @@ import { CastPicker } from "../cast/CastPicker";
 import { RateButton } from "../cast/RateButton";
 import { ClipDelete } from "./ClipDelete";
 import { ClipForm } from "./ClipForm";
+import { ClipPosterMenu } from "./ClipPosterMenu";
 import { clipPath } from "./ClipTile";
 import { clipName, formatDate } from "./clipFormat";
 import { PAGE_WIDTH } from "../shared/pageWidth";
@@ -21,6 +22,12 @@ import { useGetClipsQuery } from "./home-video.api";
 
 // On a phone the buttons are only arrows, so the name of the clip has the room.
 const STEP_BUTTON_SX = { minWidth: 0, px: { xs: 0.5, sm: 1.5 } };
+const CONTROLS_SX = {
+    gap: 1,
+    order: { xs: -1, sm: 0 },
+    flexBasis: { xs: "100%", sm: "auto" },
+    justifyContent: { xs: "flex-end", sm: "flex-start" },
+};
 const STEP_LABEL_SX = { display: { xs: "none", sm: "inline" } };
 
 export const ClipPage: React.FC = () => {
@@ -55,7 +62,7 @@ export const ClipPage: React.FC = () => {
                             key={clip.id}
                             ref={video}
                             src={url}
-                            poster={thumbnailUrl(clip.id)}
+                            poster={thumbnailUrl(clip.id, clip.posterSec)}
                             controls
                             onLoadedMetadata={(event) => {
                                 event.currentTarget.playbackRate = rate;
@@ -65,7 +72,7 @@ export const ClipPage: React.FC = () => {
                     )
                 )}
             </Box>
-            <Stack direction="row" alignItems="center" sx={{ my: 1.5, gap: 1 }}>
+            <Stack direction="row" alignItems="center" sx={{ my: 1.5, gap: 1, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
                 <Button
                     component={Link}
                     to={previous ? clipPath(previous.id) : "#"}
@@ -87,40 +94,44 @@ export const ClipPage: React.FC = () => {
                         {index + 1} of {clips.length}
                     </Typography>
                 </Box>
-                {target && (
-                    <ContinueButton
-                        target={target}
-                        // On a phone the button is only its icon, so the row has the room.
-                        label={
-                            <Box component="span" sx={STEP_LABEL_SX}>
-                                Continue
-                            </Box>
-                        }
-                        onInline={({ positionSec }) => {
+                {/* On a phone the buttons have a row of their own above the title, so the title and the arrows have the room. */}
+                <Stack direction="row" alignItems="center" sx={CONTROLS_SX}>
+                    <RateButton
+                        rates={BROWSER_PLAYBACK_RATES}
+                        rate={rate}
+                        onChange={(value) => {
+                            setRate(value);
+                            if (video.current) video.current.playbackRate = value;
+                        }}
+                    />
+                    <ClipPosterMenu clip={clip} getPosition={() => video.current?.currentTime ?? 0} />
+                    {target && (
+                        <ContinueButton
+                            target={target}
+                            // On a phone the button is only its icon, so the row has the room.
+                            label={
+                                <Box component="span" sx={STEP_LABEL_SX}>
+                                    Continue
+                                </Box>
+                            }
+                            onInline={({ positionSec }) => {
+                                if (!video.current) return;
+                                video.current.currentTime = positionSec;
+                                void video.current.play().catch(() => undefined);
+                            }}
+                        />
+                    )}
+                    <CastPicker
+                        clipId={clip.id}
+                        getPosition={() => video.current?.currentTime ?? 0}
+                        onCasting={() => video.current?.pause()}
+                        onHandBack={(positionSec) => {
                             if (!video.current) return;
                             video.current.currentTime = positionSec;
                             void video.current.play().catch(() => undefined);
                         }}
                     />
-                )}
-                <RateButton
-                    rates={BROWSER_PLAYBACK_RATES}
-                    rate={rate}
-                    onChange={(value) => {
-                        setRate(value);
-                        if (video.current) video.current.playbackRate = value;
-                    }}
-                />
-                <CastPicker
-                    clipId={clip.id}
-                    getPosition={() => video.current?.currentTime ?? 0}
-                    onCasting={() => video.current?.pause()}
-                    onHandBack={(positionSec) => {
-                        if (!video.current) return;
-                        video.current.currentTime = positionSec;
-                        void video.current.play().catch(() => undefined);
-                    }}
-                />
+                </Stack>
                 <Button component={Link} to={next ? clipPath(next.id) : "#"} disabled={!next} aria-label="Next" sx={STEP_BUTTON_SX}>
                     <Box component="span" sx={STEP_LABEL_SX}>
                         Next

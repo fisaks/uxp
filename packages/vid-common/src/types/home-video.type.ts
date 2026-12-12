@@ -20,6 +20,13 @@ export type HomeVideoClip = {
     originalName: string | null;
     /** When the clip was uploaded, as an ISO date and time (UTC). null for a clip that was in the folder already. */
     uploadedAt: string | null;
+    /** Where in the clip the poster frame is taken, in seconds. null when the user has not chosen one: the poster is then taken at 10 % of the clip. */
+    posterSec: number | null;
+};
+
+/** Asks for a new poster frame. `sec` is where in the clip to take it; without it the server picks a random place. */
+export type HomeVideoPosterRequest = {
+    sec?: number;
 };
 
 /** The fields of a clip that can be edited. Only the fields that are present change. */
