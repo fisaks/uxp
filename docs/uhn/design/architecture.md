@@ -1,5 +1,5 @@
 
-# UHN Architecture Prompt (v4)
+# UHN Architecture (v4)
 
 This document describes the architectural model for UHN and the relationships between:
 

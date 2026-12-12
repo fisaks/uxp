@@ -135,7 +135,7 @@ All system behavior flows through: `emitSignal(resource) → rule → resource`.
 
 **Command palette and UI actions must only target location-assigned items.** If a view, resource, or scene is assigned to a location, it means the blueprint author intentionally exposed it as a user interaction point with proper rule chains backing it. Items that exist only in the technical section are for inspection, not interaction. Generating commands that bypass this (e.g., sending directly to a relay instead of through its view/button) would skip rules and miss side effects.
 
-See `docs/uhn/prompts/uhn_architecture_prompt.md` for the full architectural model (resources, rules, views, scenes, locations).
+See `docs/uhn/design/architecture.md` for the full architectural model (resources, rules, views, scenes, locations).
 
 ## Known Future Caveats
 
