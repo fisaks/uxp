@@ -1,7 +1,7 @@
 import fastifyCookie from "@fastify/cookie";
 import fastifyMultipart from "@fastify/multipart";
 import fastifyWebsocket from "@fastify/websocket";
-import { AppLogger, errorHandler, HandlerRegistry, IsProd, jwtPlugin, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
+import { AppLogger, connectDatabase, errorHandler, HandlerRegistry, IsProd, jwtPlugin, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import "@uxp/bff-common/dist/health/health.controller";
 import Fastify from "fastify";
 import path from "path";
@@ -11,7 +11,7 @@ import { DateTime } from "luxon";
 
 const { AppDataSource } = require("./db/typeorm.config");
 
-AppDataSource.initialize()
+connectDatabase(AppDataSource)
     .then(() => {
         console.log(`Database connected to ${env.MYSQL_H2C_DATABASE} at ${env.DATABASE_HOST}:${env.DATABASE_PORT}`);
         console.log(
@@ -19,7 +19,10 @@ AppDataSource.initialize()
             AppDataSource.entityMetadatas.map((meta: { name: string }) => meta.name)
         );
     })
-    .catch((err: Error) => console.error("Error during Data Source initialization", err));
+    .catch((err: Error) => {
+        console.error("Error during Data Source initialization, giving up", err);
+        process.exit(1);
+    });
 
 const fastify = Fastify({ 
     logger: {

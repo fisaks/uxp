@@ -1,7 +1,7 @@
 import fastifyCookie from "@fastify/cookie";
 import fastifyMultipart from "@fastify/multipart";
 import fastifyWebsocket from "@fastify/websocket";
-import { AppLogger, errorHandler, HandlerRegistry, IsProd, jwtPlugin, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
+import { AppLogger, connectDatabase, errorHandler, HandlerRegistry, IsProd, jwtPlugin, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import "@uxp/bff-common/dist/health/health.controller";
 import Fastify from "fastify";
 import { DateTime } from "luxon";
@@ -13,7 +13,7 @@ import { UHNAppServerWebSocketManager } from "./ws/UHNAppServerWebSocketManager"
 const { AppDataSource } = require("./db/typeorm.config");
 
 
-AppDataSource.initialize()
+connectDatabase(AppDataSource)
     .then(async () => {
         console.log(`Database connected to ${env.MYSQL_UHN_DATABASE} at ${env.DATABASE_HOST}:${env.DATABASE_PORT}`);
         console.log(
@@ -22,7 +22,10 @@ AppDataSource.initialize()
         );
         await startUhnRuntime();
     })
-    .catch((err: Error) => console.error("Error during Data Source initialization", err));
+    .catch((err: Error) => {
+        console.error("Error during Data Source initialization, giving up", err);
+        process.exit(1);
+    });
 
 const fastify = Fastify({
     logger: {

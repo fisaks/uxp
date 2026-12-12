@@ -5,9 +5,9 @@ import env from "./config/env";
 const { AppDataSource } = require("./db/typeorm.config");
 
 import fastifyCookie from "@fastify/cookie";
-
 import {
     AppLogger,
+    connectDatabase,
     errorHandler,
     HandlerRegistry,
     IsProd,
@@ -24,7 +24,7 @@ import { registerRemoteWebSocketHandler } from "./websocket/registerRemoteWebSoc
 import { UxpServerWebSocketManager } from "./websocket/UxpServerWebSocketManager";
 
 
-AppDataSource.initialize()
+connectDatabase(AppDataSource)
     .then(async () => {
         console.log(`Database connected to ${env.MYSQL_UXP_DATABASE} at ${env.DATABASE_HOST}:${env.DATABASE_PORT}`);
         console.log(
@@ -33,7 +33,10 @@ AppDataSource.initialize()
         );
         await startUxpRuntime();
     })
-    .catch((err: Error) => console.error("Error during Data Source initialization", err));
+    .catch((err: Error) => {
+        console.error("Error during Data Source initialization, giving up", err);
+        process.exit(1);
+    });
 
 const port = 3001;
 const fastify = Fastify({

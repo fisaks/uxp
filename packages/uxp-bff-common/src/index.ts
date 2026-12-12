@@ -20,6 +20,7 @@ export { default as jwtPlugin } from "./plugins/jwt";
 
 export * from "./types/token.types";
 export * from "./utils/AppLogger";
+export * from "./utils/connect-database";
 export * from "./utils/file.util";
 export * from "./utils/json-file";
 export * from "./utils/log-stream";
