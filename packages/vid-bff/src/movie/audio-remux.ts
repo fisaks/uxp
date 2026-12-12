@@ -115,18 +115,34 @@ const remux = async (source: string, track: number, stereo: boolean, target: str
         const audio = stereo ? ["-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "160k"] : ["-c", "copy"];
         // Fragmented, so the start of the file can be played while ffmpeg is still writing the rest.
         const fragments = "frag_keyframe+empty_moov+delay_moov+default_base_moof";
-        // The two passes read and write about the same, so each is half of the progress that is shown.
-        const half = (from: number, percent: number) => Math.floor(from + percent / 2);
+        // The shown progress is split over the steps: the copy, the index pass, and with a scratch disk the move to the copies.
+        // Without a scratch disk the index pass is written to the copies and there is no move.
+        const moves = indexed !== moving;
+        const copyEnd = 45;
+        const indexEnd = moves ? 70 : 100;
+        const share = (from: number, to: number, percent: number) => Math.floor(from + ((to - from) * percent) / 100);
         report("copying", durationSeconds ? 0 : undefined);
-        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, "-map_chapters", "-1", ...audio, "-movflags", fragments, partial], signal, (percent) => report("copying", half(0, percent)), durationSeconds);
+        await runFfmpeg(["-i", source, "-map", "0:v:0", "-map", `0:a:${track}`, "-map_chapters", "-1", ...audio, "-movflags", fragments, partial], signal, (percent) => report("copying", share(0, copyEnd, percent)), durationSeconds);
         // A browser seeks in a fragmented file only with an index (sidx) at the start; without it Chrome loops on small range requests.
         // The index cannot be written while the file grows, so a quick copy of the finished file adds it. The growing file stays for the streams reading it.
-        report("indexing", durationSeconds ? 50 : undefined);
-        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed], signal, (percent) => report("indexing", half(50, percent)), durationSeconds);
-        if (indexed === moving) {
+        report("indexing", durationSeconds ? copyEnd : undefined);
+        await runFfmpeg(["-i", partial, "-c", "copy", "-movflags", "frag_keyframe+empty_moov+delay_moov+default_base_moof+global_sidx", indexed], signal, (percent) => report("indexing", share(copyEnd, indexEnd, percent)), durationSeconds);
+        if (!moves) {
             await rename(indexed, target);
         } else {
-            await copyFile(indexed, moving);
+            // The move to the copies has no progress of its own: the size written so far against the size of the file is the progress.
+            const total = (await stat(indexed)).size;
+            const timer = setInterval(() => {
+                stat(moving).then(
+                    (written) => report("indexing", share(indexEnd, 100, Math.min(100, (written.size / total) * 100))),
+                    () => undefined
+                );
+            }, 1000);
+            try {
+                await copyFile(indexed, moving);
+            } finally {
+                clearInterval(timer);
+            }
             await rename(moving, target);
             await rm(indexed, { force: true });
         }
