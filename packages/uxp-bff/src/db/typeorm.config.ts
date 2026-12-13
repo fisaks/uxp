@@ -22,6 +22,8 @@ const AppDataSource = new DataSource({
     },
     extra: {
         connectionLimit: 10, // Connection pooling
+        // mysql2 3.26 refuses to fetch the server key over a plain connection
+        allowPublicKeyRetrieval: true,
     },
 });
 
