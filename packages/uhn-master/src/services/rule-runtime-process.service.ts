@@ -5,8 +5,8 @@ import { AppErrorV2, AppLogger, fileExists, pathExists, readFile, removeFile, wr
 import { assertNever } from "@uxp/common";
 import { ChildProcess, spawn, SpawnOptions } from "child_process";
 import { EventEmitter } from "events";
+import { promises as fsPromises } from "fs";
 import path from "path";
-import os from "os";
 import env, { getEnvVar } from "../env";
 import { systemConfigService } from "./system-config.service";
 
@@ -21,7 +21,7 @@ type SandboxConfig = {
     cwd?: string;
     env?: string[];
     limits: SandboxLimits;
-    runAsUser: string;
+    cgroupName: string;
     network: "none" | "lo" | "debug-attach" | "full";
     debugListen?: string;
 };
@@ -91,7 +91,23 @@ function isProcessAlive(pid?: number): boolean {
     }
 }
 
+const SANDBOX_CGROUP_NAME = "master";
+
+// The sandbox may run as another uid, then kill(2) by pid is denied. uhn-sandbox-setup chowns
+// cgroup.kill to our uid, so SIGKILL for the whole runtime goes through the cgroup.
+async function killSandboxCgroup() {
+    try {
+        await fsPromises.writeFile(`/sys/fs/cgroup/uhn-runtime-${SANDBOX_CGROUP_NAME}/cgroup.kill`, "1");
+    } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+            AppLogger.warn({ message: `[RuleRuntimeProcessService] Failed to kill sandbox cgroup: ${e}` });
+        }
+    }
+}
+
 async function killOldRuleRuntime() {
+    // Also covers a sandbox left behind after its launcher died (pid file already stale).
+    await killSandboxCgroup();
     if (await pathExists(PID_FILE)) {
         const [pidText, recordedStartTime] = (await readFile(PID_FILE, "utf8")).trim().split(":");
         const pid = parseInt(pidText);
@@ -309,7 +325,7 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
                     memoryBytes: parseInt(process.env.UHN_SANDBOX_MEMORY_MB || "1024", 10) * 1024 * 1024,
                     maxPids: 254
                 },
-                runAsUser: os.userInfo().username,
+                cgroupName: SANDBOX_CGROUP_NAME,
                 network: raw.mode === "debug" ? "debug-attach" : "lo",
                 debugListen: raw.mode === "debug" ? `0.0.0.0:${systemConfigService.getConfig().debugPort}` : undefined
             } satisfies SandboxConfig,

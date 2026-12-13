@@ -4,7 +4,16 @@
 SESSION_NAME="uxp-dev"
 
 
+ensure_sandbox_user() {
+    # The rule runtime sandbox runs as this fixed uid (see go-uhn sandbox-setup).
+    if ! id uhn-sandbox >/dev/null 2>&1; then
+        echo "Creating sandbox user uhn-sandbox (sudo)..."
+        sudo adduser --system --no-create-home --group uhn-sandbox || exit 1
+    fi
+}
+
 start_dev_env() {
+    ensure_sandbox_user
     # Check if the session already exists
     if tmux has-session -t $SESSION_NAME 2>/dev/null; then
         echo "Session $SESSION_NAME already exists. Attaching to it..."
