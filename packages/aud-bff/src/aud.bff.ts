@@ -1,7 +1,7 @@
 import "./env";
 import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
-import { AppLogger, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
+import { AppLogger, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, lokiLogin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify, { LogController } from "fastify";
 import path from "path";
 import { chromecastService } from "./chromecast/chromecast.service";
@@ -20,7 +20,7 @@ import { AudioServerWebSocketManager } from "./ws/AudioServerWebSocketManager";
 const debugging = process.env.LOG_LEVEL === "debug";
 const fastify = Fastify({
     logController: new LogController({ disableRequestLogging: !debugging }),
-    logger: { enabled: true, level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("aud-bff", process.env.AUD_LOKI_URL || undefined) },
+    logger: { enabled: true, level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("aud-bff", process.env.AUD_LOKI_URL || undefined, lokiLogin(process.env.AUD_LOKI_USER, process.env.AUD_LOKI_PASSWORD)) },
 });
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);

@@ -15,6 +15,7 @@ Loki, so they can be searched next to the logs of the other services.
 | Setting | Meaning |
 |---------|---------|
 | `AUD_LOKI_URL` | Base URL of Loki. Without it nothing is sent. |
+| `AUD_LOKI_USER`, `AUD_LOKI_PASSWORD` | Login (basic authentication) when the Loki asks for one. Both or neither. |
 
 - The service sends the lines itself with `POST /loki/api/v1/push`, in batches (every 5 seconds, or at once when 200
   lines are waiting). It needs no agent such as Promtail, which matters on a small machine.

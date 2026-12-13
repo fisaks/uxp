@@ -7,6 +7,7 @@ import {
     errorHandler,
     HandlerRegistry,
     jwtPlugin,
+    lokiLogin,
     onShutdown,
     registerLocalWebSocketHandlers,
     registerRoutes,
@@ -29,7 +30,7 @@ import { ripUploadService } from "./agent/rip-upload.service";
 import { VideoServerWebSocketManager } from "./ws/VideoServerWebSocketManager";
 
 const fastify = Fastify({
-    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("vid-bff", process.env.VID_LOKI_URL || undefined) },
+    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("vid-bff", process.env.VID_LOKI_URL || undefined, lokiLogin(process.env.VID_LOKI_USER, process.env.VID_LOKI_PASSWORD)) },
 });
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);

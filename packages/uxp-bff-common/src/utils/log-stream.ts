@@ -9,6 +9,11 @@ const MAX_BATCH_LINES = 200;
 const MAX_BUFFERED_LINES = 2000;
 const REQUEST_TIMEOUT_MS = 5000;
 const WARN_EVERY_MS = 60_000;
+export type LokiLogin = { user: string; password: string };
+
+/** The login of a Loki that asks for one, from the two settings of a service; none when either is empty. */
+export const lokiLogin = (user?: string, password?: string): LokiLogin | undefined => (user && password ? { user, password } : undefined);
+
 type LogEntry = [timestampNs: string, line: string];
 
 /** The time of a log line in nanoseconds, as Loki wants it: the "time" of the JSON line (in ms) or now. */
@@ -30,7 +35,8 @@ export class LokiShipper {
 
     constructor(
         private readonly url: string,
-        private readonly labels: Record<string, string>
+        private readonly labels: Record<string, string>,
+        private readonly login?: LokiLogin
     ) {}
 
     add(line: string) {
@@ -58,7 +64,7 @@ export class LokiShipper {
             await axios.post(
                 `${this.url.replace(/\/$/, "")}/loki/api/v1/push`,
                 { streams: [{ stream: this.labels, values: batch }] },
-                { timeout: REQUEST_TIMEOUT_MS }
+                { timeout: REQUEST_TIMEOUT_MS, auth: this.login && { username: this.login.user, password: this.login.password } }
             );
             delivered = true;
         } catch (error) {
@@ -90,10 +96,11 @@ export class LokiShipper {
 
 /**
  * The stream the server writes its log lines (JSON, one per line) to: the standard output, where systemd takes them
- * to the log file, and Loki when `lokiUrl` is set. `container` is the label that tells the services apart in Loki.
+ * to the log file, and Loki when `lokiUrl` is set (with `login` when that Loki asks for one, as basic authentication).
+ * `container` is the label that tells the services apart in Loki.
  */
-export const createLogStream = (container: string, lokiUrl?: string): Writable => {
-    const shipper = lokiUrl ? new LokiShipper(lokiUrl, { container, stream: "stdout", host: os.hostname() }) : undefined;
+export const createLogStream = (container: string, lokiUrl?: string, login?: LokiLogin): Writable => {
+    const shipper = lokiUrl ? new LokiShipper(lokiUrl, { container, stream: "stdout", host: os.hostname() }, login) : undefined;
     if (shipper) {
         // A stop of the service should not lose the last lines, which are the ones that tell why it stopped.
         onShutdown(() => shipper.flush());
