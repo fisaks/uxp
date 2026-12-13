@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { luxonTransformer } from '@uxp/bff-common';
 import {
     Column,
     CreateDateColumn,
@@ -35,29 +36,20 @@ export class ApiTokenEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => (value ? DateTime.fromJSDate(value) : null),
-        },
+        transformer: luxonTransformer,
         nullable: true,
     })
     lastUsedAt?: DateTime | null;
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => (value ? DateTime.fromJSDate(value) : null),
-        },
+        transformer: luxonTransformer,
         nullable: true,
     })
     revokedAt?: DateTime | null;

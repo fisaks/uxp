@@ -1,6 +1,7 @@
 // src/entities/FieldKeyEntity.ts
 import { FieldKeyType } from "@h2c/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, Unique } from "typeorm";
 
 @Entity("field_keys")
@@ -20,10 +21,7 @@ export class FieldKeyEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 

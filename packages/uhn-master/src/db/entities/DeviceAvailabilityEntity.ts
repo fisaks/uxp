@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { Column, Entity, PrimaryColumn } from "typeorm";
 
 /**
@@ -25,10 +26,7 @@ export class DeviceAvailabilityEntity {
     @Column({
         type: "datetime",
         nullable: false,
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     changedAt!: DateTime;
 }

@@ -19,6 +19,7 @@ export * from "./error/errorUtils";
 export { default as jwtPlugin } from "./plugins/jwt";
 
 export * from "./types/token.types";
+export * from "./db/luxon-timestamp.transformer";
 export * from "./utils/AppLogger";
 export * from "./utils/connect-database";
 export * from "./utils/file.util";

@@ -1,5 +1,6 @@
 import { DocumentType } from "@h2c/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { nanoid } from "nanoid";
 import { Column, CreateDateColumn, DeleteDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
@@ -34,28 +35,19 @@ export class DocumentEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
     @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        type: "timestamp", update: false,
+        transformer: luxonTransformer,
     })
     updatedAt!: DateTime;
 
     @DeleteDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     removedAt?: DateTime;
 

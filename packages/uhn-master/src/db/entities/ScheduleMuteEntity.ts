@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import {
     Column,
     CreateDateColumn,
@@ -7,11 +8,6 @@ import {
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from "typeorm";
-
-const dateTransformer = {
-    to: (value: DateTime) => (value ? value.toJSDate() : value),
-    from: (value: Date) => (value ? DateTime.fromJSDate(value) : value),
-};
 
 /**
  * Unified mute state for both blueprint and user schedules.
@@ -35,15 +31,15 @@ export class ScheduleMuteEntity {
     scheduleId!: string;
 
     /** Null = muted indefinitely. Non-null = muted until this timestamp. */
-    @Column({ type: "timestamp", nullable: true, transformer: dateTransformer })
+    @Column({ type: "timestamp", nullable: true, transformer: luxonTransformer })
     mutedUntil!: DateTime | null;
 
     @Column({ type: "varchar", length: 64, nullable: false })
     mutedBy!: string;
 
-    @CreateDateColumn({ type: "timestamp", transformer: dateTransformer })
+    @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
     createdAt!: DateTime;
 
-    @UpdateDateColumn({ type: "timestamp", transformer: dateTransformer })
+    @UpdateDateColumn({ type: "timestamp", update: false, transformer: luxonTransformer })
     updatedAt!: DateTime;
 }

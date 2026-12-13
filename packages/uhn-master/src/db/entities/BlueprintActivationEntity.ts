@@ -1,5 +1,6 @@
 import { BlueprintStatus } from '@uhn/common';
 import { DateTime } from 'luxon';
+import { luxonTransformer } from '@uxp/bff-common';
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
 import { BlueprintEntity } from "./BlueprintEntity";
 
@@ -20,20 +21,14 @@ export class BlueprintActivationEntity {
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
         nullable: false
     })
     activatedAt!: DateTime;
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
         nullable: true
     })
     deactivatedAt?: DateTime | null;

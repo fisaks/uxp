@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
 @Entity("d_snapshots")
@@ -15,10 +16,7 @@ export class SnapshotEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 

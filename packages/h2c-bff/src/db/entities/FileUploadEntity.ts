@@ -1,5 +1,6 @@
 import { FileEntityType } from "@h2c/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { Column, CreateDateColumn, DeleteDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 @Entity("file_uploads")
@@ -36,28 +37,19 @@ export class FileUploadEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value), // Convert Luxon DateTime to JS Date
-            from: (value: Date) => DateTime.fromJSDate(value), // Convert JS Date to Luxon DateTime
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
     @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        type: "timestamp", update: false,
+        transformer: luxonTransformer,
     })
     updatedAt!: DateTime;
 
     @DeleteDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     removedAt?: DateTime;
 }

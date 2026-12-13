@@ -1,5 +1,6 @@
 import type { UserScheduleSlot } from "@uhn/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import {
     Column,
     CreateDateColumn,
@@ -8,11 +9,6 @@ import {
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from "typeorm";
-
-const dateTransformer = {
-    to: (value: DateTime) => (value ? value.toJSDate() : value),
-    from: (value: Date) => (value ? DateTime.fromJSDate(value) : value),
-};
 
 @Entity({ name: "user_schedule" })
 @Index("IDX_USER_SCHEDULE_BLUEPRINT", ["blueprintIdentifier"])
@@ -44,9 +40,9 @@ export class UserScheduleEntity {
     @Column({ type: "varchar", length: 64, nullable: false })
     createdBy!: string;
 
-    @CreateDateColumn({ type: "timestamp", transformer: dateTransformer })
+    @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
     createdAt!: DateTime;
 
-    @UpdateDateColumn({ type: "timestamp", transformer: dateTransformer })
+    @UpdateDateColumn({ type: "timestamp", update: false, transformer: luxonTransformer })
     updatedAt!: DateTime;
 }

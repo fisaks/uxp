@@ -1,5 +1,6 @@
 import { BlueprintMetadata, BlueprintStatus } from '@uhn/common';
 import { DateTime } from 'luxon';
+import { luxonTransformer } from '@uxp/bff-common';
 import {
     Column,
     CreateDateColumn,
@@ -49,10 +50,7 @@ export class BlueprintEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
@@ -61,10 +59,7 @@ export class BlueprintEntity {
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
         nullable: true,
     })
     lastActivatedAt?: DateTime | null;
@@ -74,10 +69,7 @@ export class BlueprintEntity {
 
     @Column({
         type: 'datetime',
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
         nullable: true,
     })
     lastDeactivatedAt?: DateTime | null;

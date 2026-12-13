@@ -1,5 +1,6 @@
 import { UhnLogLevel, UhnRuntimeMode } from "@uhn/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import {
     Column,
     CreateDateColumn,
@@ -44,20 +45,14 @@ export class SystemConfigEntity {
     longitude!: number | null;
 
     @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        type: "timestamp", update: false,
+        transformer: luxonTransformer,
     })
     updatedAt!: DateTime;
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 

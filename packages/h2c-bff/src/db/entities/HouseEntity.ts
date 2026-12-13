@@ -3,6 +3,7 @@ import { Column, CreateDateColumn, DeleteDateColumn, Entity, PrimaryGeneratedCol
 import { v4 as uuidv4 } from "uuid";
 
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 
 @Entity("houses")
 export class HouseEntity {
@@ -27,28 +28,19 @@ export class HouseEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
     @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        type: "timestamp", update: false,
+        transformer: luxonTransformer,
     })
     updatedAt!: DateTime;
 
     @DeleteDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     removedAt?: DateTime;
 

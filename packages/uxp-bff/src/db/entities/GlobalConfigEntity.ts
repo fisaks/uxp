@@ -1,5 +1,6 @@
 import { GlobalConfigData } from "@uxp/common";
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 import { BeforeInsert, Column, Entity, PrimaryColumn, UpdateDateColumn } from "typeorm";
 
 @Entity("global_config")
@@ -17,13 +18,8 @@ export class GlobalConfigEntity {
     @Column({ type: "varchar", length: 255 })
     updatedBy!: string;
 
-    @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            from: (value: string | null): DateTime | null => (value ? DateTime.fromSQL(value) : null),
-            to: (value: DateTime | null): string | null => (value ? value.toSQL() : null),
-        },
-    })
+    // update: false keeps the loaded value out of UPDATE statements, so the column's ON UPDATE CURRENT_TIMESTAMP sets it
+    @UpdateDateColumn({ type: "timestamp", update: false, transformer: luxonTransformer })
     updatedAt!: DateTime;
 
     @BeforeInsert()

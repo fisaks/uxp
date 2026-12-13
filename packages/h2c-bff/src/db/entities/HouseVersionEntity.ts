@@ -2,6 +2,7 @@ import { HouseData, HouseDataVersion } from "@h2c/common";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
 import { DateTime } from "luxon";
+import { luxonTransformer } from "@uxp/bff-common";
 
 @Entity("house_versions")
 @Index("IDX_HOUSE_VERSION_UUID", ["uuid"])
@@ -17,10 +18,7 @@ export class HouseVersionEntity {
 
     @CreateDateColumn({
         type: "timestamp",
-        transformer: {
-            to: (value: DateTime) => (value ? value.toJSDate() : value),
-            from: (value: Date) => DateTime.fromJSDate(value),
-        },
+        transformer: luxonTransformer,
     })
     createdAt!: DateTime;
 
