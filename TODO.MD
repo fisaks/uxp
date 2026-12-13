@@ -11,6 +11,7 @@
 * [ ] Add batch execution infra
 * [ ] Add a queue system (BullMQ) ?
 * [ ] Add a elastic search for document search?
+* [ ] Add an example setup of a UXP environment (Dockerfiles, compose, setup steps)
 
 
 ## UI
