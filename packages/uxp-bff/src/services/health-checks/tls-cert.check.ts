@@ -19,7 +19,7 @@ export async function runTlsCertCheck(config: TlsCertCheckConfig): Promise<Healt
     }
 
     try {
-        const daysLeft = await getCertDaysLeft(domain);
+        const daysLeft = await getCertDaysLeftWithRetry(domain);
         const warnDays = config.warnDays ?? 14;
         const errorDays = config.errorDays ?? 7;
 
@@ -43,6 +43,31 @@ export async function runTlsCertCheck(config: TlsCertCheckConfig): Promise<Healt
         const errorMsg = err instanceof Error ? err.message : String(err);
         AppLogger.error({ message: `TLS cert check failed for ${domain}`, object: { error: errorMsg } });
         return { severity: "error", message: `TLS cert check failed: ${errorMsg}`, details: { domain, error: errorMsg }, source: SOURCE };
+    }
+}
+
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 15_000;
+const TRANSIENT_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
+
+/** Connection-level failures (e.g. nginx still starting after a deploy) are retried; cert problems are not. */
+function isTransient(err: unknown): boolean {
+    if (!(err instanceof Error)) return false;
+    const code = (err as NodeJS.ErrnoException).code;
+    return (code !== undefined && TRANSIENT_CODES.has(code))
+        || err.message.includes("socket disconnected")
+        || err.message === "Connection timed out";
+}
+
+async function getCertDaysLeftWithRetry(domain: string): Promise<number> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await getCertDaysLeft(domain);
+        } catch (err) {
+            if (attempt >= MAX_ATTEMPTS || !isTransient(err)) throw err;
+            AppLogger.warn({ message: `TLS cert check attempt ${attempt}/${MAX_ATTEMPTS} failed for ${domain}, retrying`, object: { error: String(err) } });
+            await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        }
     }
 }
 
