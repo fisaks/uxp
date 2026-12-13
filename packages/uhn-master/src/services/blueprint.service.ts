@@ -286,8 +286,7 @@ class BlueprintService extends EventEmitter<BlueprintEventMap> {
 
             this.runningBlueprintIdentifier = active.identifier;
             try {
-                await blueprintRuntimeSupervisorService.start();
-
+                await blueprintRuntimeSupervisorService.start({ retryOnFailure: true });
             } catch (error) {
 
                 throw new AppErrorV2({
