@@ -14,6 +14,7 @@ import { initTopicTraceDispatcher } from "./dispatchers/topic-trace.dispatcher";
 import { initDeviceAvailabilityDispatcher } from "./dispatchers/device-availability.dispatcher";
 import { initUhnHealthDispatcher } from "./dispatchers/uhn-health.dispatcher";
 import { blueprintService } from "./services/blueprint.service";
+import { debugAutoOffService } from "./services/debug-auto-off.service";
 import { userScheduleService } from "./services/user-schedule.service";
 const { AppDataSource } = require("./db/typeorm.config");
 
@@ -60,6 +61,7 @@ export async function startUhnRuntime() {
     // events like ruleRuntimeReady and runtimeStatesChanged fire before
     // listeners exist, causing the rule runtime to never receive state.
     setupWebDispatchers();
+    debugAutoOffService.start(); // before ensureExists emits the stored mode
     await runStartupBackgroundTasks();
 }
 
