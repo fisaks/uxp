@@ -91,6 +91,17 @@ class UhnHealthService extends EventEmitter<UhnHealthEventMap> {
             });
         });
 
+        blueprintRuntimeSupervisorService.on("ruleRuntimeFailed", (error) => {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.setSuppress(["uhn:resources"]);
+            this.upsert({
+                id: "uhn:runtime",
+                message: `Master runtime failed to start: ${reason.slice(0, 120)}`,
+                severity: "error",
+                action: { label: "Open System Panel", target: { type: "hash", identifier: "system-panel", subPath: "uhn" } },
+            });
+        });
+
         blueprintRuntimeSupervisorService.on("ruleRuntimeStopped", () => {
             this.setSuppress(["uhn:resources"]);
             this.upsert({

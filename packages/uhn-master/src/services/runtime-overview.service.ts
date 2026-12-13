@@ -63,6 +63,12 @@ class RuntimeOverviewService extends EventEmitter<RuntimeOverviewEventMap> {
             this.emitOverview();
         });
 
+        blueprintRuntimeSupervisorService.on("ruleRuntimeFailed", () => {
+            this.masterRuntimeStatus = "failed";
+            this.masterLoadedRuleCount = null;
+            this.emitOverview();
+        });
+
         blueprintRuntimeSupervisorService.on("ruleRuntimeRestarting", () => {
             this.masterRuntimeStatus = "restarting";
             this.masterLoadedRuleCount = null;

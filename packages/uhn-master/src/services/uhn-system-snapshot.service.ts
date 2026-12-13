@@ -45,6 +45,7 @@ class UhnSystemSnapshotService extends EventEmitter<SystemSnapshotEventMap> {
         blueprintRuntimeSupervisorService.on("ruleRuntimeReady", () => this.requestRebuild());
         blueprintRuntimeSupervisorService.on("ruleRuntimeStopped", () => this.requestRebuild());
         blueprintRuntimeSupervisorService.on("ruleRuntimeRestarting", () => this.requestRebuild());
+        blueprintRuntimeSupervisorService.on("ruleRuntimeFailed", () => this.requestRebuild());
 
         // ── Blueprint lifecycle ─────────────────────────
         blueprintService.on("blueprintInstalled", () => this.requestRebuild());

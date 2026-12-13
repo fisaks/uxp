@@ -10,6 +10,7 @@ type BlueprintRuntimeSupervisorEventMap = {
     ruleRuntimeReady: [];
     ruleRuntimeRestarting: [restartAttempts: number];
     ruleRuntimeStopped: [];
+    ruleRuntimeFailed: [error: unknown];
 };
 class BlueprintRuntimeSupervisorService extends EventEmitter<BlueprintRuntimeSupervisorEventMap> {
     private runId = 0;
@@ -45,6 +46,7 @@ class BlueprintRuntimeSupervisorService extends EventEmitter<BlueprintRuntimeSup
                         message: `[BlueprintRuntimeSupervisorService] Failed to restart rule runtime:`,
                         error,
                     });
+                    this.emit("ruleRuntimeFailed", error);
                 }
 
             }
@@ -62,6 +64,7 @@ class BlueprintRuntimeSupervisorService extends EventEmitter<BlueprintRuntimeSup
         } catch (error) {
             // Without this a failed start leaves running = true and every later start() returns without doing anything.
             this.running = false;
+            this.emit("ruleRuntimeFailed", error);
             throw error;
         }
         this.attachRestartHandler(this.runId);
