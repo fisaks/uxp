@@ -196,6 +196,7 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
     private buffer = "";
     private readyPromise: Promise<void> | null = null;
     private readyResolve: (() => void) | null = null;
+    private readyReject: ((reason: unknown) => void) | null = null;
     private ready = false;
 
     async startRuleRuntime(blueprintFolder: string, readyTimeoutMs = 20000) {
@@ -210,6 +211,7 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
                     this.readyResolve = null;
                     await killChildProcess(this.process, 5000, "Rule runtime process");
 
+                    this.readyReject = null;
                     reject(`Rule runtime process ready timeout PID: ${this.process?.pid} is most likely stuck`);
                 }
             }, readyTimeoutMs);
@@ -219,18 +221,27 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
                 clearTimeout(t);
                 resolve();
             };
+            // Process exited before it reported ready: fail now instead of waiting for the timeout.
+            this.readyReject = (reason) => {
+                clearTimeout(t);
+                reject(reason);
+            };
         });
+
+        // The reject can fire before the await below is reached; the await still throws it.
+        this.readyPromise.catch(() => { });
 
         const { cmd, args, opts, ...rest } = await this.getRuleRuntimeLaunchConfig(blueprintFolder);
 
         this.process = spawn(cmd, args, opts);
+        // Before any await: a process that dies at once must still hit the exit listener.
+        this.setupListeners();
         await writePidFile(this.process.pid!);
         if ("sandboxPayload" in rest) {
             this.process.stdin!.write(
                 JSON.stringify(rest.sandboxPayload) + "\n"
             );
         }
-        this.setupListeners();
 
         AppLogger.info({ message: `[RuleRuntimeProcessService] Rule runtime process started with PID ${this.process.pid}` });
         await this.readyPromise;
@@ -481,6 +492,9 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
         });
         this.process.on("exit", async (code, signal) => {
             AppLogger.info({ message: `[RuleRuntimeProcessService] Rule runtime process exited with code ${code} and signal ${signal}` });
+            if (!this.ready) {
+                this.readyReject?.(`Rule runtime process exited before ready (code ${code}, signal ${signal})`);
+            }
             await this.onExit(false);
             this.emit("exit", code, signal);
         });
@@ -498,6 +512,7 @@ class RuleRuntimeProcessService extends EventEmitter<RuleRuntimeProcessEventMap>
         this.ready = false;
         this.readyPromise = null;
         this.readyResolve = null;
+        this.readyReject = null;
         this.process = null;
         await removePidFile();
     }

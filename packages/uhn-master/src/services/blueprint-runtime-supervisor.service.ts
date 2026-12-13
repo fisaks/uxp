@@ -47,7 +47,6 @@ class BlueprintRuntimeSupervisorService extends EventEmitter<BlueprintRuntimeSup
         this.retryTimer = setTimeout(async () => {
             this.retryTimer = null;
             if (this.runId !== forRunId) return;
-            this.attachRestartHandler(forRunId);
             try {
                 await ruleRuntimeProcessService.startRuleRuntime(BlueprintFileUtil.ActiveBlueprintFolder);
             } catch (error) {
@@ -61,6 +60,9 @@ class BlueprintRuntimeSupervisorService extends EventEmitter<BlueprintRuntimeSup
                 return;
             }
             if (this.runId !== forRunId) return;
+            // Attached only after a successful start: a process dying before ready fails the start itself,
+            // so the exit event must not schedule a second retry.
+            this.attachRestartHandler(forRunId);
             this.restartAttempts = 0;
             this.state = "running";
             this.emit("ruleRuntimeReady");

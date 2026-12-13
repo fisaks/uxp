@@ -330,6 +330,16 @@ This ensures:
 
 InteractionViews therefore **simulate physical interaction instead of bypassing it**.
 
+## Runtime supervision
+
+The rule runtime runs as a separate (sandboxed) process that uhn-master supervises. The supervisor is in one of four states: `stopped`, `starting`, `running`, `retrying`.
+
+- A runtime that crashes after it was running is restarted automatically.
+- A failed start at master startup is retried the same way. Activating or uploading a blueprint does not retry: it reports the failure and stays `stopped`.
+- Retries never stop, with a delay that doubles from 0.5 s up to 5 minutes. `stop()` cancels a pending retry.
+- A process that exits before it reports ready fails the start at once.
+- Every failed attempt shows as an error on the `uhn:runtime` health item, which clears when the runtime is ready again.
+
 ---
 
 # 10. Mental Model
