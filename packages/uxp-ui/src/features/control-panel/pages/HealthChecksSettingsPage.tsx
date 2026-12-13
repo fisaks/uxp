@@ -252,8 +252,8 @@ const HealthChecksSettingsPage: React.FC = () => {
                         multiline
                         minRows={2}
                         disabled={!hostsCfg.enabled}
-                        placeholder="One per line: id:hours without report, e.g. uxp:3"
-                        helperText="A host with no report for this many hours warns, twice as long is an error."
+                        placeholder="uxp:3"
+                        helperText="One host per line as id:hours, e.g. uxp:3. The id is the host's HOST_ID (item host:<id>). No report for that many hours warns, twice as long is an error."
                     />
                 </Box>
             </Box>

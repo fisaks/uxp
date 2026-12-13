@@ -2,6 +2,19 @@ import { HealthSeverity, UxpHealthId } from "@uxp/common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from "typeorm";
 
+// TypeORM calls the transformer's from() with three kinds of value: a Date from mysql2 (TIMESTAMP columns are Dates, not strings), a
+// string, and the DateTime itself when it merges the generated updatedAt back into the entity after a save. DateTime.fromSQL() of
+// anything but a string is an invalid DateTime whose toSQL() is null, which made updates fail with "Column 'updatedAt' cannot be null".
+const fromDb = (value: Date | string | DateTime | null): DateTime | null => {
+    if (!value) return null;
+    if (value instanceof DateTime) return value;
+    return value instanceof Date ? DateTime.fromJSDate(value) : DateTime.fromSQL(value);
+};
+
+// Only converts: null and undefined pass through (so a query can ask for NULL, and an insert leaves the column to its DEFAULT)
+const toDb = (value: DateTime | string | null | undefined): string | null | undefined =>
+    value instanceof DateTime ? value.toSQL() : value;
+
 @Entity("platform_health")
 @Unique(["key"])
 export class PlatformHealthEntity {
@@ -30,29 +43,11 @@ export class PlatformHealthEntity {
     @Column({ type: "enum", enum: ["ok", "warn", "error"], nullable: true, name: "notified_severity" })
     notifiedSeverity!: HealthSeverity | null;
 
-    @UpdateDateColumn({
-        type: "timestamp",
-        transformer: {
-            from: (value: string | null): DateTime | null => (value ? DateTime.fromSQL(value) : null),
-            to: (value: DateTime | string | null): string | null => {
-                if (!value) return DateTime.now().toSQL();
-                if (value instanceof DateTime) return value.toSQL();
-                return value;
-            },
-        },
-    })
+    // update: false keeps the loaded value out of UPDATE statements, so the column's ON UPDATE CURRENT_TIMESTAMP sets it
+    // update: false keeps the loaded value out of UPDATE statements, so the column's ON UPDATE CURRENT_TIMESTAMP sets it
+    @UpdateDateColumn({ type: "timestamp", update: false, transformer: { from: fromDb, to: toDb } })
     updatedAt!: DateTime;
 
-    @CreateDateColumn({
-        type: "timestamp",
-        transformer: {
-            from: (value: string | null): DateTime | null => (value ? DateTime.fromSQL(value) : null),
-            to: (value: DateTime | string | null): string | null => {
-                if (!value) return DateTime.now().toSQL();
-                if (value instanceof DateTime) return value.toSQL();
-                return value;
-            },
-        },
-    })
+    @CreateDateColumn({ type: "timestamp", transformer: { from: fromDb, to: toDb } })
     createdAt!: DateTime;
 }
