@@ -1,10 +1,10 @@
 import { Route } from "@uxp/bff-common";
 import { PicStatus } from "@pic/common";
 import { accessSync, constants } from "fs";
+import { picConfig } from "../pic.config";
 
-/** The folder with the photos, set by PIC_MEDIA_ROOT. Without it the library is empty. */
 const mediaRootAvailable = (): boolean => {
-    const root = process.env.PIC_MEDIA_ROOT;
+    const root = picConfig.mediaRoot;
     if (!root) {
         return false;
     }

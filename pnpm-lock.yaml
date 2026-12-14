@@ -928,6 +928,9 @@ importers:
       fastify:
         specifier: ^5.12.9
         version: 5.12.9
+      luxon:
+        specifier: ^3.5.0
+        version: 3.7.2
       mysql2:
         specifier: ^3.26.6
         version: 3.26.6(@types/node@22.14.1)
@@ -938,6 +941,9 @@ importers:
         specifier: ^0.3.31
         version: 0.3.31(babel-plugin-macros@3.1.0)(mysql2@3.26.6(@types/node@22.14.1))(ts-node@10.9.2(@types/node@22.14.1)(typescript@5.8.3))
     devDependencies:
+      '@types/luxon':
+        specifier: ^3.4.2
+        version: 3.6.2
       '@types/node':
         specifier: ^22.10.1
         version: 22.14.1

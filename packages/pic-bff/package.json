@@ -27,11 +27,13 @@
         "@uxp/common": "workspace:*",
         "dotenv": "^16.4.5",
         "fastify": "^5.12.9",
+        "luxon": "^3.5.0",
         "mysql2": "^3.26.6",
         "reflect-metadata": "^0.2.2",
         "typeorm": "^0.3.31"
     },
     "devDependencies": {
+        "@types/luxon": "^3.4.2",
         "@types/node": "^22.10.1",
         "tsx": "^4.21.0",
         "typescript": "^5.7.2"

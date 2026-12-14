@@ -1,0 +1,61 @@
+import { PhotoDateSource } from "@pic/common";
+import { luxonTransformer } from "@uxp/bff-common";
+import { naiveDateTimeTransformer } from "../naive-datetime.transformer";
+import { DateTime } from "luxon";
+import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+
+@Entity("photos")
+@Index("IDX_PHOTOS_TAKEN_AT", ["takenAt", "id"])
+@Index("IDX_PHOTOS_SHA256", ["sha256"])
+export class PhotoEntity {
+    constructor(init?: Partial<PhotoEntity>) {
+        Object.assign(this, init);
+    }
+
+    @PrimaryGeneratedColumn()
+    id!: number;
+
+    /** Path below the library root, the identity of the file. */
+    @Column({ type: "varchar", length: 700, unique: true })
+    relPath!: string;
+
+    /** Bytes; with fileMtimeMs it tells the scanner whether a file changed since the last scan. */
+    @Column({ type: "int", unsigned: true })
+    size!: number;
+
+    @Column({ type: "double" })
+    fileMtimeMs!: number;
+
+    @Column({ type: "char", length: 64 })
+    sha256!: string;
+
+    @Column({ type: "varchar", length: 50 })
+    mimeType!: string;
+
+    /** Pixels as displayed, that is after EXIF orientation is applied. */
+    @Column({ type: "int", unsigned: true, nullable: true })
+    width!: number | null;
+
+    @Column({ type: "int", unsigned: true, nullable: true })
+    height!: number | null;
+
+    /**
+     * When the photo was taken, as a DateTime in PIC_TIMEZONE (Helsinki). EXIF has no time zone, so the database holds the camera's clock
+     * reading as it is and the transformer puts the zone back (naive-datetime.transformer.ts).
+     */
+    @Column({ type: "datetime", transformer: naiveDateTimeTransformer })
+    takenAt!: DateTime;
+
+    /** Where takenAt came from: exif, filename or mtime (last resort). */
+    @Column({ type: "enum", enum: ["exif", "filename", "mtime"] })
+    takenAtSource!: PhotoDateSource;
+
+    @Column({ type: "varchar", length: 100, nullable: true })
+    cameraModel!: string | null;
+
+    @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
+    createdAt!: DateTime;
+
+    @UpdateDateColumn({ type: "timestamp", update: false, transformer: luxonTransformer })
+    updatedAt!: DateTime;
+}
