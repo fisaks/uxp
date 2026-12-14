@@ -129,6 +129,11 @@ start_dev_env() {
     tmux send-keys -t $SESSION_NAME:4.0 "pnpm run start:vid-bff" C-m
     tmux send-keys -t $SESSION_NAME:4.1 "pnpm run start:vid-app" C-m
 
+    tmux new-window -t $SESSION_NAME -n 'pic'
+    tmux split-window -h -t $SESSION_NAME:5
+    tmux send-keys -t $SESSION_NAME:5.0 "pnpm run start:pic-bff" C-m
+    tmux send-keys -t $SESSION_NAME:5.1 "pnpm run start:pic-app" C-m
+
     # Select the first tab
     tmux select-window -t $SESSION_NAME:0
     # Attach to the tmux session

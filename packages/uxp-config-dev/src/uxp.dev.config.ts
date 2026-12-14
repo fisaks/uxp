@@ -5,6 +5,7 @@ const REMOTE_HOST_DEMO = process.env.REMOTE_HOST_DEMO ?? "http://localhost:3020"
 const REMOTE_HOST_UHN = process.env.REMOTE_HOST_UHN ?? "http://localhost:3030";
 const REMOTE_HOST_AUD = process.env.REMOTE_HOST_AUD ?? "http://localhost:3040";
 const REMOTE_HOST_VID = process.env.REMOTE_HOST_VID ?? "http://localhost:3050";
+const REMOTE_HOST_PIC = process.env.REMOTE_HOST_PIC ?? "http://localhost:3060";
 
 export default defineConfig({
     tags: [
@@ -16,6 +17,7 @@ export default defineConfig({
         { name: "uxp-demo", baseUrl: REMOTE_HOST_DEMO, config: { contextPath: "/demo", mainEntry: "index.html" } },
         { name: "AUD", baseUrl: REMOTE_HOST_AUD, config: { contextPath: "/aud", mainEntry: "index.html", systemEntry: "system.html", healthEntry: "health.html" } },
         { name: "VID", baseUrl: REMOTE_HOST_VID, config: { contextPath: "/vid", mainEntry: "index.html", systemEntry: "system.html", healthEntry: "health.html", settingsEntry: "settings.html", settingsLabel: "Video" } },
+        { name: "PIC", baseUrl: REMOTE_HOST_PIC, config: { contextPath: "/pic", mainEntry: "index.html" } },
         { name: "UHN", baseUrl: REMOTE_HOST_UHN, config: {
             contextPath: "/uhn", mainEntry: "index.html",
             healthEntry: "health.html", systemEntry: "system.html",
@@ -30,6 +32,7 @@ export default defineConfig({
         { identifier: "unified-home-network", name: "House" },
         { identifier: "audio", name: "Audio" },
         { identifier: "video", name: "Video" },
+        { identifier: "photo", name: "Photo" },
     ],
     pageApps: [
         ...basePlatformConfig.pageApps,
@@ -41,6 +44,7 @@ export default defineConfig({
         { page: "unified-home-network", app: "UHN", order: 1, roles: ["user"] },
         { page: "audio", app: "AUD", order: 1, roles: ["user"] },
         { page: "video", app: "VID", order: 1, roles: ["user"] },
+        { page: "photo", app: "PIC", order: 1, roles: ["user"] },
     ],
     routes: [
         ...basePlatformConfig.routes,
@@ -52,6 +56,7 @@ export default defineConfig({
         { identifier: "unified-home-network", routePattern: "/unified-home-network/*", link: "/unified-home-network/", page: "unified-home-network", accessType: "role-based", roles: ["user"] },
         { identifier: "audio", routePattern: "/audio/*", link: "/audio/", page: "audio", accessType: "role-based", roles: ["user"] },
         { identifier: "video", routePattern: "/video/*", link: "/video/", page: "video", accessType: "role-based", roles: ["user"] },
+        { identifier: "photo", routePattern: "/photo/*", link: "/photo/", page: "photo", accessType: "role-based", roles: ["user"] },
     ],
     routeTags: [
         ...basePlatformConfig.routeTags,
@@ -61,6 +66,7 @@ export default defineConfig({
         { route: "unified-home-network", tag: "header-menu", routeOrder: 5 },
         { route: "audio", tag: "header-menu", routeOrder: 6 },
         { route: "video", tag: "header-menu", routeOrder: 7 },
+        { route: "photo", tag: "header-menu", routeOrder: 8 },
         { route: "demo-app", tag: "demo-links", routeOrder: 1 },
         { route: "demo-app-multi-app", tag: "demo-links", routeOrder: 2 },
     ],

@@ -2,6 +2,9 @@
 
 A practical checklist for adding a new remote app (UI + BFF) to the monorepo and running it
 in development. It was written while adding `aud` (audio) and uses `demo-*` as the template.
+The newer apps (`aud`, `vid`, `pic`) show what a real app grows into: WebSocket state, a System
+Center panel, a health page, a My Settings entry and, for `pic`, a MySQL database. Look at them
+when the demo has no example for what you need.
 
 For the concepts behind each step see [Remote app contract](./remote-app-contract.md),
 [Remote app runtime](./remote-app-runtime.md) and [Platform config](./platform-config.md).
@@ -32,12 +35,14 @@ Ports in use:
 | uhn | 3030 | 3031 (master) |
 | aud | 3040 | 3041 |
 | vid | 3050 | 3051 |
+| pic | 3060 | 3061 |
 
 ---
 
 ## 2. Create the packages
 
-Copy from `demo-bff` / `demo-ui` and delete what the app does not need. Keep the files below;
+Copy from `demo-bff` / `demo-ui` and delete what the app does not need. For an app with a
+database look at `h2c-bff` and `pic-bff`, for WebSockets, health and system pages at `aud-*` and `vid-*`. Keep the files below;
 the demo's chat, binary and rich-text features are examples, not requirements.
 
 **`xyz-bff`**
@@ -88,6 +93,18 @@ to `paths` in the root `tsconfig.json`, and add it to the `watch` filter in the 
 
 After creating the packages run `pnpm install` from the repo root.
 
+**Database (only if the app uses MySQL)**
+
+Copy the data source from `pic-bff/src/db/typeorm.config.ts` (or `h2c-bff`) and call
+`connectDatabase` from `uxp-bff-common` before the server listens. Then:
+- add `database/script-templates/0N-create-xyz-db.sql` (copy an existing one, placeholders `{{MYSQL_XYZ_DATABASE}}` etc.)
+- add `XYZ` to `UXP_DATABASES` and set `MYSQL_XYZ_DATABASE`, `MYSQL_XYZ_USER`, `MYSQL_XYZ_PASSWORD` in `.env.dev`,
+  `.env.template` and the production env
+- the init scripts only run when the DB container starts, so for a running container create the
+  database and grant by hand with `docker exec ... mysql -uroot`
+- the BFF's own `env.ts` requires these keys (not `uxp-bff`'s)
+- the TypeORM config needs `/* global __filename */` at the top to pass lint
+
 ---
 
 ## 3. Webpack (UI)
@@ -120,7 +137,7 @@ A `health.html` page is a faceless page that polls the app's server and calls `g
 ## 4. Platform wiring
 
 1. **Root `package.json`**: add `start:xyz-app` and `start:xyz-bff` scripts.
-2. **`devserver.sh`**: add a tmux window that runs the two scripts.
+2. **`devserver.sh`**: add a tmux window (next free number, after the last `tmux new-window`) that runs the two scripts.
 3. **UXP UI dev server** (`packages/uxp-ui/webpack.devserver.config.cjs`): proxy
    `/ws-xyz` to the app's UI port with `ws: true`, so HMR works inside UXP.
 4. **`nginx/nginx-dev-https.conf`**: add a `/ws-xyz` location, same as the others.
@@ -154,8 +171,7 @@ app registered with `baseUrl` and `contextPath`.
 
 If the app's BFF runs on a different host from web-remote (for example `aud-bff` on a
 Raspberry Pi next to the audio hardware), the registered `baseUrl` must point at a host that
-serves both the static UI and the `/xyz/api` proxy. The exact setup for that case is not
-documented yet; this section will be filled in when `aud` is deployed.
+serves both the static UI and the `/xyz/api` proxy.
 
 ---
 
@@ -163,7 +179,6 @@ documented yet; this section will be filled in when `aud` is deployed.
 
 1. `pnpm install`, then build both packages (`pnpm build` in each) and lint from the root,
    for example `pnpm exec eslint "packages/xyz-*/src/**"`.
-   (Per-package `pnpm lint` currently fails for the demo packages too.)
 2. Start the BFF with the env loaded (`set -a; . ./.env.dev; set +a`) and check an
    unauthenticated request returns 401.
 3. Check an authenticated request returns 200. Sign a token with `JWT_SECRET` and send it

@@ -1,0 +1,11 @@
+-- Create PIC database
+CREATE DATABASE IF NOT EXISTS {{MYSQL_PIC_DATABASE}};
+
+-- Create user for PIC
+CREATE USER IF NOT EXISTS '{{MYSQL_PIC_USER}}'@'%' IDENTIFIED BY '{{MYSQL_PIC_PASSWORD}}';
+
+-- Grant privileges to the user 
+GRANT ALL PRIVILEGES ON {{MYSQL_PIC_DATABASE}}.* TO '{{MYSQL_PIC_USER}}'@'%';
+
+-- Apply changes
+FLUSH PRIVILEGES;

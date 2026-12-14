@@ -1,0 +1,37 @@
+import "./env";
+import fastifyCookie from "@fastify/cookie";
+import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerRoutes } from "@uxp/bff-common";
+import Fastify from "fastify";
+import path from "path";
+import { AppDataSource } from "./db/typeorm.config";
+
+const fastify = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("pic-bff", process.env.PIC_LOKI_URL || undefined) },
+});
+AppLogger.initialize(fastify.log);
+fastify.setErrorHandler(errorHandler);
+fastify.register(fastifyCookie);
+fastify.register(jwtPlugin);
+
+HandlerRegistry.discoverHandlers([path.join(__dirname, "./controllers")]);
+
+registerRoutes({ fastify, controllers: Array.from(HandlerRegistry.getRestHandlers()) });
+
+onShutdown(async () => {
+    if (AppDataSource.isInitialized) await AppDataSource.destroy();
+});
+
+const port = 3061;
+
+connectDatabase(AppDataSource)
+    .then(() => {
+        console.log(`Database connected to ${process.env.MYSQL_PIC_DATABASE} at ${process.env.DATABASE_HOST}:${process.env.DATABASE_PORT}`);
+        fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
+            if (err) throw err;
+            console.log(`PIC BFF is running at address ${address}`);
+        });
+    })
+    .catch((err: Error) => {
+        console.error("Error during Data Source initialization, giving up", err);
+        process.exit(1);
+    });

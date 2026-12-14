@@ -76,6 +76,11 @@ module.exports = merge(baseConfig, {
                 target: "http://localhost:3050",
                 ws: true,
             },
+            {
+                context: ["/ws-pic"],
+                target: "http://localhost:3060",
+                ws: true,
+            },
         ],
     },
 });

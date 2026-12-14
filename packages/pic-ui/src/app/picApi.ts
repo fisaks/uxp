@@ -1,0 +1,9 @@
+import { createApi } from "@reduxjs/toolkit/query/react";
+import { axiosBaseQuery } from "../api/axiosBaseQuery";
+
+export const picApi = createApi({
+    reducerPath: "picApi",
+    baseQuery: axiosBaseQuery(),
+    tagTypes: [],
+    endpoints: () => ({}), // Empty, features inject their endpoints
+});

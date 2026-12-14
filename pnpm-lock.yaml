@@ -905,6 +905,126 @@ importers:
         specifier: ^4.10.2
         version: 4.10.2
 
+  packages/pic-bff:
+    dependencies:
+      '@fastify/cookie':
+        specifier: ^11.1.5
+        version: 11.1.5
+      '@fastify/jwt':
+        specifier: ^10.2.9
+        version: 10.2.9
+      '@pic/common':
+        specifier: workspace:*
+        version: link:../pic-common
+      '@uxp/bff-common':
+        specifier: workspace:*
+        version: link:../uxp-bff-common
+      '@uxp/common':
+        specifier: workspace:*
+        version: link:../uxp-common
+      dotenv:
+        specifier: ^16.4.5
+        version: 16.6.1
+      fastify:
+        specifier: ^5.12.9
+        version: 5.12.9
+      mysql2:
+        specifier: ^3.26.6
+        version: 3.26.6(@types/node@22.14.1)
+      reflect-metadata:
+        specifier: ^0.2.2
+        version: 0.2.2
+      typeorm:
+        specifier: ^0.3.31
+        version: 0.3.31(babel-plugin-macros@3.1.0)(mysql2@3.26.6(@types/node@22.14.1))(ts-node@10.9.2(@types/node@22.14.1)(typescript@5.8.3))
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.1
+        version: 22.14.1
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.7.2
+        version: 5.8.3
+
+  packages/pic-common:
+    dependencies:
+      '@uxp/common':
+        specifier: workspace:*
+        version: link:../uxp-common
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.1
+        version: 22.14.1
+
+  packages/pic-ui:
+    dependencies:
+      '@emotion/cache':
+        specifier: ^11.14.0
+        version: 11.14.0
+      '@emotion/react':
+        specifier: ^11.13.5
+        version: 11.14.0(@types/react@18.3.20)(react@18.3.1)
+      '@emotion/styled':
+        specifier: ^11.14.1
+        version: 11.14.1(@emotion/react@11.14.0(@types/react@18.3.20)(react@18.3.1))(@types/react@18.3.20)(react@18.3.1)
+      '@fontsource/roboto':
+        specifier: ^5.1.0
+        version: 5.2.5
+      '@mui/icons-material':
+        specifier: ^6.1.8
+        version: 6.4.11(@mui/material@6.4.11(@emotion/react@11.14.0(@types/react@18.3.20)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.20)(react@18.3.1))(@types/react@18.3.20)(react@18.3.1))(@types/react@18.3.20)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.20)(react@18.3.1)
+      '@mui/material':
+        specifier: ^6.1.8
+        version: 6.4.11(@emotion/react@11.14.0(@types/react@18.3.20)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.20)(react@18.3.1))(@types/react@18.3.20)(react@18.3.1))(@types/react@18.3.20)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@mui/utils':
+        specifier: ^6.1.10
+        version: 6.4.9(@types/react@18.3.20)(react@18.3.1)
+      '@pic/common':
+        specifier: workspace:*
+        version: link:../pic-common
+      '@reduxjs/toolkit':
+        specifier: ^2.3.0
+        version: 2.6.1(react-redux@9.2.0(@types/react@18.3.20)(react@18.3.1)(redux@5.0.1))(react@18.3.1)
+      '@uxp/common':
+        specifier: workspace:*
+        version: link:../uxp-common
+      '@uxp/ui-lib':
+        specifier: workspace:*
+        version: link:../uxp-ui-lib
+      axios:
+        specifier: ^1.22.0
+        version: 1.22.0
+      react:
+        specifier: ^18.0.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.0.0
+        version: 18.3.1(react@18.3.1)
+      react-redux:
+        specifier: ^9.1.2
+        version: 9.2.0(@types/react@18.3.20)(react@18.3.1)(redux@5.0.1)
+      react-router-dom:
+        specifier: ^7.18.7
+        version: 7.18.7(@types/react@18.3.20)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      redux-logger:
+        specifier: ^3.0.6
+        version: 3.0.6
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.1
+        version: 22.14.1
+      '@types/react':
+        specifier: ^18.3.12
+        version: 18.3.20
+      '@types/redux-logger':
+        specifier: ^3.0.13
+        version: 3.0.13
+      html-webpack-inject-attributes-plugin:
+        specifier: ^1.0.6
+        version: 1.0.6
+
   packages/tools:
     devDependencies:
       '@types/node':

@@ -1,0 +1,39 @@
+{
+    "name": "@pic/bff",
+    "description": "Backend for the PIC (photo) remote UXP application: photo library and timeline.",
+    "version": "1.0.0",
+    "type": "commonjs",
+    "main": "dist/pic.bff.js",
+    "types": "build_types/pic.bff.d.ts",
+    "keywords": [],
+    "author": "",
+    "license": "MIT",
+    "scripts": {
+        "build": "pnpm tsc --build",
+        "dev": "tsx watch src/pic.bff.ts",
+        "clean": "pnpm rimraf --glob -v dist tsconfig.tsbuildinfo build_types",
+        "lint": "pnpm eslint .",
+        "lint:fix": "pnpm eslint . --fix",
+        "typeorm:generate": "pnpm clean && pnpm tsc --build && pnpm typeorm migration:generate ./src/db/migrations/GeneratedMigration -d ./dist/db/typeorm.config.js",
+        "typeorm:run": "pnpm clean && pnpm tsc --build && pnpm typeorm migration:run -d ./dist/db/typeorm.config.js",
+        "typeorm:create": "pnpm clean && pnpm tsc --build && pnpm typeorm migration:create ./src/db/migrations/CreateMigration",
+        "typeorm:revert": "pnpm clean && pnpm tsc --build && pnpm typeorm migration:revert -d ./dist/db/typeorm.config.js"
+    },
+    "dependencies": {
+        "@fastify/cookie": "^11.1.5",
+        "@fastify/jwt": "^10.2.9",
+        "@pic/common": "workspace:*",
+        "@uxp/bff-common": "workspace:*",
+        "@uxp/common": "workspace:*",
+        "dotenv": "^16.4.5",
+        "fastify": "^5.12.9",
+        "mysql2": "^3.26.6",
+        "reflect-metadata": "^0.2.2",
+        "typeorm": "^0.3.31"
+    },
+    "devDependencies": {
+        "@types/node": "^22.10.1",
+        "tsx": "^4.21.0",
+        "typescript": "^5.7.2"
+    }
+}
