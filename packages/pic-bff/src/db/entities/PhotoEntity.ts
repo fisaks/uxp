@@ -46,8 +46,8 @@ export class PhotoEntity {
     @Column({ type: "datetime", transformer: naiveDateTimeTransformer })
     takenAt!: DateTime;
 
-    /** Where takenAt came from: exif, filename or mtime (last resort). */
-    @Column({ type: "enum", enum: ["exif", "filename", "mtime"] })
+    /** Where takenAt came from: exif, filename, mtime (last resort, a guess) or manual (set in the app; a scan keeps it). */
+    @Column({ type: "enum", enum: ["exif", "filename", "mtime", "manual"] })
     takenAtSource!: PhotoDateSource;
 
     @Column({ type: "varchar", length: 100, nullable: true })

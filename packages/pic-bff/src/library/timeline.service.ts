@@ -1,6 +1,7 @@
-import { TimelineDay, TimelinePhoto } from "@pic/common";
+import { GuessedPhoto, TimelineDay, TimelinePhoto } from "@pic/common";
 import { DateTime } from "luxon";
-import { Between } from "typeorm";
+import { Between, In } from "typeorm";
+import path from "path";
 import { photoRepo } from "../db/photo-repository";
 import { picConfig } from "../pic.config";
 
@@ -27,6 +28,27 @@ class TimelineService {
             order: { takenAt: "ASC", id: "ASC" },
         });
         return photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }));
+    }
+
+    /** Photos whose date is a guess (file time), by folder and file name so a batch lies together. */
+    async getGuessed(): Promise<GuessedPhoto[]> {
+        const photos = await photoRepo().find({ where: { takenAtSource: "mtime" }, order: { relPath: "ASC" } });
+        return photos.map((p) => ({
+            id: p.id,
+            sha256: p.sha256,
+            width: p.width,
+            height: p.height,
+            takenAt: p.takenAt.toISO()!,
+            folder: path.dirname(p.relPath),
+        }));
+    }
+
+    /** Sets the date (noon on the camera's clock) of these photos and marks it as set by hand. Returns false when the date is not a real date. */
+    async setDate(ids: number[], date: string): Promise<boolean> {
+        const day = DateTime.fromISO(date, { zone: picConfig.timezone });
+        if (!day.isValid) return false;
+        await photoRepo().update({ id: In(ids) }, { takenAt: day.set({ hour: 12 }), takenAtSource: "manual" });
+        return true;
     }
 }
 

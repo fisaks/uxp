@@ -12,3 +12,9 @@ export type TimelinePhoto = {
 };
 
 export type TimelineDayParams = { date: string };
+
+/** A photo whose date is a guess (file time). `folder` is where it lies below the library root, so a batch can be picked together. */
+export type GuessedPhoto = TimelinePhoto & { folder: string };
+
+/** Gives the photos one day (`YYYY-MM-DD`, noon on the camera's clock) and marks the date as set by hand. */
+export type SetPhotoDateRequest = { ids: number[]; date: string };

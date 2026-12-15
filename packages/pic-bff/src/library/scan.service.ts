@@ -53,7 +53,7 @@ class ScanService {
         const root = picConfig.mediaRoot;
         if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
         const onDisk = await listPhotos(root);
-        const rows = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true } }));
+        const rows = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true, takenAt: true, takenAtSource: true } }));
         const known = new Map(rows.map((p) => [p.relPath, p]));
         const onDiskSet = new Set(onDisk);
         this.state.missing = [...known.keys()].filter((relPath) => !onDiskSet.has(relPath)).length;
@@ -84,6 +84,9 @@ class ScanService {
                     exifOffset: info?.offsetTimeOriginal,
                     mtimeMs,
                 });
+                const old = known.get(relPath);
+                // A date set by hand stays, even if the file changed.
+                const keepDate = old?.takenAtSource === "manual";
                 const turned = (info?.orientation ?? 1) >= 5;
                 photos.push(
                     new PhotoEntity({
@@ -95,8 +98,8 @@ class ScanService {
                         mimeType: info?.mimeType ?? "application/octet-stream",
                         width: (turned ? info?.height : info?.width) ?? null,
                         height: (turned ? info?.width : info?.height) ?? null,
-                        takenAt,
-                        takenAtSource: source as PhotoDateSource,
+                        takenAt: keepDate ? old.takenAt : takenAt,
+                        takenAtSource: keepDate ? "manual" : (source as PhotoDateSource),
                         cameraModel: info?.cameraModel ?? null,
                     }),
                 );

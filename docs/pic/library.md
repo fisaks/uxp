@@ -29,6 +29,10 @@ One resolver decides, in this order, and records which one won in `takenAtSource
 2. `filename`: a date and time in the file name (`20140119_202328`, `2014-01-19 20.23.28`).
 3. `mtime`: the file's modification time. This is a guess; the photo stays on the timeline and is marked as guessed in
    the viewer.
+4. `manual`: a date given in the app (the "Guessed dates" page, reached from the photo page). Files are read-only, so
+   the date lives in the database only; a scan never overwrites it. The page lists the `mtime` photos by folder; pick
+   some (or a whole folder), choose a day and save. They get noon of that day on the camera's clock.
+   `GET /api/timeline/guessed` lists them, `POST /api/timeline/date` `{ ids, date }` sets the date.
 
 EXIF times have no time zone, so they are read as the clock of `PIC_TIMEZONE`. The database column holds that clock
 reading and the BFF turns it back into a real moment, so dates sent to the browser carry the right offset. A date before

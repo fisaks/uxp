@@ -30,7 +30,7 @@ const InfoPanel = ({ photoId }: { photoId: number }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     if (!data) return null;
     const rows: [string, string][] = [
-        ["Taken", `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : ""}`],
+        ["Taken", `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : data.takenAtSource === "manual" ? " (set by hand)" : ""}`],
         ["Camera", data.cameraModel ?? "-"],
         ["Size", data.width && data.height ? `${data.width} × ${data.height}` : "-"],
         ["File", `${formatSize(data.size)}, ${data.mimeType}`],

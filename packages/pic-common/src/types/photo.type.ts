@@ -1,5 +1,5 @@
-/** Where a photo's taken-at time was read from, best first. */
-export type PhotoDateSource = "exif" | "filename" | "mtime";
+/** Where a photo's taken-at time came from: read from the file (best first) or set by hand. A scan never overwrites `manual`. */
+export type PhotoDateSource = "exif" | "filename" | "mtime" | "manual";
 
 /** What the viewer's info panel shows about one photo. */
 export type PhotoInfo = {
