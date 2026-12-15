@@ -3,12 +3,10 @@ import { createReadStream } from "fs";
 import { readdir } from "fs/promises";
 import path from "path";
 
-const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".tif", ".tiff", ".bmp"]);
-/** Leftovers of old viewer programs: folder thumbnails and rotated copies (`IMG_1_r1.jpg`, `IMG_1_r1_e.jpg`). */
-const JUNK_NAME = /^folder\.jpg$|_r1(_e)?\.jpe?g$/i;
+const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".tif", ".tiff"]);
 
 export function isPhotoFile(fileName: string): boolean {
-    return !fileName.startsWith(".") && PHOTO_EXTENSIONS.has(path.extname(fileName).toLowerCase()) && !JUNK_NAME.test(fileName);
+    return !fileName.startsWith(".") && PHOTO_EXTENSIONS.has(path.extname(fileName).toLowerCase());
 }
 
 /** Paths below root of every photo in the library. Hidden files and folders and everything that is not a photo are skipped. */
