@@ -15,8 +15,8 @@ export class PhotoEntity {
     @PrimaryGeneratedColumn()
     id!: number;
 
-    /** Path below the library root, the identity of the file. */
-    @Column({ type: "varchar", length: 700, unique: true })
+    /** Path below the library root, the identity of the file. Binary collation: file names are case sensitive (`a.jpg` and `a.JPG` can both exist). */
+    @Column({ type: "varchar", length: 700, unique: true, collation: "utf8mb4_bin" })
     relPath!: string;
 
     /** Bytes; with fileMtimeMs it tells the scanner whether a file changed since the last scan. */

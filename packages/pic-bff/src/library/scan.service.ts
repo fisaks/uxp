@@ -1,0 +1,94 @@
+import { PhotoDateSource, ScanState } from "@pic/common";
+import { AppLogger } from "@uxp/bff-common";
+import { stat } from "fs/promises";
+import path from "path";
+import { AppDataSource } from "../db/typeorm.config";
+import { PhotoEntity } from "../db/entities/PhotoEntity";
+import { picConfig } from "../pic.config";
+import { resolveTakenAt } from "./date-resolver";
+import { readExif } from "./exif-reader";
+import { listPhotos, sha256 } from "./file-list";
+
+const BATCH_SIZE = 200;
+
+class ScanService {
+    private state: ScanState = { scanning: false, total: 0, done: 0, missing: 0 };
+
+    getState(): ScanState {
+        return { ...this.state };
+    }
+
+    /** Starts a scan and answers at once; the state tells when it is done. A scan already running is left alone. */
+    start(): void {
+        if (this.state.scanning) return;
+        this.state = { scanning: true, total: 0, done: 0, missing: 0 };
+        this.scan()
+            .catch((error) => {
+                AppLogger.error(undefined, { message: "The photo scan failed", error });
+                this.state.error = error instanceof Error ? error.message : String(error);
+            })
+            .finally(() => {
+                this.state.scanning = false;
+            });
+    }
+
+    /** New and changed files (path, size or mtime differs) are read; the rest is left as it is. Rows of vanished files are kept. */
+    private async scan(): Promise<void> {
+        const root = picConfig.mediaRoot;
+        if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
+        const repo = AppDataSource.getRepository(PhotoEntity);
+
+        const onDisk = await listPhotos(root);
+        const known = new Map((await repo.find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true } })).map((p) => [p.relPath, p]));
+        const onDiskSet = new Set(onDisk);
+        this.state.missing = [...known.keys()].filter((relPath) => !onDiskSet.has(relPath)).length;
+
+        const stats = new Map<string, { size: number; mtimeMs: number }>();
+        const todo: string[] = [];
+        for (const relPath of onDisk) {
+            const { size, mtimeMs } = await stat(path.join(root, relPath));
+            const old = known.get(relPath);
+            if (old && old.size === size && old.fileMtimeMs === mtimeMs) continue;
+            stats.set(relPath, { size, mtimeMs });
+            todo.push(relPath);
+        }
+        this.state.total = todo.length;
+
+        for (let i = 0; i < todo.length; i += BATCH_SIZE) {
+            const batch = todo.slice(i, i + BATCH_SIZE);
+            const exif = await readExif(batch.map((relPath) => path.join(root, relPath)));
+            const photos: PhotoEntity[] = [];
+            for (const relPath of batch) {
+                const full = path.join(root, relPath);
+                const { size, mtimeMs } = stats.get(relPath)!;
+                const info = exif.get(full);
+                const { takenAt, source } = resolveTakenAt({
+                    fileName: path.basename(relPath),
+                    exifDateTimeOriginal: info?.dateTimeOriginal,
+                    exifOffset: info?.offsetTimeOriginal,
+                    mtimeMs,
+                });
+                const turned = (info?.orientation ?? 1) >= 5;
+                photos.push(
+                    new PhotoEntity({
+                        id: known.get(relPath)?.id,
+                        relPath,
+                        size,
+                        fileMtimeMs: mtimeMs,
+                        sha256: await sha256(full),
+                        mimeType: info?.mimeType ?? "application/octet-stream",
+                        width: (turned ? info?.height : info?.width) ?? null,
+                        height: (turned ? info?.width : info?.height) ?? null,
+                        takenAt,
+                        takenAtSource: source as PhotoDateSource,
+                        cameraModel: info?.cameraModel ?? null,
+                    }),
+                );
+            }
+            await repo.save(photos);
+            this.state.done += batch.length;
+        }
+    }
+}
+
+export const scanService = new ScanService();

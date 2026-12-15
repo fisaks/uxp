@@ -5,40 +5,17 @@
  *   tsx src/scripts/reorganise.ts revert <log.tsv>     moves every file in the log back
  * The library is found with PIC_MEDIA_ROOT. Files are renamed in place, so mtimes are kept.
  */
-import { createHash } from "crypto";
-import { createReadStream } from "fs";
-import { appendFile, mkdir, readdir, readFile, rename, rmdir, stat, writeFile } from "fs/promises";
+import { appendFile, mkdir, readFile, rename, rmdir, stat, writeFile } from "fs/promises";
 import path from "path";
 import { picConfig } from "../pic.config";
 import { resolveTakenAt } from "../library/date-resolver";
 import { readExif } from "../library/exif-reader";
-
-const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".tif", ".tiff", ".bmp"]);
-
-async function listPhotos(dir: string, root: string, found: string[] = []): Promise<string[]> {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith(".")) continue;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) await listPhotos(full, root, found);
-        else if (PHOTO_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) found.push(path.relative(root, full));
-    }
-    return found;
-}
-
-function sha256(file: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const hash = createHash("sha256");
-        createReadStream(file)
-            .on("data", (chunk) => hash.update(chunk))
-            .on("end", () => resolve(hash.digest("hex")))
-            .on("error", reject);
-    });
-}
+import { listPhotos, sha256 } from "../library/file-list";
 
 type Row = { from: string; to: string; source: string; reason: string };
 
 async function makePlan(root: string): Promise<Row[]> {
-    const relPaths = (await listPhotos(root, root)).sort();
+    const relPaths = (await listPhotos(root)).sort();
     const exif = await readExif(relPaths.map((p) => path.join(root, p)));
 
     const rows: Row[] = [];
