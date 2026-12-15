@@ -1,5 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
+import { TimelineDayParams } from "./types/timeline.type";
 
 export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdParams> = {
     params: {
@@ -21,6 +22,15 @@ export const PhotoImageParamsSchema: SchemaValidate<undefined, { v?: string }, P
     querystring: {
         type: "object",
         properties: { v: { type: "string", maxLength: 64, nullable: true } },
+        additionalProperties: false,
+    },
+};
+
+export const TimelineDayParamsSchema: SchemaValidate<undefined, undefined, TimelineDayParams> = {
+    params: {
+        type: "object",
+        properties: { date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } },
+        required: ["date"],
         additionalProperties: false,
     },
 };

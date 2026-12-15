@@ -15,7 +15,7 @@ fastify.register(jwtPlugin);
 
 HandlerRegistry.discoverHandlers([path.join(__dirname, "./controllers")]);
 
-registerRoutes({ fastify, controllers: Array.from(HandlerRegistry.getRestHandlers()) });
+registerRoutes({ fastify, dataSource: AppDataSource, controllers: Array.from(HandlerRegistry.getRestHandlers()) });
 
 onShutdown(async () => {
     if (AppDataSource.isInitialized) await AppDataSource.destroy();

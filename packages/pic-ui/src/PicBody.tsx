@@ -1,16 +1,17 @@
-import { Alert, Box, Typography } from "@mui/material";
+import { Alert, Box } from "@mui/material";
 import { AppBodyContent } from "@uxp/ui-lib";
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useGetStatusQuery } from "./features/status/status.api";
+import { TimelineGrid } from "./features/timeline/TimelineGrid";
 
 const HomePage = () => {
     const { data, isError } = useGetStatusQuery();
     return (
         <Box sx={{ p: { xs: 0, sm: 2 } }}>
-            <Typography variant="h5">Photo Gallery</Typography>
             {isError && <Alert severity="error">The photo server cannot be reached</Alert>}
             {data && !data.mediaRootAvailable && <Alert severity="warning">The folder with the photos is not set or cannot be read</Alert>}
+            <TimelineGrid />
         </Box>
     );
 };

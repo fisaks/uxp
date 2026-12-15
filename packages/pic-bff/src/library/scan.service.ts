@@ -1,9 +1,10 @@
 import { PhotoDateSource, ScanState } from "@pic/common";
-import { AppLogger } from "@uxp/bff-common";
+import { AppLogger, runBackgroundTask, runBackgroundTransaction } from "@uxp/bff-common";
 import { stat } from "fs/promises";
 import path from "path";
 import { AppDataSource } from "../db/typeorm.config";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
+import { photoRepo } from "../db/photo-repository";
 import { picConfig } from "../pic.config";
 import { resolveTakenAt } from "./date-resolver";
 import { readExif } from "./exif-reader";
@@ -36,10 +37,9 @@ class ScanService {
     private async scan(): Promise<void> {
         const root = picConfig.mediaRoot;
         if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
-        const repo = AppDataSource.getRepository(PhotoEntity);
-
         const onDisk = await listPhotos(root);
-        const known = new Map((await repo.find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true } })).map((p) => [p.relPath, p]));
+        const rows = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true } }));
+        const known = new Map(rows.map((p) => [p.relPath, p]));
         const onDiskSet = new Set(onDisk);
         this.state.missing = [...known.keys()].filter((relPath) => !onDiskSet.has(relPath)).length;
 
@@ -85,7 +85,8 @@ class ScanService {
                     }),
                 );
             }
-            await repo.save(photos);
+            // One transaction per batch: a batch is saved whole or not at all, and the next scan redoes it.
+            await runBackgroundTransaction(AppDataSource, () => photoRepo().save(photos));
             this.state.done += batch.length;
         }
     }

@@ -1,7 +1,7 @@
 import { PrefetchState } from "@pic/common";
-import { AppLogger } from "@uxp/bff-common";
+import { AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import path from "path";
-import { PhotoEntity } from "../db/entities/PhotoEntity";
+import { photoRepo } from "../db/photo-repository";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { ensureDerived } from "./derived-images";
@@ -29,7 +29,7 @@ class PrefetchService {
     private async run(): Promise<void> {
         const root = picConfig.mediaRoot;
         if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
-        const photos = await AppDataSource.getRepository(PhotoEntity).find({ select: { relPath: true, sha256: true }, order: { takenAt: "DESC" } });
+        const photos = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { relPath: true, sha256: true }, order: { takenAt: "DESC" } }));
         this.state.total = photos.length;
         let next = 0;
         const worker = async () => {
