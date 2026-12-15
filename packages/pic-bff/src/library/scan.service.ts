@@ -2,15 +2,18 @@ import { PhotoDateSource, ScanState } from "@pic/common";
 import { AppLogger, runBackgroundTask, runBackgroundTransaction } from "@uxp/bff-common";
 import { stat } from "fs/promises";
 import path from "path";
+import { WebSocket } from "ws";
 import { AppDataSource } from "../db/typeorm.config";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { photoRepo } from "../db/photo-repository";
 import { picConfig } from "../pic.config";
+import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { resolveTakenAt } from "./date-resolver";
 import { readExif } from "./exif-reader";
 import { listPhotos, sha256 } from "./file-list";
 
 const BATCH_SIZE = 200;
+const LIBRARY_TOPIC = "library";
 
 class ScanService {
     private state: ScanState = { scanning: false, total: 0, done: 0, missing: 0 };
@@ -19,10 +22,17 @@ class ScanService {
         return { ...this.state };
     }
 
+    /** The socket gets the scan state pushed from now on, and the current state as the answer. */
+    subscribe(socket: WebSocket): ScanState {
+        PicServerWebSocketManager.getInstance().joinTopic(socket, LIBRARY_TOPIC);
+        return this.getState();
+    }
+
     /** Starts a scan and answers at once; the state tells when it is done. A scan already running is left alone. */
     start(): void {
         if (this.state.scanning) return;
         this.state = { scanning: true, total: 0, done: 0, missing: 0 };
+        this.publish();
         this.scan()
             .catch((error) => {
                 AppLogger.error(undefined, { message: "The photo scan failed", error });
@@ -30,7 +40,12 @@ class ScanService {
             })
             .finally(() => {
                 this.state.scanning = false;
+                this.publish();
             });
+    }
+
+    private publish(): void {
+        PicServerWebSocketManager.getInstance().broadcastToTopic(LIBRARY_TOPIC, { action: "library_state", success: true, payload: this.getState() });
     }
 
     /** New and changed files (path, size or mtime differs) are read; the rest is left as it is. Rows of vanished files are kept. */
@@ -53,6 +68,7 @@ class ScanService {
             todo.push(relPath);
         }
         this.state.total = todo.length;
+        this.publish();
 
         for (let i = 0; i < todo.length; i += BATCH_SIZE) {
             const batch = todo.slice(i, i + BATCH_SIZE);
@@ -88,6 +104,7 @@ class ScanService {
             // One transaction per batch: a batch is saved whole or not at all, and the next scan redoes it.
             await runBackgroundTransaction(AppDataSource, () => photoRepo().save(photos));
             this.state.done += batch.length;
+            this.publish();
         }
     }
 }

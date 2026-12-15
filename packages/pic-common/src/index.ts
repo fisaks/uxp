@@ -5,3 +5,4 @@ export * from "./types/image.type";
 export * from "./schemas";
 export * from "./types/prefetch.type";
 export * from "./types/timeline.type";
+export * from "./types/ws.type";

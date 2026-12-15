@@ -22,6 +22,7 @@
     "dependencies": {
         "@fastify/cookie": "^11.1.5",
         "@fastify/jwt": "^10.2.9",
+        "@fastify/websocket": "^11.3.8",
         "@pic/common": "workspace:*",
         "@uxp/bff-common": "workspace:*",
         "@uxp/common": "workspace:*",
@@ -31,11 +32,13 @@
         "mysql2": "^3.26.6",
         "reflect-metadata": "^0.2.2",
         "sharp": "^0.35.6",
-        "typeorm": "^0.3.31"
+        "typeorm": "^0.3.31",
+        "ws": "^8.23.2"
     },
     "devDependencies": {
         "@types/luxon": "^3.4.2",
         "@types/node": "^22.10.1",
+        "@types/ws": "^8.5.13",
         "tsx": "^4.21.0",
         "typescript": "^5.7.2"
     }

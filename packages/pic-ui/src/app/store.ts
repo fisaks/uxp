@@ -1,6 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { remoteAppReducer } from "@uxp/ui-lib";
 import { createLogger } from "redux-logger";
+import { scanReducer } from "../features/library/scanSlice";
 import { picApi } from "./picApi";
 
 export const createStore = () => {
@@ -13,6 +14,7 @@ export const createStore = () => {
         reducer: {
             remoteApp: remoteAppReducer,
             [picApi.reducerPath]: picApi.reducer,
+            scan: scanReducer,
         },
         devTools: process.env.NODE_ENV === "development",
         middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(picApi.middleware, logger),

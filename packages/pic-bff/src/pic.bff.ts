@@ -1,21 +1,31 @@
 import "./env";
 import fastifyCookie from "@fastify/cookie";
-import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerRoutes } from "@uxp/bff-common";
+import fastifyWebsocket from "@fastify/websocket";
+import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify from "fastify";
 import path from "path";
 import { AppDataSource } from "./db/typeorm.config";
+import { PicServerWebSocketManager } from "./ws/PicServerWebSocketManager";
 
 const fastify = Fastify({
     logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("pic-bff", process.env.PIC_LOKI_URL || undefined) },
 });
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);
+fastify.register(fastifyWebsocket);
 fastify.register(fastifyCookie);
 fastify.register(jwtPlugin);
 
-HandlerRegistry.discoverHandlers([path.join(__dirname, "./controllers")]);
+HandlerRegistry.discoverHandlers([path.join(__dirname, "./controllers"), path.join(__dirname, "./handlers")]);
 
 registerRoutes({ fastify, dataSource: AppDataSource, controllers: Array.from(HandlerRegistry.getRestHandlers()) });
+
+registerLocalWebSocketHandlers({
+    fastify,
+    dataSource: AppDataSource,
+    handlers: Array.from(HandlerRegistry.getWsHandlers()),
+    wsManager: PicServerWebSocketManager.getInstance(),
+});
 
 onShutdown(async () => {
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
