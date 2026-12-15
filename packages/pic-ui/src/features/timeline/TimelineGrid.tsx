@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { apiUrl } from "../../api/pic-urls";
 import { useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
+import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
 import { buildRows, monthStartIndexes, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
@@ -12,7 +13,7 @@ const HEADER_HEIGHT = 40;
 
 const dayTitle = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 
-const TileRow = ({ row, tile }: { row: Extract<TimelineRow, { kind: "tiles" }>; tile: number }) => {
+const TileRow = ({ row, tile, onOpen }: { row: Extract<TimelineRow, { kind: "tiles" }>; tile: number; onOpen: (position: ViewerPosition) => void }) => {
     const { data } = useGetTimelineDayQuery(row.date);
     const photos = data?.slice(row.from, row.to);
     return (
@@ -20,7 +21,7 @@ const TileRow = ({ row, tile }: { row: Extract<TimelineRow, { kind: "tiles" }>; 
             {Array.from({ length: row.to - row.from }, (_, i) => {
                 const photo = photos?.[i];
                 return (
-                    <Box key={i} sx={{ width: tile, height: tile, bgcolor: "action.hover", flexShrink: 0 }}>
+                    <Box key={i} sx={{ width: tile, height: tile, bgcolor: "action.hover", flexShrink: 0, cursor: photo ? "pointer" : "default" }} onClick={() => photo && onOpen({ date: row.date, index: row.from + i })}>
                         {photo && (
                             <img
                                 src={apiUrl(`photos/${photo.id}/image/thumb?v=${photo.sha256}`)}
@@ -43,6 +44,7 @@ export const TimelineGrid = () => {
     const virtuosoRef = useRef<VirtuosoHandle>(null);
     const [width, setWidth] = useState(0);
     const [visibleMonth, setVisibleMonth] = useState<string>("");
+    const [viewing, setViewing] = useState<ViewerPosition | null>(null);
 
     useEffect(() => {
         const el = containerRef.current;
@@ -109,11 +111,12 @@ export const TimelineGrid = () => {
                                 </Typography>
                             </Box>
                         ) : (
-                            <TileRow row={row} tile={tile} />
+                            <TileRow row={row} tile={tile} onOpen={setViewing} />
                         )
                     }
                 />
             )}
+            {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={() => setViewing(null)} />}
         </Box>
     );
 };

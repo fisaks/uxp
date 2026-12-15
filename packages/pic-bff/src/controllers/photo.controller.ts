@@ -1,4 +1,4 @@
-import { PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema } from "@pic/common";
+import { PhotoIdParams, PhotoInfo, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema } from "@pic/common";
 import { AppErrorV2, Route, UseQueryRunner } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { FastifyReply, FastifyRequest } from "fastify";
@@ -29,6 +29,23 @@ export class PhotoController {
         reply.header("Content-Type", "image/webp");
         reply.header("Cache-Control", `private, max-age=${ONE_YEAR_SECONDS}, immutable`);
         return reply.send(createReadStream(image));
+    }
+
+    @Route("get", "/photos/:id/info", { authenticate: true, schema: PhotoIdParamsSchema })
+    @UseQueryRunner()
+    async getInfo(req: FastifyRequest<{ Params: PhotoIdParams }>): Promise<PhotoInfo> {
+        const { photo } = await findPhoto(req.params.id);
+        return {
+            id: photo.id,
+            relPath: photo.relPath,
+            takenAt: photo.takenAt.toISO()!,
+            takenAtSource: photo.takenAtSource,
+            cameraModel: photo.cameraModel,
+            width: photo.width,
+            height: photo.height,
+            size: photo.size,
+            mimeType: photo.mimeType,
+        };
     }
 
     /** The file as it is on disk, for zoom and download. */

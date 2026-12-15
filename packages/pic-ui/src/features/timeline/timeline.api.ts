@@ -1,4 +1,4 @@
-import { TimelineDay, TimelinePhoto } from "@pic/common";
+import { PhotoInfo, TimelineDay, TimelinePhoto } from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
@@ -6,8 +6,9 @@ export const timelineApi = picApi.injectEndpoints({
     endpoints: (builder) => ({
         getTimelineDays: builder.query<TimelineDay[], void>({ query: () => ({ url: apiUrl("timeline/days") }) }),
         getTimelineDay: builder.query<TimelinePhoto[], string>({ query: (date) => ({ url: apiUrl(`timeline/days/${date}`) }) }),
+        getPhotoInfo: builder.query<PhotoInfo, number>({ query: (id) => ({ url: apiUrl(`photos/${id}/info`) }) }),
     }),
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery } = timelineApi;
+export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery } = timelineApi;
