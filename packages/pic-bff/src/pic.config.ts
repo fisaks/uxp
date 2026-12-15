@@ -1,8 +1,12 @@
+import os from "os";
+import path from "path";
 import "./env";
 
 export const picConfig = {
     /** The folder with the photos. Without it the library is empty. */
     mediaRoot: process.env.PIC_MEDIA_ROOT || undefined,
+    /** Where thumbnails and previews are kept. They can always be made again from the originals, so losing this folder costs only time. */
+    cacheDir: process.env.PIC_CACHE_DIR || path.join(os.tmpdir(), "pic-cache"),
     /** Time zone of the camera clocks: EXIF times have no zone, so this is the zone they are read in. */
     timezone: process.env.PIC_TIMEZONE || "Europe/Helsinki",
 };
