@@ -1,4 +1,4 @@
-import { AddTagRequest, AddTagSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -36,6 +36,12 @@ export class PhotoController {
     @UseQueryRunner()
     async setCaption(req: FastifyRequest<{ Params: PhotoIdParams; Body: SetCaptionRequest }>): Promise<void> {
         await photoService.setCaption(req.params.id, req.body.caption);
+    }
+
+    @Route("post", "/photos/tags", { authenticate: true, schema: AddTagToPhotosSchema })
+    @UseQueryRunner()
+    async addTagToPhotos(req: FastifyRequest<{ Body: AddTagToPhotosRequest }>): Promise<PhotoTag> {
+        return tagService.addTagToPhotos(req.body.photoIds, req.body.name);
     }
 
     @Route("post", "/photos/:id/tags", { authenticate: true, schema: AddTagSchema })

@@ -1,7 +1,7 @@
 import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
-import { AddTagRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
+import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
 export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdParams> = {
@@ -87,6 +87,18 @@ export const AddTagSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<AddTagRequest, undefined, PhotoIdParams>;
+
+export const AddTagToPhotosSchema = {
+    body: {
+        type: "object",
+        properties: {
+            photoIds: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 1000, uniqueItems: true },
+            name: { type: "string", minLength: 1, maxLength: 100 },
+        },
+        required: ["photoIds", "name"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddTagToPhotosRequest, undefined, undefined>;
 
 export const PhotoTagParamsSchema: SchemaValidate<undefined, undefined, PhotoTagParams> = {
     params: {

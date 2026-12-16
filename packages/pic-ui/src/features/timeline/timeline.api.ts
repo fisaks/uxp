@@ -1,4 +1,4 @@
-import { AddAlbumPhotosRequest, AddTagRequest, AlbumDetail, AlbumNameRequest, AlbumSummary, SetAlbumCoverRequest, GuessedPhoto, PhotoInfo, PhotoTag, TagCount, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
+import { AddAlbumPhotosRequest, AddTagRequest, AddTagToPhotosRequest, AlbumDetail, AlbumNameRequest, AlbumSummary, SetAlbumCoverRequest, GuessedPhoto, PhotoInfo, PhotoTag, TagCount, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
@@ -25,6 +25,10 @@ export const timelineApi = picApi.injectEndpoints({
         addTag: builder.mutation<PhotoTag, { id: number } & AddTagRequest>({
             query: ({ id, name }) => ({ url: apiUrl(`photos/${id}/tags`), method: "POST", data: { name } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Tags"],
+        }),
+        addTagToPhotos: builder.mutation<PhotoTag, AddTagToPhotosRequest>({
+            query: (data) => ({ url: apiUrl("photos/tags"), method: "POST", data }),
+            invalidatesTags: ["PhotoInfo", "Tags"],
         }),
         removeTag: builder.mutation<void, { id: number; tagId: number }>({
             query: ({ id, tagId }) => ({ url: apiUrl(`photos/${id}/tags/${tagId}`), method: "DELETE" }),
@@ -64,4 +68,4 @@ export const timelineApi = picApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation } = timelineApi;
+export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useAddTagToPhotosMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation } = timelineApi;

@@ -31,6 +31,7 @@ export type PhotoTag = { id: number; name: string };
 export type TagCount = PhotoTag & { count: number };
 
 export type AddTagRequest = { name: string };
+export type AddTagToPhotosRequest = { photoIds: number[]; name: string };
 
 export type TagIdParams = { id: number };
 export type PhotoTagParams = { id: number; tagId: number };

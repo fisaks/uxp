@@ -1,6 +1,7 @@
 import { PhotoTag, TagCount, TimelinePhoto } from "@pic/common";
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
+import { In } from "typeorm";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { PhotoTagEntity } from "../db/entities/PhotoTagEntity";
 import { photoRepo, photoTagRepo, tagRepo } from "../db/repositories";
@@ -18,9 +19,15 @@ class TagService {
 
     /** Puts a tag on a photo, creating the tag when its name is new (names are unique, case does not matter). Adding twice is fine. */
     async addTag(photoId: number, name: string): Promise<PhotoTag> {
+        return this.addTagToPhotos([photoId], name);
+    }
+
+    /** Same as addTag for many photos at once. */
+    async addTagToPhotos(photoIds: number[], name: string): Promise<PhotoTag> {
         const text = name.trim();
         if (!text) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag needs a name" });
-        if (!(await photoRepo().existsBy({ id: photoId }))) {
+        const found = await photoRepo().count({ where: { id: In(photoIds) } });
+        if (found !== photoIds.length) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such photo", params: { resource: "photo" } });
         }
         let tag = await tagRepo().findOneBy({ name: text });
@@ -28,7 +35,11 @@ class TagService {
             await tagRepo().upsert({ name: text }, ["name"]);
             tag = await tagRepo().findOneByOrFail({ name: text });
         }
-        await photoTagRepo().upsert({ photoId, tagId: tag.id }, ["photoId", "tagId"]);
+        const tagId = tag.id;
+        await photoTagRepo().upsert(
+            photoIds.map((photoId) => ({ photoId, tagId })),
+            ["photoId", "tagId"],
+        );
         return { id: tag.id, name: tag.name };
     }
 
