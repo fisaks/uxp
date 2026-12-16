@@ -157,6 +157,22 @@ type AgentMessage =
     | AgentConvertProgressMessage
     | AgentConvertResultMessage;
 
+/** The longest error text kept. A longer one is cut: an error is for the user to read, and a message must not be lost because its error is long. */
+const clipErrors = (message: AgentMessage) => {
+    const clip = (holder: { error?: unknown }) => {
+        if (typeof holder.error === "string" && holder.error.length > MAX_TEXT_LENGTH) {
+            holder.error = `${holder.error.slice(0, MAX_TEXT_LENGTH - 1)}…`;
+        }
+    };
+    clip(message as { error?: unknown });
+    const items = (message as { items?: unknown }).items;
+    if (Array.isArray(items)) {
+        items.forEach((item) => item && typeof item === "object" && clip(item));
+    }
+};
+
+const dropped = (agent: AgentRecord, type: string) => AppLogger.warn(undefined, { message: `Dropped an invalid "${type}" message from agent ${agent.id}` });
+
 /** Hands a message of the agent to the service, or drops it when it is not JSON, of an unknown type, or not valid. */
 const handleAgentMessage = (agent: AgentRecord, data: string) => {
     let message: AgentMessage;
@@ -165,62 +181,87 @@ const handleAgentMessage = (agent: AgentRecord, data: string) => {
     } catch {
         return;
     }
+    if (message && typeof message === "object") {
+        clipErrors(message);
+    }
     switch (message?.type) {
         case "drives": {
             const drives = validDrives(message);
             if (drives) {
                 agentService.setDrives(agent, drives);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         }
         case "items":
             if (isItems(message)) {
                 agentService.setItems(agent, message.items);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "space":
             if (isSpace(message)) {
                 agentService.setSpace(agent, message.usedBytes, message.freeBytes);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "update_state":
             if (isUpdateState(message)) {
                 agentService.setUpdateState(agent, message);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "scan_progress":
             if (isScanProgress(message)) {
                 agentService.setScanProgress(agent, message.drive, message.percent, message.stage);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "scan_result":
             if (isScanResult(message)) {
                 agentService.setScanResult(agent, message.drive, message.disc, message.error);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "rip_progress":
             if (isRipProgress(message)) {
                 agentService.setRipProgress(agent, message.drive, message.title, message.percent, message.stage);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "rip_title_saved":
             if (isTitleSaved(message)) {
                 agentService.setTitleSaved(agent, message);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "convert_progress":
             if (isConvertProgress(message)) {
                 agentService.setConvertProgress(agent, message);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "convert_result":
             if (isConvertResult(message)) {
                 agentService.setConvertResult(agent, message);
+            } else {
+                dropped(agent, message.type);
             }
             break;
         case "rip_result":
             if (isRipResult(message)) {
                 agentService.setRipResult(agent, message.drive, message.files?.map(({ title, sizeBytes }) => ({ title, sizeBytes })), message.error);
+            } else {
+                dropped(agent, message.type);
             }
             break;
     }
