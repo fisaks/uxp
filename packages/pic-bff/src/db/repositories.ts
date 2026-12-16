@@ -1,4 +1,6 @@
 import { getRequestContext } from "@uxp/bff-common";
+import { AlbumEntity } from "./entities/AlbumEntity";
+import { AlbumPhotoEntity } from "./entities/AlbumPhotoEntity";
 import { FavoriteEntity } from "./entities/FavoriteEntity";
 import { PhotoEntity } from "./entities/PhotoEntity";
 import { PhotoTagEntity } from "./entities/PhotoTagEntity";
@@ -12,3 +14,7 @@ export const favoriteRepo = () => getRequestContext(true).queryRunner!.manager.g
 export const tagRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(TagEntity);
 
 export const photoTagRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(PhotoTagEntity);
+
+export const albumRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(AlbumEntity);
+
+export const albumPhotoRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(AlbumPhotoEntity);

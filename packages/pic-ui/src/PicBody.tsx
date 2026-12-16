@@ -3,6 +3,8 @@ import { AppBodyContent } from "@uxp/ui-lib";
 import React from "react";
 import { WebSocketConfig } from "./WebSocketConfig";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { AlbumPage } from "./features/albums/AlbumPage";
+import { AlbumsPage } from "./features/albums/AlbumsPage";
 import { FavoritesPage } from "./features/favorites/FavoritesPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { ScanLibrary } from "./features/library/ScanLibrary";
@@ -25,6 +27,9 @@ const HomePage = () => {
                 <Button component={Link} to="/favorites">
                     Favorites
                 </Button>
+                <Button component={Link} to="/albums">
+                    Albums
+                </Button>
                 <Button component={Link} to="/tags">
                     Tags
                 </Button>
@@ -41,6 +46,8 @@ export const PicBody = () => (
                 <Route path="/" element={<HomePage />} />
                 <Route path="/guessed" element={<GuessedDates />} />
                 <Route path="/favorites" element={<FavoritesPage />} />
+                <Route path="/albums" element={<AlbumsPage />} />
+                <Route path="/albums/:id" element={<AlbumPage />} />
                 <Route path="/tags" element={<TagsPage />} />
                 <Route path="/tags/:id" element={<TaggedPhotosPage />} />
                 <Route path="*" element={<Navigate to="/" replace={true} />} />

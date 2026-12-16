@@ -1,4 +1,5 @@
 import { SchemaValidate } from "@uxp/common";
+import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AddTagRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
@@ -95,3 +96,39 @@ export const PhotoTagParamsSchema: SchemaValidate<undefined, undefined, PhotoTag
         additionalProperties: false,
     },
 };
+
+const idProp = { type: "integer", minimum: 1 };
+
+export const AlbumIdParamsSchema: SchemaValidate<undefined, undefined, AlbumIdParams> = {
+    params: { type: "object", properties: { id: idProp }, required: ["id"], additionalProperties: false },
+} as unknown as SchemaValidate<undefined, undefined, AlbumIdParams>;
+
+export const AlbumPhotoParamsSchema: SchemaValidate<undefined, undefined, AlbumPhotoParams> = {
+    params: { type: "object", properties: { id: idProp, photoId: idProp }, required: ["id", "photoId"], additionalProperties: false },
+} as unknown as SchemaValidate<undefined, undefined, AlbumPhotoParams>;
+
+const nameBody = {
+    type: "object",
+    properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
+    required: ["name"],
+    additionalProperties: false,
+};
+
+export const CreateAlbumSchema = { body: nameBody } as unknown as SchemaValidate<AlbumNameRequest, undefined, undefined>;
+
+export const RenameAlbumSchema = { params: AlbumIdParamsSchema.params, body: nameBody } as unknown as SchemaValidate<AlbumNameRequest, undefined, AlbumIdParams>;
+
+export const AddAlbumPhotosSchema = {
+    params: AlbumIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { photoIds: { type: "array", items: idProp, minItems: 1, maxItems: 1000, uniqueItems: true } },
+        required: ["photoIds"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddAlbumPhotosRequest, undefined, AlbumIdParams>;
+
+export const SetAlbumCoverSchema = {
+    params: AlbumIdParamsSchema.params,
+    body: { type: "object", properties: { photoId: idProp }, required: ["photoId"], additionalProperties: false },
+} as unknown as SchemaValidate<SetAlbumCoverRequest, undefined, AlbumIdParams>;

@@ -1,4 +1,4 @@
-import { AddTagRequest, GuessedPhoto, PhotoInfo, PhotoTag, TagCount, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
+import { AddAlbumPhotosRequest, AddTagRequest, AlbumDetail, AlbumNameRequest, AlbumSummary, SetAlbumCoverRequest, GuessedPhoto, PhotoInfo, PhotoTag, TagCount, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
@@ -30,6 +30,32 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ id, tagId }) => ({ url: apiUrl(`photos/${id}/tags/${tagId}`), method: "DELETE" }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Tags"],
         }),
+        getAlbums: builder.query<AlbumSummary[], void>({ query: () => ({ url: apiUrl("albums") }), providesTags: ["Albums"] }),
+        getAlbum: builder.query<AlbumDetail, number>({ query: (id) => ({ url: apiUrl(`albums/${id}`) }), providesTags: ["Albums"] }),
+        createAlbum: builder.mutation<AlbumSummary, AlbumNameRequest>({
+            query: (data) => ({ url: apiUrl("albums"), method: "POST", data }),
+            invalidatesTags: ["Albums"],
+        }),
+        renameAlbum: builder.mutation<void, { id: number } & AlbumNameRequest>({
+            query: ({ id, name }) => ({ url: apiUrl(`albums/${id}`), method: "PUT", data: { name } }),
+            invalidatesTags: ["Albums", "PhotoInfo"],
+        }),
+        deleteAlbum: builder.mutation<void, number>({
+            query: (id) => ({ url: apiUrl(`albums/${id}`), method: "DELETE" }),
+            invalidatesTags: ["Albums", "PhotoInfo"],
+        }),
+        addAlbumPhotos: builder.mutation<void, { id: number } & AddAlbumPhotosRequest>({
+            query: ({ id, photoIds }) => ({ url: apiUrl(`albums/${id}/photos`), method: "POST", data: { photoIds } }),
+            invalidatesTags: ["Albums", "PhotoInfo"],
+        }),
+        removeAlbumPhoto: builder.mutation<void, { id: number; photoId: number }>({
+            query: ({ id, photoId }) => ({ url: apiUrl(`albums/${id}/photos/${photoId}`), method: "DELETE" }),
+            invalidatesTags: ["Albums", "PhotoInfo"],
+        }),
+        setAlbumCover: builder.mutation<void, { id: number } & SetAlbumCoverRequest>({
+            query: ({ id, photoId }) => ({ url: apiUrl(`albums/${id}/cover`), method: "PUT", data: { photoId } }),
+            invalidatesTags: ["Albums"],
+        }),
         setCaption: builder.mutation<void, { id: number } & SetCaptionRequest>({
             query: ({ id, caption }) => ({ url: apiUrl(`photos/${id}/caption`), method: "PUT", data: { caption } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }],
@@ -38,4 +64,4 @@ export const timelineApi = picApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useRemoveTagMutation } = timelineApi;
+export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation } = timelineApi;

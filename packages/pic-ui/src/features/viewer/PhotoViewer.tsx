@@ -6,12 +6,13 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { Autocomplete, Box, Chip, Dialog, IconButton, TextField, Typography } from "@mui/material";
+import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
+import { Autocomplete, Box, Chip, Dialog, IconButton, Menu, MenuItem, TextField, Typography } from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
-import { useAddTagMutation, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTagsQuery, useRemoveTagMutation, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
+import { useAddAlbumPhotosMutation, useAddTagMutation, useCreateAlbumMutation, useGetAlbumsQuery, useRemoveAlbumPhotoMutation, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTagsQuery, useRemoveTagMutation, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
 
 export type ViewerPosition = { date: string; index: number };
 
@@ -140,6 +141,49 @@ const TagBar = ({ photoId }: { photoId: number }) => {
     );
 };
 
+/** Button with a menu of the albums: a tick shows where the photo is, a click adds or removes it. The last entry makes a new album with the photo in it. */
+const AlbumButton = ({ photoId }: { photoId: number }) => {
+    const { data } = useGetPhotoInfoQuery(photoId);
+    const { data: albums } = useGetAlbumsQuery();
+    const [addPhotos] = useAddAlbumPhotosMutation();
+    const [removePhoto] = useRemoveAlbumPhotoMutation();
+    const [createAlbum] = useCreateAlbumMutation();
+    const portalContainer = usePortalContainerRef();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const inAlbum = (id: number) => !!data?.albums.some((a) => a.id === id);
+    const create = async () => {
+        setAnchor(null);
+        const name = window.prompt("Name of the new album")?.trim();
+        if (!name) return;
+        const album = await createAlbum({ name }).unwrap();
+        void addPhotos({ id: album.id, photoIds: [photoId] });
+    };
+    return (
+        <>
+            <IconButton sx={{ color: "common.white" }} disabled={!data} onClick={(e) => setAnchor(e.currentTarget)} aria-label="Albums">
+                <PhotoAlbumOutlinedIcon />
+            </IconButton>
+            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} container={portalContainer.current}>
+                {albums?.map((a) => (
+                    <MenuItem
+                        key={a.id}
+                        selected={inAlbum(a.id)}
+                        onClick={() => {
+                            if (inAlbum(a.id)) void removePhoto({ id: a.id, photoId });
+                            else void addPhotos({ id: a.id, photoIds: [photoId] });
+                            setAnchor(null);
+                        }}
+                    >
+                        {inAlbum(a.id) ? "✓ " : ""}
+                        {a.name}
+                    </MenuItem>
+                ))}
+                <MenuItem onClick={() => void create()}>New album…</MenuItem>
+            </Menu>
+        </>
+    );
+};
+
 const FavoriteButton = ({ photoId }: { photoId: number }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setFavorite] = useSetFavoriteMutation();
@@ -215,6 +259,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                 {photo && <img key={photo.id} src={previewUrl(photo)} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />}
                 <Box sx={{ position: "absolute", top: 0, right: 0, display: "flex", p: 1 }}>
                     {photo && <FavoriteButton photoId={photo.id} />}
+                    {photo && <AlbumButton photoId={photo.id} />}
                     {photo && (
                         <IconButton sx={{ color: "common.white" }} component="a" href={apiUrl(`photos/${photo.id}/original`)} target="_blank" aria-label="Open the original">
                             <DownloadIcon />

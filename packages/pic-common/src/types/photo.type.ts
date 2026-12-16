@@ -21,6 +21,8 @@ export type PhotoInfo = {
     favorite: boolean;
     /** Tags on it, by name. */
     tags: PhotoTag[];
+    /** Albums it is in, by name. */
+    albums: PhotoTag[];
 };
 
 export type PhotoTag = { id: number; name: string };

@@ -6,3 +6,4 @@ export * from "./schemas";
 export * from "./types/prefetch.type";
 export * from "./types/timeline.type";
 export * from "./types/ws.type";
+export * from "./types/album.type";
