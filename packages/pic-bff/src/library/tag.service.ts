@@ -1,0 +1,70 @@
+import { PhotoTag, TagCount, TimelinePhoto } from "@pic/common";
+import { AppErrorV2 } from "@uxp/bff-common";
+import { ErrorCodes } from "@uxp/common";
+import { PhotoEntity } from "../db/entities/PhotoEntity";
+import { PhotoTagEntity } from "../db/entities/PhotoTagEntity";
+import { photoRepo, photoTagRepo, tagRepo } from "../db/repositories";
+
+class TagService {
+    async getPhotoTags(photoId: number): Promise<PhotoTag[]> {
+        return photoTagRepo()
+            .createQueryBuilder("pt")
+            .innerJoin("pt.tag", "t")
+            .select(["t.id AS id", "t.name AS name"])
+            .where("pt.photoId = :photoId", { photoId })
+            .orderBy("t.name", "ASC")
+            .getRawMany<PhotoTag>();
+    }
+
+    /** Puts a tag on a photo, creating the tag when its name is new (names are unique, case does not matter). Adding twice is fine. */
+    async addTag(photoId: number, name: string): Promise<PhotoTag> {
+        const text = name.trim();
+        if (!text) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag needs a name" });
+        if (!(await photoRepo().existsBy({ id: photoId }))) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such photo", params: { resource: "photo" } });
+        }
+        let tag = await tagRepo().findOneBy({ name: text });
+        if (!tag) {
+            await tagRepo().upsert({ name: text }, ["name"]);
+            tag = await tagRepo().findOneByOrFail({ name: text });
+        }
+        await photoTagRepo().upsert({ photoId, tagId: tag.id }, ["photoId", "tagId"]);
+        return { id: tag.id, name: tag.name };
+    }
+
+    /** Takes a tag off a photo. A tag nobody carries any more is deleted, so the tag list holds no dead names. */
+    async removeTag(photoId: number, tagId: number): Promise<void> {
+        await photoTagRepo().delete({ photoId, tagId });
+        if (!(await photoTagRepo().existsBy({ tagId }))) await tagRepo().delete({ id: tagId });
+    }
+
+    async getTags(): Promise<TagCount[]> {
+        const rows = await tagRepo()
+            .createQueryBuilder("t")
+            .innerJoin(PhotoTagEntity, "pt", "pt.tagId = t.id")
+            .select(["t.id AS id", "t.name AS name", "COUNT(*) AS count"])
+            .groupBy("t.id")
+            .addGroupBy("t.name")
+            .orderBy("t.name", "ASC")
+            .getRawMany<{ id: number; name: string; count: string }>();
+        return rows.map((r) => ({ id: Number(r.id), name: r.name, count: Number(r.count) }));
+    }
+
+    /** The photos with one tag, oldest first. */
+    async getTaggedPhotos(tagId: number): Promise<{ tag: PhotoTag; photos: TimelinePhoto[] }> {
+        const tag = await tagRepo().findOneBy({ id: tagId });
+        if (!tag) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such tag", params: { resource: "tag" } });
+        const photos: PhotoEntity[] = await photoRepo()
+            .createQueryBuilder("p")
+            .innerJoin(PhotoTagEntity, "pt", "pt.photoId = p.id AND pt.tagId = :tagId", { tagId })
+            .orderBy("p.takenAt", "ASC")
+            .addOrderBy("p.id", "ASC")
+            .getMany();
+        return {
+            tag: { id: tag.id, name: tag.name },
+            photos: photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! })),
+        };
+    }
+}
+
+export const tagService = new TagService();

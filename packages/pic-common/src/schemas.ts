@@ -1,6 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
-import { SetCaptionRequest, SetFavoriteRequest } from "./types/photo.type";
+import { AddTagRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
 export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdParams> = {
@@ -67,3 +67,31 @@ export const SetCaptionSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<SetCaptionRequest, undefined, PhotoIdParams>;
+
+export const TagIdParamsSchema: SchemaValidate<undefined, undefined, TagIdParams> = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 } },
+        required: ["id"],
+        additionalProperties: false,
+    },
+};
+
+export const AddTagSchema = {
+    params: PhotoIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, maxLength: 100 } },
+        required: ["name"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddTagRequest, undefined, PhotoIdParams>;
+
+export const PhotoTagParamsSchema: SchemaValidate<undefined, undefined, PhotoTagParams> = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 }, tagId: { type: "integer", minimum: 1 } },
+        required: ["id", "tagId"],
+        additionalProperties: false,
+    },
+};

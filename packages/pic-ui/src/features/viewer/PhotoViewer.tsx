@@ -6,12 +6,12 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { Box, Dialog, IconButton, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Chip, Dialog, IconButton, TextField, Typography } from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
-import { useGetPhotoInfoQuery, useGetTimelineDayQuery, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
+import { useAddTagMutation, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTagsQuery, useRemoveTagMutation, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
 
 export type ViewerPosition = { date: string; index: number };
 
@@ -100,6 +100,42 @@ const CaptionBar = ({ photoId }: { photoId: number }) => {
                     </IconButton>
                 </>
             )}
+        </Box>
+    );
+};
+
+/** The tags on the photo as chips (the x removes), and a field that adds one: pick a known tag or type a new name and press Enter. */
+const TagBar = ({ photoId }: { photoId: number }) => {
+    const { data } = useGetPhotoInfoQuery(photoId);
+    const { data: allTags } = useGetTagsQuery();
+    const [addTag] = useAddTagMutation();
+    const [removeTag] = useRemoveTagMutation();
+    const portalContainer = usePortalContainerRef();
+    const [input, setInput] = useState("");
+    if (!data) return null;
+    const add = (name: string | null) => {
+        const text = name?.trim();
+        setInput("");
+        if (text) void addTag({ id: photoId, name: text });
+    };
+    return (
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, px: 2, py: 0.5, bgcolor: "rgba(0,0,0,0.7)" }}>
+            {data.tags.map((t) => (
+                <Chip key={t.id} label={t.name} size="small" onDelete={() => void removeTag({ id: photoId, tagId: t.id })} sx={{ color: "common.white" }} />
+            ))}
+            <Autocomplete
+                freeSolo
+                clearOnBlur
+                size="small"
+                sx={{ minWidth: 160, flex: 1 }}
+                options={(allTags ?? []).map((t) => t.name).filter((n) => !data.tags.some((x) => x.name.toLowerCase() === n.toLowerCase()))}
+                inputValue={input}
+                onInputChange={(_e, value) => setInput(value)}
+                value={null}
+                onChange={(_e, value) => add(value)}
+                slotProps={{ popper: { container: portalContainer.current } }}
+                renderInput={(params) => <TextField {...params} placeholder="Add a tag" sx={{ input: { color: "common.white" } }} />}
+            />
         </Box>
     );
 };
@@ -205,6 +241,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                     <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
                         {showInfo && <InfoPanel photoId={photo.id} />}
                         <CaptionBar photoId={photo.id} />
+                        <TagBar photoId={photo.id} />
                     </Box>
                 )}
             </Box>

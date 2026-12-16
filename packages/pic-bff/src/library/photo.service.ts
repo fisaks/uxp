@@ -5,6 +5,7 @@ import path from "path";
 import { FavoriteEntity } from "../db/entities/FavoriteEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { favoriteRepo, photoRepo } from "../db/repositories";
+import { tagService } from "./tag.service";
 import { picConfig } from "../pic.config";
 
 class PhotoService {
@@ -32,6 +33,7 @@ class PhotoService {
             mimeType: photo.mimeType,
             caption: photo.caption,
             favorite,
+            tags: await tagService.getPhotoTags(photo.id),
         };
     }
 

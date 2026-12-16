@@ -19,7 +19,19 @@ export type PhotoInfo = {
     caption: string | null;
     /** Whether the current user has hearted it. */
     favorite: boolean;
+    /** Tags on it, by name. */
+    tags: PhotoTag[];
 };
+
+export type PhotoTag = { id: number; name: string };
+
+/** A tag and how many photos carry it. */
+export type TagCount = PhotoTag & { count: number };
+
+export type AddTagRequest = { name: string };
+
+export type TagIdParams = { id: number };
+export type PhotoTagParams = { id: number; tagId: number };
 
 export type SetFavoriteRequest = { favorite: boolean };
 

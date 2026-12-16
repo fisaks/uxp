@@ -7,6 +7,8 @@ import { FavoritesPage } from "./features/favorites/FavoritesPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { ScanLibrary } from "./features/library/ScanLibrary";
 import { useGetStatusQuery } from "./features/status/status.api";
+import { TagsPage } from "./features/tags/TagsPage";
+import { TaggedPhotosPage } from "./features/tags/TaggedPhotosPage";
 import { TimelineGrid } from "./features/timeline/TimelineGrid";
 
 const HomePage = () => {
@@ -23,6 +25,9 @@ const HomePage = () => {
                 <Button component={Link} to="/favorites">
                     Favorites
                 </Button>
+                <Button component={Link} to="/tags">
+                    Tags
+                </Button>
             </Box>
             <TimelineGrid />
         </Box>
@@ -36,6 +41,8 @@ export const PicBody = () => (
                 <Route path="/" element={<HomePage />} />
                 <Route path="/guessed" element={<GuessedDates />} />
                 <Route path="/favorites" element={<FavoritesPage />} />
+                <Route path="/tags" element={<TagsPage />} />
+                <Route path="/tags/:id" element={<TaggedPhotosPage />} />
                 <Route path="*" element={<Navigate to="/" replace={true} />} />
             </Routes>
         </AppBodyContent>

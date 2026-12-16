@@ -1,9 +1,10 @@
-import { PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AddTagRequest, AddTagSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
 import { ensureDerived } from "../library/derived-images";
 import { photoService } from "../library/photo.service";
+import { tagService } from "../library/tag.service";
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -35,6 +36,18 @@ export class PhotoController {
     @UseQueryRunner()
     async setCaption(req: FastifyRequest<{ Params: PhotoIdParams; Body: SetCaptionRequest }>): Promise<void> {
         await photoService.setCaption(req.params.id, req.body.caption);
+    }
+
+    @Route("post", "/photos/:id/tags", { authenticate: true, schema: AddTagSchema })
+    @UseQueryRunner()
+    async addTag(req: FastifyRequest<{ Params: PhotoIdParams; Body: AddTagRequest }>): Promise<PhotoTag> {
+        return tagService.addTag(req.params.id, req.body.name);
+    }
+
+    @Route("delete", "/photos/:id/tags/:tagId", { authenticate: true, schema: PhotoTagParamsSchema })
+    @UseQueryRunner()
+    async removeTag(req: FastifyRequest<{ Params: PhotoTagParams }>): Promise<void> {
+        await tagService.removeTag(req.params.id, req.params.tagId);
     }
 
     /** The file as it is on disk, for zoom and download. */
