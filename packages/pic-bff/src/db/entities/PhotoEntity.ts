@@ -53,6 +53,10 @@ export class PhotoEntity {
     @Column({ type: "varchar", length: 100, nullable: true })
     cameraModel!: string | null;
 
+    /** Written in the app. A rescan must not touch it. */
+    @Column({ type: "text", nullable: true })
+    caption!: string | null;
+
     @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
     createdAt!: DateTime;
 
