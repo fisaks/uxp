@@ -1,7 +1,7 @@
 import { PrefetchState } from "@pic/common";
 import { AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import path from "path";
-import { photoRepo } from "../db/photo-repository";
+import { photoRepo } from "../db/repositories";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { ensureDerived } from "./derived-images";

@@ -2,13 +2,16 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import DownloadIcon from "@mui/icons-material/Download";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import FavoriteIcon from "@mui/icons-material/Favorite";
+import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { Box, Dialog, IconButton, Typography } from "@mui/material";
+import { Box, Dialog, IconButton, TextField, Typography } from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
-import { useGetPhotoInfoQuery, useGetTimelineDayQuery } from "../timeline/timeline.api";
+import { useGetPhotoInfoQuery, useGetTimelineDayQuery, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
 
 export type ViewerPosition = { date: string; index: number };
 
@@ -37,13 +40,77 @@ const InfoPanel = ({ photoId }: { photoId: number }) => {
         ["Path", data.relPath],
     ];
     return (
-        <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0, p: 2, bgcolor: "rgba(0,0,0,0.7)", color: "common.white" }}>
+        <Box sx={{ p: 2, bgcolor: "rgba(0,0,0,0.7)", color: "common.white" }}>
             {rows.map(([label, value]) => (
                 <Typography key={label} variant="body2" sx={{ wordBreak: "break-all" }}>
                     <b>{label}:</b> {value}
                 </Typography>
             ))}
         </Box>
+    );
+};
+
+/** The caption under the photo; the pencil lets anyone change it. Saved when the field loses focus or Enter is pressed. */
+const CaptionBar = ({ photoId }: { photoId: number }) => {
+    const { data } = useGetPhotoInfoQuery(photoId);
+    const [setCaption] = useSetCaptionMutation();
+    const [editing, setEditing] = useState(false);
+    const [text, setText] = useState("");
+    if (!data) return null;
+    const save = () => {
+        setEditing(false);
+        if (text.trim() !== (data.caption ?? "")) void setCaption({ id: photoId, caption: text });
+    };
+    return (
+        <Box sx={{ display: "flex", alignItems: "center", px: 2, py: 0.5, bgcolor: "rgba(0,0,0,0.7)", color: "common.white" }}>
+            {editing ? (
+                <TextField
+                    autoFocus
+                    fullWidth
+                    multiline
+                    size="small"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onBlur={save}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            save();
+                        } else if (e.key === "Escape") {
+                            e.stopPropagation();
+                            setEditing(false);
+                        }
+                    }}
+                    slotProps={{ input: { sx: { color: "common.white" } } }}
+                />
+            ) : (
+                <>
+                    <Typography variant="body1" sx={{ flex: 1, opacity: data.caption ? 1 : 0.5, whiteSpace: "pre-wrap" }}>
+                        {data.caption ?? "No caption"}
+                    </Typography>
+                    <IconButton
+                        sx={{ color: "common.white" }}
+                        aria-label="Edit the caption"
+                        onClick={() => {
+                            setText(data.caption ?? "");
+                            setEditing(true);
+                        }}
+                    >
+                        <EditOutlinedIcon />
+                    </IconButton>
+                </>
+            )}
+        </Box>
+    );
+};
+
+const FavoriteButton = ({ photoId }: { photoId: number }) => {
+    const { data } = useGetPhotoInfoQuery(photoId);
+    const [setFavorite] = useSetFavoriteMutation();
+    return (
+        <IconButton sx={{ color: "common.white" }} disabled={!data} onClick={() => void setFavorite({ id: photoId, favorite: !data?.favorite })} aria-label="Favorite">
+            {data?.favorite ? <FavoriteIcon color="error" /> : <FavoriteBorderIcon />}
+        </IconButton>
     );
 };
 
@@ -80,6 +147,8 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
+            // Arrow keys move the cursor while the caption is being typed.
+            if (e.composedPath().some((t) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
             if (e.key === "ArrowRight") goNext();
             else if (e.key === "ArrowLeft") goPrevious();
         };
@@ -95,7 +164,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
     }, [next?.photo, previous?.photo]);
 
     return (
-        <Dialog fullScreen open container={portalContainer.current} onClose={onClose} PaperProps={{ sx: { bgcolor: "common.black" } }}>
+        <Dialog fullScreen open disableEnforceFocus container={portalContainer.current} onClose={onClose} PaperProps={{ sx: { bgcolor: "common.black" } }}>
             <Box
                 sx={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", touchAction: "pan-y" }}
                 onTouchStart={(e) => (touchStartX.current = e.touches[0].clientX)}
@@ -109,6 +178,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
             >
                 {photo && <img key={photo.id} src={previewUrl(photo)} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />}
                 <Box sx={{ position: "absolute", top: 0, right: 0, display: "flex", p: 1 }}>
+                    {photo && <FavoriteButton photoId={photo.id} />}
                     {photo && (
                         <IconButton sx={{ color: "common.white" }} component="a" href={apiUrl(`photos/${photo.id}/original`)} target="_blank" aria-label="Open the original">
                             <DownloadIcon />
@@ -131,7 +201,12 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                         <ChevronRightIcon fontSize="large" />
                     </IconButton>
                 )}
-                {showInfo && photo && <InfoPanel photoId={photo.id} />}
+                {photo && (
+                    <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+                        {showInfo && <InfoPanel photoId={photo.id} />}
+                        <CaptionBar photoId={photo.id} />
+                    </Box>
+                )}
             </Box>
         </Dialog>
     );

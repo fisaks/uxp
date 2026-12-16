@@ -1,4 +1,4 @@
-import { GuessedPhoto, PhotoInfo, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
+import { GuessedPhoto, PhotoInfo, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
@@ -11,9 +11,18 @@ export const timelineApi = picApi.injectEndpoints({
             query: (data) => ({ url: apiUrl("timeline/date"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed"],
         }),
-        getPhotoInfo: builder.query<PhotoInfo, number>({ query: (id) => ({ url: apiUrl(`photos/${id}/info`) }) }),
+        getPhotoInfo: builder.query<PhotoInfo, number>({ query: (id) => ({ url: apiUrl(`photos/${id}/info`) }), providesTags: (_r, _e, id) => [{ type: "PhotoInfo", id }] }),
+        getFavorites: builder.query<TimelinePhoto[], void>({ query: () => ({ url: apiUrl("favorites") }), providesTags: ["Favorites"] }),
+        setFavorite: builder.mutation<void, { id: number } & SetFavoriteRequest>({
+            query: ({ id, favorite }) => ({ url: apiUrl(`photos/${id}/favorite`), method: "PUT", data: { favorite } }),
+            invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Favorites"],
+        }),
+        setCaption: builder.mutation<void, { id: number } & SetCaptionRequest>({
+            query: ({ id, caption }) => ({ url: apiUrl(`photos/${id}/caption`), method: "PUT", data: { caption } }),
+            invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }],
+        }),
     }),
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation } = timelineApi;
+export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation } = timelineApi;

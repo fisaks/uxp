@@ -2,7 +2,7 @@ import { GuessedPhoto, TimelineDay, TimelinePhoto } from "@pic/common";
 import { DateTime } from "luxon";
 import { Between, In } from "typeorm";
 import path from "path";
-import { photoRepo } from "../db/photo-repository";
+import { photoRepo } from "../db/repositories";
 import { picConfig } from "../pic.config";
 
 class TimelineService {

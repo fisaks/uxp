@@ -5,7 +5,7 @@ import path from "path";
 import { WebSocket } from "ws";
 import { AppDataSource } from "../db/typeorm.config";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
-import { photoRepo } from "../db/photo-repository";
+import { photoRepo } from "../db/repositories";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { resolveTakenAt } from "./date-resolver";

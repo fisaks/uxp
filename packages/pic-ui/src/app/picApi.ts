@@ -4,6 +4,6 @@ import { axiosBaseQuery } from "../api/axiosBaseQuery";
 export const picApi = createApi({
     reducerPath: "picApi",
     baseQuery: axiosBaseQuery(),
-    tagTypes: ["Timeline", "Guessed"],
+    tagTypes: ["Timeline", "Guessed", "PhotoInfo", "Favorites"],
     endpoints: () => ({}), // Empty, features inject their endpoints
 });

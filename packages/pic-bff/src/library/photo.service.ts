@@ -1,0 +1,64 @@
+import { PhotoInfo, TimelinePhoto } from "@pic/common";
+import { AppErrorV2 } from "@uxp/bff-common";
+import { ErrorCodes } from "@uxp/common";
+import path from "path";
+import { FavoriteEntity } from "../db/entities/FavoriteEntity";
+import { PhotoEntity } from "../db/entities/PhotoEntity";
+import { favoriteRepo, photoRepo } from "../db/repositories";
+import { picConfig } from "../pic.config";
+
+class PhotoService {
+    /** The photo and where its file lies; throws NOT_FOUND when there is no such photo or no library folder. */
+    async findPhoto(id: number): Promise<{ photo: PhotoEntity; file: string }> {
+        const photo = await photoRepo().findOneBy({ id });
+        if (!photo || !picConfig.mediaRoot) {
+            throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such photo", params: { resource: "photo" } });
+        }
+        return { photo, file: path.join(picConfig.mediaRoot, photo.relPath) };
+    }
+
+    async getInfo(id: number, userId: string): Promise<PhotoInfo> {
+        const { photo } = await this.findPhoto(id);
+        const favorite = await favoriteRepo().existsBy({ userId, photoId: photo.id });
+        return {
+            id: photo.id,
+            relPath: photo.relPath,
+            takenAt: photo.takenAt.toISO()!,
+            takenAtSource: photo.takenAtSource,
+            cameraModel: photo.cameraModel,
+            width: photo.width,
+            height: photo.height,
+            size: photo.size,
+            mimeType: photo.mimeType,
+            caption: photo.caption,
+            favorite,
+        };
+    }
+
+    /** Hearts or un-hearts a photo for one user. */
+    async setFavorite(id: number, userId: string, favorite: boolean): Promise<void> {
+        const { photo } = await this.findPhoto(id);
+        const key = { userId, photoId: photo.id };
+        if (favorite) await favoriteRepo().upsert(key, ["userId", "photoId"]);
+        else await favoriteRepo().delete(key);
+    }
+
+    /** Sets the caption (trimmed); an empty text clears it. A scan does not touch it. */
+    async setCaption(id: number, caption: string): Promise<void> {
+        const { photo } = await this.findPhoto(id);
+        await photoRepo().update({ id: photo.id }, { caption: caption.trim() || null });
+    }
+
+    /** The photos one user has hearted, oldest first. */
+    async getFavorites(userId: string): Promise<TimelinePhoto[]> {
+        const photos = await photoRepo()
+            .createQueryBuilder("p")
+            .innerJoin(FavoriteEntity, "f", "f.photoId = p.id AND f.userId = :userId", { userId })
+            .orderBy("p.takenAt", "ASC")
+            .addOrderBy("p.id", "ASC")
+            .getMany();
+        return photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }));
+    }
+}
+
+export const photoService = new PhotoService();

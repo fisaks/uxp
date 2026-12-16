@@ -15,4 +15,13 @@ export type PhotoInfo = {
     /** Bytes of the original. */
     size: number;
     mimeType: string;
+    /** Free text about the photo, shared by the house. */
+    caption: string | null;
+    /** Whether the current user has hearted it. */
+    favorite: boolean;
 };
+
+export type SetFavoriteRequest = { favorite: boolean };
+
+/** An empty text clears the caption. */
+export type SetCaptionRequest = { caption: string };

@@ -1,5 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
+import { SetCaptionRequest, SetFavoriteRequest } from "./types/photo.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
 export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdParams> = {
@@ -46,3 +47,23 @@ export const SetPhotoDateSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<SetPhotoDateRequest, undefined, undefined>;
+
+export const SetFavoriteSchema = {
+    params: PhotoIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { favorite: { type: "boolean" } },
+        required: ["favorite"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<SetFavoriteRequest, undefined, PhotoIdParams>;
+
+export const SetCaptionSchema = {
+    params: PhotoIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { caption: { type: "string", maxLength: 2000 } },
+        required: ["caption"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<SetCaptionRequest, undefined, PhotoIdParams>;

@@ -3,6 +3,7 @@ import { AppBodyContent } from "@uxp/ui-lib";
 import React from "react";
 import { WebSocketConfig } from "./WebSocketConfig";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { FavoritesPage } from "./features/favorites/FavoritesPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { ScanLibrary } from "./features/library/ScanLibrary";
 import { useGetStatusQuery } from "./features/status/status.api";
@@ -19,6 +20,9 @@ const HomePage = () => {
                 <Button component={Link} to="/guessed">
                     Guessed dates
                 </Button>
+                <Button component={Link} to="/favorites">
+                    Favorites
+                </Button>
             </Box>
             <TimelineGrid />
         </Box>
@@ -31,6 +35,7 @@ export const PicBody = () => (
             <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/guessed" element={<GuessedDates />} />
+                <Route path="/favorites" element={<FavoritesPage />} />
                 <Route path="*" element={<Navigate to="/" replace={true} />} />
             </Routes>
         </AppBodyContent>
