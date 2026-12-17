@@ -1,4 +1,6 @@
 import CloseIcon from "@mui/icons-material/Close";
+import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
+import HeartBrokenIcon from "@mui/icons-material/HeartBroken";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
@@ -10,10 +12,12 @@ import {
     useAddTagToPhotosMutation,
     useCreateAlbumMutation,
     useGetAlbumsQuery,
+    useGetFavoritesQuery,
+    useSetFavoritesMutation,
     useGetTagsQuery,
 } from "../timeline/timeline.api";
 
-/** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `sm` up. */
+/** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `md` up. */
 export const BarAction = ({
     label,
     icon,
@@ -34,9 +38,9 @@ export const BarAction = ({
             disabled={disabled}
             onClick={onClick}
             sx={{
-                display: { xs: "flex", sm: "none" },
+                display: { xs: "flex", md: "none" },
                 flexDirection: "column",
-                minWidth: 48,
+                minWidth: { xs: 48, sm: 72 },
                 px: 0.5,
                 py: 0.25,
                 lineHeight: 1.1,
@@ -44,16 +48,19 @@ export const BarAction = ({
                 bgcolor: "transparent",
                 boxShadow: "none",
                 "&:hover": { bgcolor: "action.hover" },
+                "& .MuiSvgIcon-root": { fontSize: { xs: 24, sm: 32 } },
             }}
         >
             {icon}
-            <span style={{ fontSize: 10 }}>{label}</span>
+            <Box component="span" sx={{ fontSize: { xs: 10, sm: 13 } }}>
+                {label}
+            </Box>
         </Button>
         <Button
             color={color}
             disabled={disabled}
             onClick={onClick}
-            sx={{ display: { xs: "none", sm: "inline-flex" }, bgcolor: "transparent", boxShadow: "none" }}
+            sx={{ display: { xs: "none", md: "inline-flex" }, bgcolor: "transparent", boxShadow: "none", whiteSpace: "nowrap" }}
         >
             {label}
         </Button>
@@ -62,13 +69,15 @@ export const BarAction = ({
 
 export type BarMoreItem = { label: string; onClick: () => void; disabled?: boolean };
 
-/** What a page adds to the bar: extra visible buttons, rare actions (under "More" on a phone, inline from `sm` up), and default buttons it does not want. */
+/** What a page adds to the bar: extra visible buttons, rare actions (under "More" on a phone, inline from `md` up), and default buttons it does not want. */
 export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album")[] };
 
 /** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
 export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: number[]; onDone: () => void; extras?: BarExtras }) => {
     const { data: tags } = useGetTagsQuery();
     const { data: albums } = useGetAlbumsQuery();
+    const { data: favorites } = useGetFavoritesQuery();
+    const [setFavorites] = useSetFavoritesMutation();
     const [addTag] = useAddTagToPhotosMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
@@ -77,6 +86,13 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
     const [albumAnchor, setAlbumAnchor] = useState<HTMLElement | null>(null);
     const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
     const none = photoIds.length === 0;
+    // Everything selected is already a favorite: the button takes them out again, otherwise it adds them all.
+    const favoriteIds = new Set(favorites?.map((p) => p.id));
+    const allFavorite = !none && photoIds.every((id) => favoriteIds.has(id));
+    const toggleFavorite = async () => {
+        await setFavorites({ photoIds, favorite: !allFavorite }).unwrap();
+        onDone();
+    };
 
     const tagWith = async (name: string | undefined) => {
         setTagAnchor(null);
@@ -114,9 +130,9 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
                 left: "50%",
                 transform: "translateX(-50%)",
                 bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: "calc(16px + env(safe-area-inset-bottom))" },
-                gap: { xs: 0, sm: 1 },
-                px: { xs: 1.5, sm: 2 },
-                py: 0.5,
+                gap: { xs: 0, md: 1 },
+                px: { xs: 1.5, md: 2 },
+                py: { xs: 0.5, sm: 1 },
                 borderRadius: 8,
                 maxWidth: "calc(100vw - 16px)",
             }}
@@ -133,28 +149,34 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
                 }
                 aria-label="Cancel selection"
                 onClick={onDone}
-                sx={{ mr: 0.5, fontWeight: "bold" }}
+                sx={{ mr: 0.5, fontWeight: "bold", height: { xs: 32, sm: 40 }, fontSize: { sm: 16 }, borderRadius: 20 }}
             />
-            <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { sm: 1 }, overflowX: "auto" }}>
+            <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
                 {!extras?.hide?.includes("tag") && (
                     <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={(e) => setTagAnchor(e.currentTarget)} />
                 )}
                 {!extras?.hide?.includes("album") && (
                     <BarAction label="Album" icon={<PhotoAlbumOutlinedIcon />} disabled={none} onClick={(e) => setAlbumAnchor(e.currentTarget)} />
                 )}
+                <BarAction
+                    label={allFavorite ? "Unfavorite" : "Favorite"}
+                    icon={allFavorite ? <HeartBrokenIcon /> : <FavoriteBorderIcon />}
+                    disabled={none}
+                    onClick={() => void toggleFavorite()}
+                />
                 {extras?.visible}
                 {extras?.more?.map((m) => (
                     <Button
                         key={m.label}
                         disabled={m.disabled}
                         onClick={m.onClick}
-                        sx={{ display: { xs: "none", sm: "inline-flex" }, bgcolor: "transparent", boxShadow: "none" }}
+                        sx={{ display: { xs: "none", md: "inline-flex" }, bgcolor: "transparent", boxShadow: "none", whiteSpace: "nowrap" }}
                     >
                         {m.label}
                     </Button>
                 ))}
                 {!!extras?.more?.length && (
-                    <Box sx={{ display: { xs: "flex", sm: "none" } }}>
+                    <Box sx={{ display: { xs: "flex", md: "none" } }}>
                         <BarAction label="More" icon={<MoreHorizIcon />} color="inherit" onClick={(e) => setMoreAnchor(e.currentTarget)} />
                     </Box>
                 )}

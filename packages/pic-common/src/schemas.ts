@@ -1,7 +1,7 @@
 import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
-import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
+import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams } from "./types/photo.type";
 import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
@@ -59,6 +59,18 @@ export const SetFavoriteSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<SetFavoriteRequest, undefined, PhotoIdParams>;
+
+export const SetFavoritesSchema = {
+    body: {
+        type: "object",
+        properties: {
+            photoIds: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 1000, uniqueItems: true },
+            favorite: { type: "boolean" },
+        },
+        required: ["photoIds", "favorite"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<SetFavoritesRequest, undefined, undefined>;
 
 export const SetCaptionSchema = {
     params: PhotoIdParamsSchema.params,

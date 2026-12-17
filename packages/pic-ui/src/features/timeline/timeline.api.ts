@@ -12,6 +12,7 @@ import {
     TagCount,
     SetCaptionRequest,
     SetFavoriteRequest,
+    SetFavoritesRequest,
     SetPhotoDateRequest,
     TimelineDay,
     TimelinePhoto,
@@ -45,6 +46,10 @@ export const timelineApi = picApi.injectEndpoints({
         setFavorite: builder.mutation<void, { id: number } & SetFavoriteRequest>({
             query: ({ id, favorite }) => ({ url: apiUrl(`photos/${id}/favorite`), method: "PUT", data: { favorite } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Favorites"],
+        }),
+        setFavorites: builder.mutation<void, SetFavoritesRequest>({
+            query: (data) => ({ url: apiUrl("favorites"), method: "PUT", data }),
+            invalidatesTags: ["PhotoInfo", "Favorites"],
         }),
         getTags: builder.query<TagCount[], void>({ query: () => ({ url: apiUrl("tags") }), providesTags: ["Tags"] }),
         getTaggedPhotos: builder.query<{ tag: PhotoTag; photos: TimelinePhoto[] }, number>({
@@ -109,6 +114,7 @@ export const {
     useSetPhotoDateMutation,
     useGetFavoritesQuery,
     useSetFavoriteMutation,
+    useSetFavoritesMutation,
     useSetCaptionMutation,
     useGetTagsQuery,
     useGetTaggedPhotosQuery,

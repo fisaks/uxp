@@ -37,6 +37,7 @@ export type TagIdParams = { id: number };
 export type PhotoTagParams = { id: number; tagId: number };
 
 export type SetFavoriteRequest = { favorite: boolean };
+export type SetFavoritesRequest = { photoIds: number[]; favorite: boolean };
 
 /** An empty text clears the caption. */
 export type SetCaptionRequest = { caption: string };

@@ -49,6 +49,16 @@ class PhotoService {
         else await favoriteRepo().delete(key);
     }
 
+    /** Hearts or un-hearts many photos for one user; ids that are not photos are ignored. */
+    async setFavorites(photoIds: number[], userId: string, favorite: boolean): Promise<void> {
+        if (!favorite) {
+            await favoriteRepo().delete({ userId, photoId: In(photoIds) });
+            return;
+        }
+        const existing = await photoRepo().find({ select: { id: true }, where: { id: In(photoIds) } });
+        if (existing.length) await favoriteRepo().upsert(existing.map((p) => ({ userId, photoId: p.id })), ["userId", "photoId"]);
+    }
+
     /** Sets the caption (trimmed); an empty text clears it. A scan does not touch it. */
     async setCaption(id: number, caption: string): Promise<void> {
         const { photo } = await this.findPhoto(id);
