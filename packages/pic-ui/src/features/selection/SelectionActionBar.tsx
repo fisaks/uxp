@@ -16,6 +16,7 @@ import {
     useGetFavoritesQuery,
     useSetFavoritesMutation,
 } from "../timeline/timeline.api";
+import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
 
 /** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `md` up. */
@@ -120,116 +121,132 @@ export const SelectionActionBar = ({
     };
 
     return (
-        <Paper
-            elevation={8}
-            sx={{
-                bgcolor: "background.paper",
-                backgroundImage: "none",
-                border: 1,
-                borderColor: "divider",
-                position: "fixed",
-                zIndex: 1200,
-                display: "flex",
-                alignItems: "center",
-                // Floating pill, centred; on a phone it sits above the tab bar.
-                left: "50%",
-                transform: "translateX(-50%)",
-                bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: "calc(16px + env(safe-area-inset-bottom))" },
-                gap: { xs: 0, md: 1 },
-                px: { xs: 1.5, md: 2 },
-                py: { xs: 0.5, sm: 1 },
-                borderRadius: 8,
-                maxWidth: "calc(100vw - 16px)",
-            }}
-        >
-            <Chip
-                icon={<CloseIcon />}
-                label={
-                    <>
-                        {photoIds.length}
-                        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-                            {" selected"}
-                        </Box>
-                    </>
-                }
-                aria-label="Cancel selection"
-                onClick={onDone}
-                sx={{ mr: 0.5, fontWeight: "bold", height: { xs: 32, sm: 40 }, fontSize: { sm: 16 }, borderRadius: 20 }}
-            />
-            {onToggleAll && (
-                <Tooltip title={allSelected ? "Deselect all" : "Select all"} slotProps={{ popper: { container: portalContainer.current } }}>
-                    <IconButton aria-label={allSelected ? "Deselect all" : "Select all"} onClick={onToggleAll} sx={{ mr: 0.5 }}>
-                        {allSelected ? <DeselectIcon /> : <SelectAllIcon />}
-                    </IconButton>
-                </Tooltip>
-            )}
-            <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
-                {!extras?.hide?.includes("tag") && (
-                    <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={() => setTagging(true)} />
+        <>
+            <SelectionHint count={photoIds.length} />
+            <Paper
+                elevation={8}
+                sx={{
+                    bgcolor: "background.paper",
+                    backgroundImage: "none",
+                    border: 1,
+                    borderColor: "divider",
+                    position: "fixed",
+                    zIndex: 1200,
+                    display: "flex",
+                    alignItems: "center",
+                    // Floating pill, centred; on a phone it sits above the tab bar.
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: "calc(16px + env(safe-area-inset-bottom))" },
+                    gap: { xs: 0, md: 1 },
+                    px: { xs: 1.5, md: 2 },
+                    py: { xs: 0.5, sm: 1 },
+                    borderRadius: 8,
+                    maxWidth: "calc(100vw - 16px)",
+                }}
+            >
+                <Chip
+                    icon={<CloseIcon />}
+                    label={
+                        <>
+                            {photoIds.length}
+                            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                                {" selected"}
+                            </Box>
+                        </>
+                    }
+                    aria-label="Cancel selection"
+                    onClick={onDone}
+                    sx={{ mr: 0.5, fontWeight: "bold", height: { xs: 32, sm: 40 }, fontSize: { sm: 16 }, borderRadius: 20 }}
+                />
+                {onToggleAll && (
+                    <Tooltip
+                        title={allSelected ? "Deselect all" : "Select all"}
+                        slotProps={{ popper: { container: portalContainer.current } }}
+                    >
+                        <IconButton aria-label={allSelected ? "Deselect all" : "Select all"} onClick={onToggleAll} sx={{ mr: 0.5 }}>
+                            {allSelected ? <DeselectIcon /> : <SelectAllIcon />}
+                        </IconButton>
+                    </Tooltip>
                 )}
-                {!extras?.hide?.includes("album") && (
+                <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
+                    {!extras?.hide?.includes("tag") && (
+                        <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={() => setTagging(true)} />
+                    )}
+                    {!extras?.hide?.includes("album") && (
+                        <BarAction
+                            label="Album"
+                            icon={<PhotoAlbumOutlinedIcon />}
+                            disabled={none}
+                            onClick={(e) => setAlbumAnchor(e.currentTarget)}
+                        />
+                    )}
                     <BarAction
-                        label="Album"
-                        icon={<PhotoAlbumOutlinedIcon />}
+                        label={allFavorite ? "Unfavorite" : "Favorite"}
+                        icon={allFavorite ? <HeartBrokenIcon /> : <FavoriteBorderIcon />}
                         disabled={none}
-                        onClick={(e) => setAlbumAnchor(e.currentTarget)}
+                        onClick={() => void toggleFavorite()}
+                    />
+                    {extras?.visible}
+                    {extras?.more?.map((m) => (
+                        <Button
+                            key={m.label}
+                            disabled={m.disabled}
+                            onClick={m.onClick}
+                            sx={{
+                                display: { xs: "none", md: "inline-flex" },
+                                bgcolor: "transparent",
+                                boxShadow: "none",
+                                whiteSpace: "nowrap",
+                            }}
+                        >
+                            {m.label}
+                        </Button>
+                    ))}
+                    {!!extras?.more?.length && (
+                        <Box sx={{ display: { xs: "flex", md: "none" } }}>
+                            <BarAction
+                                label="More"
+                                icon={<MoreHorizIcon />}
+                                color="inherit"
+                                onClick={(e) => setMoreAnchor(e.currentTarget)}
+                            />
+                        </Box>
+                    )}
+                </Box>
+                <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)} container={portalContainer.current}>
+                    {extras?.more?.map((m) => (
+                        <MenuItem
+                            key={m.label}
+                            disabled={m.disabled}
+                            onClick={() => {
+                                setMoreAnchor(null);
+                                m.onClick();
+                            }}
+                        >
+                            {m.label}
+                        </MenuItem>
+                    ))}
+                </Menu>
+                {tagging && (
+                    <TagPicker
+                        photoIds={photoIds}
+                        onClose={() => setTagging(false)}
+                        onDone={() => {
+                            setTagging(false);
+                            onDone();
+                        }}
                     />
                 )}
-                <BarAction
-                    label={allFavorite ? "Unfavorite" : "Favorite"}
-                    icon={allFavorite ? <HeartBrokenIcon /> : <FavoriteBorderIcon />}
-                    disabled={none}
-                    onClick={() => void toggleFavorite()}
-                />
-                {extras?.visible}
-                {extras?.more?.map((m) => (
-                    <Button
-                        key={m.label}
-                        disabled={m.disabled}
-                        onClick={m.onClick}
-                        sx={{ display: { xs: "none", md: "inline-flex" }, bgcolor: "transparent", boxShadow: "none", whiteSpace: "nowrap" }}
-                    >
-                        {m.label}
-                    </Button>
-                ))}
-                {!!extras?.more?.length && (
-                    <Box sx={{ display: { xs: "flex", md: "none" } }}>
-                        <BarAction label="More" icon={<MoreHorizIcon />} color="inherit" onClick={(e) => setMoreAnchor(e.currentTarget)} />
-                    </Box>
-                )}
-            </Box>
-            <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)} container={portalContainer.current}>
-                {extras?.more?.map((m) => (
-                    <MenuItem
-                        key={m.label}
-                        disabled={m.disabled}
-                        onClick={() => {
-                            setMoreAnchor(null);
-                            m.onClick();
-                        }}
-                    >
-                        {m.label}
-                    </MenuItem>
-                ))}
-            </Menu>
-            {tagging && (
-                <TagPicker
-                    photoIds={photoIds}
-                    onClose={() => setTagging(false)}
-                    onDone={() => {
-                        setTagging(false);
-                        onDone();
-                    }}
-                />
-            )}
-            <Menu anchorEl={albumAnchor} open={!!albumAnchor} onClose={() => setAlbumAnchor(null)} container={portalContainer.current}>
-                {albums?.map((a) => (
-                    <MenuItem key={a.id} onClick={() => void addToAlbum(a.id)}>
-                        {a.name}
-                    </MenuItem>
-                ))}
-                <MenuItem onClick={() => void addToNewAlbum()}>New album…</MenuItem>
-            </Menu>
-        </Paper>
+                <Menu anchorEl={albumAnchor} open={!!albumAnchor} onClose={() => setAlbumAnchor(null)} container={portalContainer.current}>
+                    {albums?.map((a) => (
+                        <MenuItem key={a.id} onClick={() => void addToAlbum(a.id)}>
+                            {a.name}
+                        </MenuItem>
+                    ))}
+                    <MenuItem onClick={() => void addToNewAlbum()}>New album…</MenuItem>
+                </Menu>
+            </Paper>
+        </>
     );
 };

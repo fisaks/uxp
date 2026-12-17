@@ -2,7 +2,8 @@ import { Alert, Box, Button, CircularProgress, MenuItem, Select, Typography } fr
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
-import { useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
+import { useAppDispatch } from "../../hooks";
+import { timelineApi, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
 import { PhotoTile } from "../selection/PhotoTile";
 import { PageHeader } from "../../common/PageHeader";
@@ -22,14 +23,18 @@ const TileRow = ({
     tile,
     onOpen,
     selection,
+    dayOf,
 }: {
     row: Extract<TimelineRow, { kind: "tiles" }>;
     tile: number;
+    /** Filled with photo id -> day for every tile that shows, so a range can find the days between two photos. */
+    dayOf: Map<number, string>;
     onOpen: (position: ViewerPosition) => void;
     selection: Selection;
 }) => {
     const { data } = useGetTimelineDayQuery(row.date);
     const photos = data?.slice(row.from, row.to);
+    photos?.forEach((p) => dayOf.set(p.id, row.date));
     return (
         <Box sx={{ display: "flex", gap: `${GAP}px`, height: tile, mb: `${GAP}px` }}>
             {Array.from({ length: row.to - row.from }, (_, i) => (
@@ -80,7 +85,29 @@ export const TimelineGrid = () => {
     const [width, setWidth] = useState(0);
     const [visibleMonth, setVisibleMonth] = useState<string>("");
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
-    const selection = useSelection();
+    const dispatch = useAppDispatch();
+    const dayOf = useRef(new Map<number, string>());
+    // Shift-click: the photos between two clicked photos in grid order (days newest first, photos oldest first inside a day); the days in between are fetched.
+    const selection = useSelection(async (from, to) => {
+        const dates = (days ?? []).map((d) => d.date);
+        const dayFrom = dayOf.current.get(from);
+        const dayTo = dayOf.current.get(to);
+        if (!dayFrom || !dayTo) return [to];
+        const first = dates.indexOf(dayFrom);
+        const last = dates.indexOf(dayTo);
+        const lists = await Promise.all(
+            dates.slice(Math.min(first, last), Math.max(first, last) + 1).map((date) => {
+                const request = dispatch(timelineApi.endpoints.getTimelineDay.initiate(date));
+                return request.unwrap().finally(() => request.unsubscribe());
+            })
+        );
+        const ids = lists.flat().map((p) => p.id);
+        const a = ids.indexOf(from);
+        const b = ids.indexOf(to);
+        // `ids` is already in grid order, so the range runs from the smaller position to the larger.
+        const [x, y] = [Math.min(a, b), Math.max(a, b)];
+        return x < 0 || y < 0 ? [to] : ids.slice(x, y + 1);
+    });
 
     useEffect(() => {
         if (!selection.active) return;
@@ -166,7 +193,7 @@ export const TimelineGrid = () => {
                         row.kind === "header" ? (
                             <DayHeader date={row.date} count={row.count} selection={selection} />
                         ) : (
-                            <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} />
+                            <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} />
                         )
                     }
                 />

@@ -7,8 +7,8 @@ const LONG_PRESS_MS = 450;
 const MOVE_LIMIT = 10;
 
 /**
- * One thumbnail. Click opens (or toggles while selecting). A long press on touch, the check circle
- * (shown on hover, always while selecting) or Ctrl/Shift-click starts selecting, wherever you are in the grid.
+ * One thumbnail. Click opens (or toggles while selecting). A long press on touch (while selecting: everything up to it), the check circle
+ * (shown on hover, always while selecting) or Ctrl-click starts selecting, Shift-click selects a range, wherever you are in the grid.
  */
 export const PhotoTile = ({
     photo,
@@ -52,7 +52,7 @@ export const PhotoTile = ({
                     y: e.clientY,
                     timer: window.setTimeout(() => {
                         longPressed.current = true;
-                        selection.toggle(photo.id);
+                        selection.selectRange(photo.id); // no earlier photo: just this one
                         navigator.vibrate?.(20);
                     }, LONG_PRESS_MS),
                 };
@@ -70,7 +70,8 @@ export const PhotoTile = ({
                     longPressed.current = false;
                     return;
                 }
-                if (selection.active || e.ctrlKey || e.shiftKey || e.metaKey) selection.toggle(photo.id);
+                if (e.shiftKey) selection.selectRange(photo.id);
+                else if (selection.active || e.ctrlKey || e.metaKey) selection.toggle(photo.id);
                 else onOpen();
             }}
         >
@@ -95,7 +96,8 @@ export const PhotoTile = ({
                     className="pic-check"
                     onClick={(e) => {
                         e.stopPropagation();
-                        selection.toggle(photo.id);
+                        if (e.shiftKey) selection.selectRange(photo.id);
+                        else selection.toggle(photo.id);
                     }}
                     sx={{
                         position: "absolute",

@@ -29,7 +29,12 @@ export const PhotoGrid = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const [viewing, setViewing] = useState<number | null>(null);
-    const selection = useSelection();
+    const selection = useSelection((from, to) => {
+        const a = photos.findIndex((p) => p.id === from);
+        const b = photos.findIndex((p) => p.id === to);
+        if (a < 0 || b < 0) return [to];
+        return photos.slice(Math.min(a, b), Math.max(a, b) + 1).map((p) => p.id);
+    });
 
     useEffect(() => {
         if (!selection.active) return;
