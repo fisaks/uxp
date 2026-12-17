@@ -1,6 +1,5 @@
-import { SearchIndexSettings } from "@uxp/bff-common";
+import { LibrarySearch, meiliEnv, SearchIndexSettings } from "@uxp/bff-common";
 import { MOVIE_SEARCH_INDEX, MovieItem, MovieSearchDoc, MovieSearchQuery } from "@vid/common";
-import { LibrarySearch, meiliEnv } from "../search/library-search";
 
 const SETTINGS: SearchIndexSettings = {
     primaryKey: "id",
@@ -31,4 +30,4 @@ export const toFilter = ({ person = [], genre = [] }: MovieSearchQuery): string[
 
 /** The search of the movies, which are the truth for their index. */
 export const movieSearch = (items: () => MovieItem[]) =>
-    new LibrarySearch({ index: MOVIE_SEARCH_INDEX, settings: SETTINGS, what: "movie items", docs: () => items().map(toDoc) }, meiliEnv());
+    new LibrarySearch({ app: "vid", index: MOVIE_SEARCH_INDEX, settings: SETTINGS, what: "movie items", docs: () => items().map(toDoc) }, meiliEnv());

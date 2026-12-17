@@ -1,4 +1,5 @@
 import { PhotoInfo, TimelinePhoto } from "@pic/common";
+import { In } from "typeorm";
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
@@ -6,6 +7,7 @@ import { FavoriteEntity } from "../db/entities/FavoriteEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { favoriteRepo, photoRepo } from "../db/repositories";
 import { albumService } from "./album.service";
+import { updatePhotos } from "./photo-search";
 import { tagService } from "./tag.service";
 import { picConfig } from "../pic.config";
 
@@ -51,6 +53,16 @@ class PhotoService {
     async setCaption(id: number, caption: string): Promise<void> {
         const { photo } = await this.findPhoto(id);
         await photoRepo().update({ id: photo.id }, { caption: caption.trim() || null });
+        updatePhotos([photo.id]);
+    }
+
+    /** These photos in the order of the ids; an id with no photo is left out. */
+    async getPhotosInOrder(ids: number[]): Promise<TimelinePhoto[]> {
+        const byId = new Map((await photoRepo().findBy({ id: In(ids) })).map((p) => [p.id, p]));
+        return ids.flatMap((id) => {
+            const p = byId.get(id);
+            return p ? [{ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }] : [];
+        });
     }
 
     /** The photos one user has hearted, oldest first. */

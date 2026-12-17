@@ -1,6 +1,5 @@
-import { SearchIndexSettings } from "@uxp/bff-common";
+import { LibrarySearch, meiliEnv, SearchIndexSettings } from "@uxp/bff-common";
 import { HOME_VIDEO_SEARCH_INDEX, HomeVideoClip, HomeVideoSearchDoc } from "@vid/common";
-import { LibrarySearch, meiliEnv } from "../search/library-search";
 
 const SETTINGS: SearchIndexSettings = {
     primaryKey: "id",
@@ -23,6 +22,6 @@ const toDoc = (clip: HomeVideoClip): HomeVideoSearchDoc => ({
 /** The search of the home videos, which are the truth for their index. */
 export const homeVideoSearch = (clips: () => HomeVideoClip[]) =>
     new LibrarySearch(
-        { index: HOME_VIDEO_SEARCH_INDEX, settings: SETTINGS, what: "home video clips", docs: () => clips().map(toDoc) },
+        { app: "vid", index: HOME_VIDEO_SEARCH_INDEX, settings: SETTINGS, what: "home video clips", docs: () => clips().map(toDoc) },
         meiliEnv()
     );

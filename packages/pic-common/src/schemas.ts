@@ -2,6 +2,7 @@ import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, TagIdParams } from "./types/photo.type";
+import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
 export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdParams> = {
@@ -144,3 +145,12 @@ export const SetAlbumCoverSchema = {
     params: AlbumIdParamsSchema.params,
     body: { type: "object", properties: { photoId: idProp }, required: ["photoId"], additionalProperties: false },
 } as unknown as SchemaValidate<SetAlbumCoverRequest, undefined, AlbumIdParams>;
+
+export const PhotoSearchSchema: SchemaValidate<undefined, PhotoSearchQuery> = {
+    querystring: {
+        type: "object",
+        properties: { q: { type: "string", minLength: 1, maxLength: 200 } },
+        required: ["q"],
+        additionalProperties: false,
+    },
+};

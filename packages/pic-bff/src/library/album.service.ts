@@ -6,6 +6,7 @@ import { AlbumEntity } from "../db/entities/AlbumEntity";
 import { AlbumPhotoEntity } from "../db/entities/AlbumPhotoEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { albumPhotoRepo, albumRepo, photoRepo } from "../db/repositories";
+import { updatePhotos } from "./photo-search";
 
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such album", params: { resource: "album" } });
 
@@ -22,6 +23,10 @@ class AlbumService {
         const album = await albumRepo().findOneBy({ id });
         if (!album) throw notFound();
         return album;
+    }
+
+    private async photoIds(albumId: number): Promise<number[]> {
+        return (await albumPhotoRepo().find({ select: { photoId: true }, where: { albumId } })).map((row) => row.photoId);
     }
 
     /** The first photo of an album by date, used as the cover while none is chosen. */
@@ -76,12 +81,15 @@ class AlbumService {
     async renameAlbum(id: number, name: string): Promise<void> {
         const album = await this.findAlbum(id);
         await albumRepo().update({ id: album.id }, { name: cleanName(name) });
+        updatePhotos(await this.photoIds(album.id));
     }
 
     /** Deletes the album only; its photos stay in the library. */
     async deleteAlbum(id: number): Promise<void> {
         const album = await this.findAlbum(id);
+        const photoIds = await this.photoIds(album.id);
         await albumRepo().delete({ id: album.id });
+        updatePhotos(photoIds);
     }
 
     /** Puts photos in an album; the ones already in it are left as they are. Unknown photo ids are an error. */
@@ -95,12 +103,14 @@ class AlbumService {
             photoIds.map((photoId) => ({ albumId: album.id, photoId })),
             ["albumId", "photoId"],
         );
+        updatePhotos(photoIds);
     }
 
     /** Takes a photo out of an album (the photo stays in the library). A cover that leaves goes back to the default. */
     async removePhoto(id: number, photoId: number): Promise<void> {
         const album = await this.findAlbum(id);
         await albumPhotoRepo().delete({ albumId: album.id, photoId });
+        updatePhotos([photoId]);
         if (album.coverPhotoId === photoId) await albumRepo().update({ id: album.id }, { coverPhotoId: null });
     }
 

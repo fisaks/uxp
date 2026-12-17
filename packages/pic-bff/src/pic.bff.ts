@@ -5,6 +5,7 @@ import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegis
 import Fastify from "fastify";
 import path from "path";
 import { AppDataSource } from "./db/typeorm.config";
+import { photoSearch } from "./library/photo-search";
 import { PicServerWebSocketManager } from "./ws/PicServerWebSocketManager";
 
 const fastify = Fastify({
@@ -36,6 +37,7 @@ const port = 3061;
 connectDatabase(AppDataSource)
     .then(() => {
         console.log(`Database connected to ${process.env.MYSQL_PIC_DATABASE} at ${process.env.DATABASE_HOST}:${process.env.DATABASE_PORT}`);
+        void photoSearch.start().then(() => photoSearch.reindex());
         fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
             if (err) throw err;
             console.log(`PIC BFF is running at address ${address}`);

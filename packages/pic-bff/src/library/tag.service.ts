@@ -5,6 +5,7 @@ import { In } from "typeorm";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { PhotoTagEntity } from "../db/entities/PhotoTagEntity";
 import { photoRepo, photoTagRepo, tagRepo } from "../db/repositories";
+import { updatePhotos } from "./photo-search";
 
 class TagService {
     async getPhotoTags(photoId: number): Promise<PhotoTag[]> {
@@ -40,6 +41,7 @@ class TagService {
             photoIds.map((photoId) => ({ photoId, tagId })),
             ["photoId", "tagId"],
         );
+        updatePhotos(photoIds);
         return { id: tag.id, name: tag.name };
     }
 
@@ -47,6 +49,7 @@ class TagService {
     async removeTag(photoId: number, tagId: number): Promise<void> {
         await photoTagRepo().delete({ photoId, tagId });
         if (!(await photoTagRepo().existsBy({ tagId }))) await tagRepo().delete({ id: tagId });
+        updatePhotos([photoId]);
     }
 
     async getTags(): Promise<TagCount[]> {

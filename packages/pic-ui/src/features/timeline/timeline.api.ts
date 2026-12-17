@@ -60,6 +60,10 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ id, photoId }) => ({ url: apiUrl(`albums/${id}/cover`), method: "PUT", data: { photoId } }),
             invalidatesTags: ["Albums"],
         }),
+        searchPhotos: builder.query<TimelinePhoto[], string>({
+            query: (q) => ({ url: apiUrl("photos/search"), params: { q } }),
+            providesTags: ["Timeline", "Tags", "Albums", "PhotoInfo"],
+        }),
         setCaption: builder.mutation<void, { id: number } & SetCaptionRequest>({
             query: ({ id, caption }) => ({ url: apiUrl(`photos/${id}/caption`), method: "PUT", data: { caption } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }],
@@ -68,4 +72,4 @@ export const timelineApi = picApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useAddTagToPhotosMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation } = timelineApi;
+export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useAddTagToPhotosMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation, useSearchPhotosQuery } = timelineApi;

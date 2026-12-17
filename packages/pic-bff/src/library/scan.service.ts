@@ -11,6 +11,7 @@ import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { resolveTakenAt } from "./date-resolver";
 import { readExif } from "./exif-reader";
 import { listPhotos, sha256 } from "./file-list";
+import { photoSearch } from "./photo-search";
 
 const BATCH_SIZE = 200;
 const LIBRARY_TOPIC = "library";
@@ -39,6 +40,7 @@ class ScanService {
                 this.state.error = error instanceof Error ? error.message : String(error);
             })
             .finally(() => {
+                photoSearch.reindex();
                 this.state.scanning = false;
                 this.publish();
             });

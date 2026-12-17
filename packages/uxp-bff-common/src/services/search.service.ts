@@ -195,6 +195,22 @@ export class SearchService {
         }
     }
 
+    /** Adds the documents, or replaces those whose primary key exists already. The other documents stay. */
+    async upsertDocuments(indexUid: string, docs: object[], batchSize = DEFAULT_BATCH_SIZE): Promise<void> {
+        const http = this.client();
+        for (let i = 0; i < docs.length; i += batchSize) {
+            const res = await http.post(`/indexes/${indexUid}/documents`, docs.slice(i, i + batchSize));
+            await this.waitForTask(res.data.taskUid);
+        }
+    }
+
+    /** Deletes the documents with these primary keys; a key that is not in the index is fine. */
+    async deleteDocuments(indexUid: string, ids: string[]): Promise<void> {
+        if (ids.length === 0) return;
+        const res = await this.client().post(`/indexes/${indexUid}/documents/delete-batch`, ids);
+        await this.waitForTask(res.data.taskUid);
+    }
+
     /** Separate result list per query (one request). */
     async multiSearch<T = Record<string, unknown>>(queries: SearchQuery[]): Promise<SearchResult<T>[]> {
         const res = await this.client().post("/multi-search", { queries });

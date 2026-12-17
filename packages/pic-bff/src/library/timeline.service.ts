@@ -4,6 +4,7 @@ import { Between, In } from "typeorm";
 import path from "path";
 import { photoRepo } from "../db/repositories";
 import { picConfig } from "../pic.config";
+import { updatePhotos } from "./photo-search";
 
 class TimelineService {
     /** Every day that has photos, newest first, with the photo count. */
@@ -48,6 +49,7 @@ class TimelineService {
         const day = DateTime.fromISO(date, { zone: picConfig.timezone });
         if (!day.isValid) return false;
         await photoRepo().update({ id: In(ids) }, { takenAt: day.set({ hour: 12 }), takenAtSource: "manual" });
+        updatePhotos(ids);
         return true;
     }
 }
