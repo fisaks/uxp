@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-UXP (Unified Experience Platform) is a TypeScript monorepo that acts as a reverse proxy platform, integrating multiple remote web applications under a single UI using Shadow DOM for isolation. It manages a home environment with apps for house documentation (H2C), home automation (UHN), and a demo app.
+UXP (Unified Experience Platform) is a TypeScript monorepo that acts as a reverse proxy platform, integrating multiple remote web applications under a single UI using Shadow DOM for isolation. It manages a home environment with apps for home automation (UHN), music (AUD), video (VID), photos (PIC), house documentation (H2C), and a demo app.
 
 ## Common Commands
 

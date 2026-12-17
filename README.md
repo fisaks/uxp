@@ -1,5 +1,7 @@
 # Unified Experience Platform (UXP)
 
+*A self-hosted platform that puts separate web apps behind one site and one login.*
+
 **UXP** is a platform that puts several separate web applications behind one site and one login. It acts as a
 reverse proxy: each application runs as its own service (a *remote app*), and UXP fetches it, rewrites its
 resource URLs, and renders it inside the shell using a Shadow DOM for style isolation. Users see one site,
