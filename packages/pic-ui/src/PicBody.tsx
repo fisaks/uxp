@@ -8,6 +8,7 @@ import { AlbumsPage } from "./features/albums/AlbumsPage";
 import { FavoritesPage } from "./features/favorites/FavoritesPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { LibraryPage } from "./features/library/LibraryPage";
+import { UndoProvider } from "./common/UndoProvider";
 import { PicShell } from "./features/nav/PicShell";
 import { useGetStatusQuery } from "./features/status/status.api";
 import { SearchPage } from "./features/search/SearchPage";
@@ -29,20 +30,22 @@ const HomePage = () => {
 export const PicBody = () => (
     <WebSocketConfig>
         <AppBodyContent appHaveOwnLeftSideBar={false}>
-            <PicShell>
-                <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/library" element={<LibraryPage />} />
-                    <Route path="/guessed" element={<GuessedDates />} />
-                    <Route path="/favorites" element={<FavoritesPage />} />
-                    <Route path="/albums" element={<AlbumsPage />} />
-                    <Route path="/albums/:id" element={<AlbumPage />} />
-                    <Route path="/search" element={<SearchPage />} />
-                    <Route path="/tags" element={<TagsPage />} />
-                    <Route path="/tags/:id" element={<TaggedPhotosPage />} />
-                    <Route path="*" element={<Navigate to="/" replace={true} />} />
-                </Routes>
-            </PicShell>
+            <UndoProvider>
+                <PicShell>
+                    <Routes>
+                        <Route path="/" element={<HomePage />} />
+                        <Route path="/library" element={<LibraryPage />} />
+                        <Route path="/guessed" element={<GuessedDates />} />
+                        <Route path="/favorites" element={<FavoritesPage />} />
+                        <Route path="/albums" element={<AlbumsPage />} />
+                        <Route path="/albums/:id" element={<AlbumPage />} />
+                        <Route path="/search" element={<SearchPage />} />
+                        <Route path="/tags" element={<TagsPage />} />
+                        <Route path="/tags/:id" element={<TaggedPhotosPage />} />
+                        <Route path="*" element={<Navigate to="/" replace={true} />} />
+                    </Routes>
+                </PicShell>
+            </UndoProvider>
         </AppBodyContent>
     </WebSocketConfig>
 );

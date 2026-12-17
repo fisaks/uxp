@@ -2,11 +2,13 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { Alert, Box, CircularProgress } from "@mui/material";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useUndo } from "../../common/UndoProvider";
 import { useAlbumActions } from "./useAlbumActions";
 import { PhotoGrid } from "../selection/PhotoGrid";
 import { BarAction } from "../selection/SelectionActionBar";
 import {
     useGetAlbumQuery,
+    useAddAlbumPhotosMutation,
     useRemoveAlbumPhotoMutation,
     useSetAlbumCoverMutation,
 } from "../timeline/timeline.api";
@@ -16,6 +18,8 @@ export const AlbumPage = () => {
     const id = Number(useParams().id);
     const navigate = useNavigate();
     const { data, isLoading, isError } = useGetAlbumQuery(id);
+    const showUndo = useUndo();
+    const [addPhotos] = useAddAlbumPhotosMutation();
     const [removePhoto] = useRemoveAlbumPhotoMutation();
     const [setCover] = useSetAlbumCoverMutation();
 
@@ -47,7 +51,10 @@ export const AlbumPage = () => {
                                 color="error"
                                 disabled={!ids.length}
                                 onClick={() => {
-                                    void Promise.all(ids.map((photoId) => removePhoto({ id, photoId }).unwrap())).then(done);
+                                    void Promise.all(ids.map((photoId) => removePhoto({ id, photoId }).unwrap())).then(() => {
+                                        done();
+                                        showUndo(`Removed ${ids.length} from the album`, () => addPhotos({ id, photoIds: ids }).unwrap());
+                                    });
                                 }}
                             />
                         ),

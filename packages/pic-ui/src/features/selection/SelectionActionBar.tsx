@@ -6,8 +6,8 @@ import HeartBrokenIcon from "@mui/icons-material/HeartBroken";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
-import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, Tooltip } from "@mui/material";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { Box, Button, Chip, Menu, MenuItem, Paper } from "@mui/material";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { ReactNode, useState } from "react";
 import {
     useAddAlbumPhotosMutation,
@@ -16,6 +16,7 @@ import {
     useGetFavoritesQuery,
     useSetFavoritesMutation,
 } from "../timeline/timeline.api";
+import { useUndo } from "../../common/UndoProvider";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
 
@@ -91,6 +92,7 @@ export const SelectionActionBar = ({
 }) => {
     const { data: albums } = useGetAlbumsQuery();
     const { data: favorites } = useGetFavoritesQuery();
+    const showUndo = useUndo();
     const [setFavorites] = useSetFavoritesMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
@@ -103,8 +105,10 @@ export const SelectionActionBar = ({
     const favoriteIds = new Set(favorites?.map((p) => p.id));
     const allFavorite = !none && photoIds.every((id) => favoriteIds.has(id));
     const toggleFavorite = async () => {
-        await setFavorites({ photoIds, favorite: !allFavorite }).unwrap();
+        const ids = photoIds;
+        await setFavorites({ photoIds: ids, favorite: !allFavorite }).unwrap();
         onDone();
+        if (allFavorite) showUndo(`Removed ${ids.length} from favorites`, () => setFavorites({ photoIds: ids, favorite: true }).unwrap());
     };
 
     const addToAlbum = async (albumId: number) => {
@@ -160,14 +164,14 @@ export const SelectionActionBar = ({
                     sx={{ mr: 0.5, fontWeight: "bold", height: { xs: 32, sm: 40 }, fontSize: { sm: 16 }, borderRadius: 20 }}
                 />
                 {onToggleAll && (
-                    <Tooltip
-                        title={allSelected ? "Deselect all" : "Select all"}
-                        slotProps={{ popper: { container: portalContainer.current } }}
+                    <TooltipIconButton
+                        tooltip={allSelected ? "Deselect all" : "Select all"}
+                        tooltipPortal={portalContainer}
+                        onClick={onToggleAll}
+                        sx={{ mr: 0.5 }}
                     >
-                        <IconButton aria-label={allSelected ? "Deselect all" : "Select all"} onClick={onToggleAll} sx={{ mr: 0.5 }}>
-                            {allSelected ? <DeselectIcon /> : <SelectAllIcon />}
-                        </IconButton>
-                    </Tooltip>
+                        {allSelected ? <DeselectIcon /> : <SelectAllIcon />}
+                    </TooltipIconButton>
                 )}
                 <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
                     {!extras?.hide?.includes("tag") && (

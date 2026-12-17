@@ -58,12 +58,14 @@ export const AlbumsPage = () => {
                                 </Typography>
                             </CardContent>
                         </CardActionArea>
-                        <ItemMenuButton
-                            items={entries(a)}
-                            label={`Menu for ${a.name}`}
-                            size="small"
-                            sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
-                        />
+                        <Box sx={{ position: "absolute", top: 4, right: 4 }}>
+                            <ItemMenuButton
+                                items={entries(a)}
+                                label={`Menu for ${a.name}`}
+                                size="small"
+                                sx={{ color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
+                            />
+                        </Box>
                     </Card>
                 ))}
             </Box>

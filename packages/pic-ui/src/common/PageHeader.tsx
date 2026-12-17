@@ -1,6 +1,7 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ChecklistIcon from "@mui/icons-material/Checklist";
 import { Box, IconButton, Typography } from "@mui/material";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ItemMenuButton, MenuEntry } from "./ItemMenu";
@@ -28,33 +29,38 @@ export type PageHeaderProps = {
 const APP_BAR = { xs: 56, sm: 64 };
 
 /** One slim row, kept in view while scrolling: back arrow, title with a small subtitle, select, ⋯ menu. */
-export const PageHeader = ({ title, subtitle, backTo, menu, selection, below }: PageHeaderProps) => (
-    <Box sx={{ position: "sticky", top: APP_BAR, zIndex: 2, bgcolor: "background.default", mx: { xs: -1, sm: 0 }, px: { xs: 1, sm: 0 } }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minHeight: 48, py: 0.5 }}>
-            {backTo && (
-                <IconButton component={Link} to={backTo} aria-label="Back" edge="start">
-                    <ArrowBackIcon />
-                </IconButton>
-            )}
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-                {title && (
-                    <Typography variant="h6" noWrap sx={{ lineHeight: 1.2 }}>
-                        {title}
-                    </Typography>
+export const PageHeader = ({ title, subtitle, backTo, menu, selection, below }: PageHeaderProps) => {
+    const portalContainer = usePortalContainerRef();
+    return (
+        <Box
+            sx={{ position: "sticky", top: APP_BAR, zIndex: 2, bgcolor: "background.default", mx: { xs: -1, sm: 0 }, px: { xs: 1, sm: 0 } }}
+        >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minHeight: 48, py: 0.5 }}>
+                {backTo && (
+                    <IconButton component={Link} to={backTo} aria-label="Back" edge="start">
+                        <ArrowBackIcon />
+                    </IconButton>
                 )}
-                {subtitle && (
-                    <Typography variant="caption" color="text.secondary" noWrap component="div">
-                        {subtitle}
-                    </Typography>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    {title && (
+                        <Typography variant="h6" noWrap sx={{ lineHeight: 1.2 }}>
+                            {title}
+                        </Typography>
+                    )}
+                    {subtitle && (
+                        <Typography variant="caption" color="text.secondary" noWrap component="div">
+                            {subtitle}
+                        </Typography>
+                    )}
+                </Box>
+                {selection && !selection.active && (
+                    <TooltipIconButton tooltip="Select photos" tooltipPortal={portalContainer} onClick={selection.onStart}>
+                        <ChecklistIcon />
+                    </TooltipIconButton>
                 )}
+                {!!menu?.length && <ItemMenuButton items={menu} label="More" edge="end" />}
             </Box>
-            {selection && !selection.active && (
-                <IconButton aria-label="Select photos" onClick={selection.onStart}>
-                    <ChecklistIcon />
-                </IconButton>
-            )}
-            {!!menu?.length && <ItemMenuButton items={menu} label="More" edge="end" />}
+            {below}
         </Box>
-        {below}
-    </Box>
-);
+    );
+};

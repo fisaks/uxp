@@ -33,12 +33,14 @@ export const TagsPage = () => {
                                 </Typography>
                             </CardContent>
                         </CardActionArea>
-                        <ItemMenuButton
-                            items={entries(t)}
-                            label={`Menu for ${t.name}`}
-                            size="small"
-                            sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
-                        />
+                        <Box sx={{ position: "absolute", top: 4, right: 4 }}>
+                            <ItemMenuButton
+                                items={entries(t)}
+                                label={`Menu for ${t.name}`}
+                                size="small"
+                                sx={{ color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
+                            />
+                        </Box>
                     </Card>
                 ))}
             </Box>

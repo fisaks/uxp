@@ -1,6 +1,6 @@
 import MoreVertIcon from "@mui/icons-material/MoreVert";
-import { IconButton, IconButtonProps, Menu, MenuItem } from "@mui/material";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { IconButtonProps, Menu, MenuItem } from "@mui/material";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
 
 /** One entry of a ⋯ menu; `children` makes it open a second list (e.g. "Merge into…"). */
@@ -27,9 +27,9 @@ export const ItemMenuButton = ({
     const list = sub ?? items;
     return (
         <>
-            <IconButton aria-label={label} onClick={(e) => setAnchor(e.currentTarget)} {...buttonProps}>
+            <TooltipIconButton tooltip={label} tooltipPortal={portalContainer} onClick={(e) => setAnchor(e.currentTarget)} {...buttonProps}>
                 <MoreVertIcon fontSize="inherit" />
-            </IconButton>
+            </TooltipIconButton>
             <Menu anchorEl={anchor} open={!!anchor} onClose={close} container={portalContainer.current}>
                 {list.map((m) => (
                     <MenuItem
