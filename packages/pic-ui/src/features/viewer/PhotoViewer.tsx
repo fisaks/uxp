@@ -220,12 +220,10 @@ const FavoriteButton = ({ photoId }: { photoId: number }) => {
     );
 };
 
+type Neighbour = { position: ViewerPosition; photo: TimelinePhoto };
+
 /** Full screen view of one photo with arrows, keys and swipe. Moves on through the days like the grid reads (day by day, oldest first inside a day). */
 export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
-    const portalContainer = usePortalContainerRef();
-    const [showInfo, setShowInfo] = useState(false);
-    const touchStartX = useRef<number | null>(null);
-
     const dayIndex = days.findIndex((d) => d.date === position.date);
     // The grid shows newest days first, so the day after this one in reading order is the next in the list.
     const afterDate = days[dayIndex + 1]?.date;
@@ -235,21 +233,73 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
     const { data: beforeDay } = useGetTimelineDayQuery(beforeDate ?? "", { skip: !beforeDate });
 
     const photo = current?.[position.index];
-    const next: { position: ViewerPosition; photo: TimelinePhoto } | undefined =
+    const next: Neighbour | undefined =
         current && position.index + 1 < current.length
             ? { position: { date: position.date, index: position.index + 1 }, photo: current[position.index + 1] }
             : afterDate && afterDay?.length
               ? { position: { date: afterDate, index: 0 }, photo: afterDay[0] }
               : undefined;
-    const previous: { position: ViewerPosition; photo: TimelinePhoto } | undefined =
+    const previous: Neighbour | undefined =
         current && position.index > 0
             ? { position: { date: position.date, index: position.index - 1 }, photo: current[position.index - 1] }
             : beforeDate && beforeDay?.length
               ? { position: { date: beforeDate, index: beforeDay.length - 1 }, photo: beforeDay[beforeDay.length - 1] }
               : undefined;
 
-    const goNext = useCallback(() => next && onChange(next.position), [next, onChange]);
-    const goPrevious = useCallback(() => previous && onChange(previous.position), [previous, onChange]);
+    return (
+        <ViewerFrame
+            photo={photo}
+            next={next?.photo}
+            previous={previous?.photo}
+            onNext={next && (() => onChange(next.position))}
+            onPrevious={previous && (() => onChange(previous.position))}
+            onClose={onClose}
+        />
+    );
+};
+
+/** The same viewer over a flat list of photos (search, favorites, tags, album), in the order of the grid. */
+export const ListPhotoViewer = ({
+    photos,
+    index,
+    onChange,
+    onClose,
+}: {
+    photos: TimelinePhoto[];
+    index: number;
+    onChange: (index: number) => void;
+    onClose: () => void;
+}) => (
+    <ViewerFrame
+        photo={photos[index]}
+        next={photos[index + 1]}
+        previous={photos[index - 1]}
+        onNext={index + 1 < photos.length ? () => onChange(index + 1) : undefined}
+        onPrevious={index > 0 ? () => onChange(index - 1) : undefined}
+        onClose={onClose}
+    />
+);
+
+const ViewerFrame = ({
+    photo,
+    next,
+    previous,
+    onNext,
+    onPrevious,
+    onClose,
+}: {
+    photo?: TimelinePhoto;
+    next?: TimelinePhoto;
+    previous?: TimelinePhoto;
+    onNext?: () => void;
+    onPrevious?: () => void;
+    onClose: () => void;
+}) => {
+    const portalContainer = usePortalContainerRef();
+    const [showInfo, setShowInfo] = useState(false);
+    const touchStartX = useRef<number | null>(null);
+    const goNext = useCallback(() => onNext?.(), [onNext]);
+    const goPrevious = useCallback(() => onPrevious?.(), [onPrevious]);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -264,10 +314,10 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
 
     // Warm the browser cache with the neighbours so the next step is instant.
     useEffect(() => {
-        [next?.photo, previous?.photo].forEach((p) => {
+        [next, previous].forEach((p) => {
             if (p) new Image().src = previewUrl(p);
         });
-    }, [next?.photo, previous?.photo]);
+    }, [next, previous]);
 
     return (
         <Dialog
@@ -326,7 +376,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                         <CloseIcon />
                     </IconButton>
                 </Box>
-                {previous && (
+                {onPrevious && (
                     <IconButton
                         sx={{ position: "absolute", left: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
                         onClick={goPrevious}
@@ -335,7 +385,7 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                         <ChevronLeftIcon fontSize="large" />
                     </IconButton>
                 )}
-                {next && (
+                {onNext && (
                     <IconButton
                         sx={{ position: "absolute", right: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
                         onClick={goNext}

@@ -1,9 +1,10 @@
-import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
-import { TimelinePhoto } from "@pic/common";
-import { usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useState } from "react";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
+import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiUrl } from "../../api/pic-urls";
+import { PhotoGrid } from "../selection/PhotoGrid";
+import { BarAction } from "../selection/SelectionActionBar";
 import {
     useDeleteAlbumMutation,
     useGetAlbumQuery,
@@ -12,9 +13,7 @@ import {
     useSetAlbumCoverMutation,
 } from "../timeline/timeline.api";
 
-const TILE = 140;
-
-/** The photos of one album. A tile opens a larger view with buttons to make it the cover or take it out of the album. */
+/** The photos of one album. Select photos to take them out of the album; select one to make it the cover. */
 export const AlbumPage = () => {
     const id = Number(useParams().id);
     const navigate = useNavigate();
@@ -23,8 +22,6 @@ export const AlbumPage = () => {
     const [deleteAlbum] = useDeleteAlbumMutation();
     const [removePhoto] = useRemoveAlbumPhotoMutation();
     const [setCover] = useSetAlbumCoverMutation();
-    const [enlarged, setEnlarged] = useState<TimelinePhoto | null>(null);
-    const portalContainer = usePortalContainerRef();
 
     const rename = () => {
         const name = window.prompt("New name of the album", data?.album.name)?.trim();
@@ -53,64 +50,35 @@ export const AlbumPage = () => {
             {data && !data.photos.length && (
                 <Alert severity="info">The album is empty. Add photos with the album button when you view a photo.</Alert>
             )}
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: "2px" }}>
-                {data?.photos.map((p) => (
-                    <img
-                        key={p.id}
-                        src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}
-                        alt=""
-                        loading="lazy"
-                        onClick={() => setEnlarged(p)}
-                        style={{
-                            width: TILE,
-                            height: TILE,
-                            objectFit: "cover",
-                            cursor: "pointer",
-                            outline: data.album.coverPhotoId === p.id ? "3px solid #1976d2" : undefined,
-                            outlineOffset: -3,
-                        }}
-                    />
-                ))}
-            </Box>
-            <Dialog
-                open={!!enlarged}
-                onClose={() => setEnlarged(null)}
-                maxWidth={false}
-                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
-                container={portalContainer.current}
-            >
-                {enlarged && (
-                    <>
-                        <Box sx={{ display: "flex", justifyContent: "center", gap: 1, p: 1 }}>
-                            <Button
-                                variant="contained"
-                                onClick={() => {
-                                    void setCover({ id, photoId: enlarged.id });
-                                    setEnlarged(null);
-                                }}
-                            >
-                                Use as cover
-                            </Button>
-                            <Button
-                                variant="outlined"
+            {data && (
+                <PhotoGrid
+                    photos={data.photos}
+                    markedId={data.album.coverPhotoId}
+                    extraActions={(ids, done) => (
+                        <>
+                            {ids.length === 1 && (
+                                <BarAction
+                                    label="Cover"
+                                    icon={<StarBorderIcon />}
+                                    onClick={() => {
+                                        void setCover({ id, photoId: ids[0] });
+                                        done();
+                                    }}
+                                />
+                            )}
+                            <BarAction
+                                label="Remove"
+                                icon={<DeleteOutlineIcon />}
                                 color="error"
+                                disabled={!ids.length}
                                 onClick={() => {
-                                    void removePhoto({ id, photoId: enlarged.id });
-                                    setEnlarged(null);
+                                    void Promise.all(ids.map((photoId) => removePhoto({ id, photoId }).unwrap())).then(done);
                                 }}
-                            >
-                                Remove from album
-                            </Button>
-                        </Box>
-                        <img
-                            src={apiUrl(`photos/${enlarged.id}/image/preview?v=${enlarged.sha256}`)}
-                            alt=""
-                            onClick={() => setEnlarged(null)}
-                            style={{ width: "96vw", height: "84vh", objectFit: "contain", display: "block", cursor: "pointer" }}
-                        />
-                    </>
-                )}
-            </Dialog>
+                            />
+                        </>
+                    )}
+                />
+            )}
         </Box>
     );
 };
