@@ -48,7 +48,7 @@ export const PicShell = ({ children }: { children: React.ReactNode }) => {
                 <List component="nav" sx={{ width: 180, flexShrink: 0, position: "sticky", top: 8 }}>
                     {TABS.map((t) => (
                         <ListItemButton key={t.path} selected={t.path === active} onClick={() => navigate(t.path)}>
-                            <ListItemIcon sx={{ minWidth: 40 }}>{t.icon}</ListItemIcon>
+                            <ListItemIcon sx={{ minWidth: 40, color: "primary.main" }}>{t.icon}</ListItemIcon>
                             <ListItemText primary={t.label} />
                         </ListItemButton>
                     ))}

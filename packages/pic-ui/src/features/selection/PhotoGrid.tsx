@@ -1,10 +1,10 @@
 import { Box, Button } from "@mui/material";
 import { TimelinePhoto } from "@pic/common";
-import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
 import { PhotoTile } from "./PhotoTile";
-import { SelectionActionBar } from "./SelectionActionBar";
+import { BarExtras, SelectionActionBar } from "./SelectionActionBar";
 import { useSelection } from "./useSelection";
 
 const GAP = 2;
@@ -21,7 +21,7 @@ export const PhotoGrid = ({
 }: {
     photos: TimelinePhoto[];
     markedId?: number | null;
-    extraActions?: (ids: number[], done: () => void) => ReactNode;
+    extraActions?: (ids: number[], done: () => void) => BarExtras;
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
@@ -85,7 +85,7 @@ export const PhotoGrid = ({
                 />
             )}
             {selection.active && (
-                <SelectionActionBar photoIds={ids} onDone={done} extra={extraActions?.(ids, done)} />
+                <SelectionActionBar photoIds={ids} onDone={done} extras={extraActions?.(ids, done)} />
             )}
             {viewing !== null && photos[viewing] && (
                 <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={() => setViewing(null)} />

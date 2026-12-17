@@ -1,5 +1,4 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import StarBorderIcon from "@mui/icons-material/StarBorder";
 import { Alert, Box, Button, CircularProgress } from "@mui/material";
 import React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -54,18 +53,9 @@ export const AlbumPage = () => {
                 <PhotoGrid
                     photos={data.photos}
                     markedId={data.album.coverPhotoId}
-                    extraActions={(ids, done) => (
-                        <>
-                            {ids.length === 1 && (
-                                <BarAction
-                                    label="Cover"
-                                    icon={<StarBorderIcon />}
-                                    onClick={() => {
-                                        void setCover({ id, photoId: ids[0] });
-                                        done();
-                                    }}
-                                />
-                            )}
+                    extraActions={(ids, done) => ({
+                        hide: ["album"], // already in an album
+                        visible: (
                             <BarAction
                                 label="Remove"
                                 icon={<DeleteOutlineIcon />}
@@ -75,8 +65,18 @@ export const AlbumPage = () => {
                                     void Promise.all(ids.map((photoId) => removePhoto({ id, photoId }).unwrap())).then(done);
                                 }}
                             />
-                        </>
-                    )}
+                        ),
+                        more: [
+                            {
+                                label: "Make cover",
+                                disabled: ids.length !== 1,
+                                onClick: () => {
+                                    void setCover({ id, photoId: ids[0] });
+                                    done();
+                                },
+                            },
+                        ],
+                    })}
                 />
             )}
         </Box>
