@@ -13,6 +13,7 @@ import {
     SetCaptionRequest,
     SetFavoriteRequest,
     SetFavoritesRequest,
+    UntagPhotosRequest,
     SetPhotoDateRequest,
     TimelineDay,
     TimelinePhoto,
@@ -68,6 +69,10 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ id, tagId }) => ({ url: apiUrl(`photos/${id}/tags/${tagId}`), method: "DELETE" }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Tags"],
         }),
+        untagPhotos: builder.mutation<void, { tagId: number } & UntagPhotosRequest>({
+            query: ({ tagId, photoIds }) => ({ url: apiUrl(`tags/${tagId}/untag`), method: "POST", data: { photoIds } }),
+            invalidatesTags: ["PhotoInfo", "Tags"],
+        }),
         getAlbums: builder.query<AlbumSummary[], void>({ query: () => ({ url: apiUrl("albums") }), providesTags: ["Albums"] }),
         getAlbum: builder.query<AlbumDetail, number>({ query: (id) => ({ url: apiUrl(`albums/${id}`) }), providesTags: ["Albums"] }),
         createAlbum: builder.mutation<AlbumSummary, AlbumNameRequest>({
@@ -120,6 +125,7 @@ export const {
     useGetTaggedPhotosQuery,
     useAddTagMutation,
     useAddTagToPhotosMutation,
+    useUntagPhotosMutation,
     useRemoveTagMutation,
     useGetAlbumsQuery,
     useGetAlbumQuery,

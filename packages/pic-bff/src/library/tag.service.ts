@@ -56,6 +56,13 @@ class TagService {
         updatePhotos([photoId]);
     }
 
+    /** Takes one tag off many photos; the tag goes when the last photo does. */
+    async removeTagFromPhotos(tagId: number, photoIds: number[]): Promise<void> {
+        await photoTagRepo().delete({ tagId, photoId: In(photoIds) });
+        if (!(await photoTagRepo().existsBy({ tagId }))) await tagRepo().delete({ id: tagId });
+        updatePhotos(photoIds);
+    }
+
     async getTags(): Promise<TagCount[]> {
         const rows = await tagRepo()
             .createQueryBuilder("t")
