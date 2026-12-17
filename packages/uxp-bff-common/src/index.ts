@@ -7,7 +7,7 @@ export { default as envLoader } from "./config/envLoader";
 export * from "./decorator/handler.registry";
 export * from "./decorator/queryrunner.decorator";
 export * from "./decorator/request-utils";
-export { RequestContext, getRequestContext, runBackgroundTask, runBackgroundTransaction } from "./decorator/request-context";
+export { RequestContext, getRequestContext, runBackgroundTask, runBackgroundTransaction, runAfterCommit } from "./decorator/request-context";
 export * from "./decorator/route.decorator";
 export * from "./decorator/websocket.decorator";
 export * from "./error/AppError";

@@ -1,7 +1,7 @@
 import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
-import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, UntagPhotosRequest } from "./types/photo.type";
+import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
 import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
@@ -102,6 +102,26 @@ export const UntagPhotosSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<UntagPhotosRequest, undefined, TagIdParams>;
+
+export const RenameTagSchema = {
+    params: TagIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, maxLength: 100 } },
+        required: ["name"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<RenameTagRequest, undefined, TagIdParams>;
+
+export const MergeTagSchema = {
+    params: TagIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { targetId: { type: "integer", minimum: 1 } },
+        required: ["targetId"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<MergeTagRequest, undefined, TagIdParams>;
 
 export const AddTagSchema = {
     params: PhotoIdParamsSchema.params,

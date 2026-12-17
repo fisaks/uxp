@@ -11,6 +11,8 @@ import {
     PhotoTag,
     TagCount,
     SetCaptionRequest,
+    MergeTagRequest,
+    RenameTagRequest,
     SetFavoriteRequest,
     SetFavoritesRequest,
     UntagPhotosRequest,
@@ -73,6 +75,18 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ tagId, photoIds }) => ({ url: apiUrl(`tags/${tagId}/untag`), method: "POST", data: { photoIds } }),
             invalidatesTags: ["PhotoInfo", "Tags"],
         }),
+        renameTag: builder.mutation<void, { id: number } & RenameTagRequest>({
+            query: ({ id, name }) => ({ url: apiUrl(`tags/${id}`), method: "PUT", data: { name } }),
+            invalidatesTags: ["Tags", "PhotoInfo"],
+        }),
+        deleteTag: builder.mutation<void, number>({
+            query: (id) => ({ url: apiUrl(`tags/${id}`), method: "DELETE" }),
+            invalidatesTags: ["Tags", "PhotoInfo"],
+        }),
+        mergeTag: builder.mutation<void, { id: number } & MergeTagRequest>({
+            query: ({ id, targetId }) => ({ url: apiUrl(`tags/${id}/merge`), method: "POST", data: { targetId } }),
+            invalidatesTags: ["Tags", "PhotoInfo"],
+        }),
         getAlbums: builder.query<AlbumSummary[], void>({ query: () => ({ url: apiUrl("albums") }), providesTags: ["Albums"] }),
         getAlbum: builder.query<AlbumDetail, number>({ query: (id) => ({ url: apiUrl(`albums/${id}`) }), providesTags: ["Albums"] }),
         createAlbum: builder.mutation<AlbumSummary, AlbumNameRequest>({
@@ -120,6 +134,9 @@ export const {
     useGetFavoritesQuery,
     useSetFavoriteMutation,
     useSetFavoritesMutation,
+    useRenameTagMutation,
+    useDeleteTagMutation,
+    useMergeTagMutation,
     useSetCaptionMutation,
     useGetTagsQuery,
     useGetTaggedPhotosQuery,

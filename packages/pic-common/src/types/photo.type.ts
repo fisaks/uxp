@@ -27,12 +27,15 @@ export type PhotoInfo = {
 
 export type PhotoTag = { id: number; name: string };
 
-/** A tag and how many photos carry it. */
-export type TagCount = PhotoTag & { count: number };
+/** A tag with its photo count and a cover (the first photo by date) for the tag list tile. */
+export type TagCount = PhotoTag & { count: number; cover: { id: number; sha256: string } };
 
 export type AddTagRequest = { name: string };
 export type UntagPhotosRequest = { photoIds: number[] };
 export type AddTagToPhotosRequest = { photoIds: number[]; names: string[] };
+
+export type RenameTagRequest = { name: string };
+export type MergeTagRequest = { targetId: number };
 
 export type TagIdParams = { id: number };
 export type PhotoTagParams = { id: number; tagId: number };

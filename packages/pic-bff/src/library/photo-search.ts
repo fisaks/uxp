@@ -1,5 +1,5 @@
 import { PhotoSearchDoc, PIC_SEARCH_INDEX } from "@pic/common";
-import { LibrarySearch, meiliEnv, runBackgroundTask, SearchIndexSettings } from "@uxp/bff-common";
+import { LibrarySearch, meiliEnv, runAfterCommit, runBackgroundTask, SearchIndexSettings } from "@uxp/bff-common";
 import path from "path";
 import { AppDataSource } from "../db/typeorm.config";
 import { In } from "typeorm";
@@ -55,4 +55,5 @@ export const photoSearch = new LibrarySearch(
 );
 
 /** Tells the search that these photos changed (caption, tags, albums, date). */
-export const updatePhotos = (photoIds: number[]) => photoSearch.update(photoIds.map(String));
+/** Queues a search update of these photos; inside a transaction it waits for the commit. */
+export const updatePhotos = (photoIds: number[]) => runAfterCommit(() => photoSearch.update(photoIds.map(String)));

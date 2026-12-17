@@ -2,6 +2,7 @@ import { ValidateFunction } from "ajv";
 import { DataSource, QueryRunner } from "typeorm";
 import { UseQueryRunnerOptions } from "./queryrunner.decorator";
 import { UserRole } from "@uxp/common";
+import { discardAfterCommit, flushAfterCommit } from "./request-context";
 
 type HasRequiredRolesArgs = {
     userRoles: UserRole[];
@@ -40,8 +41,10 @@ export const withQueryRunner = async <T = unknown>(
         if (options.transactional) await queryRunner.startTransaction();
         const response = await callback(queryRunner);
         if (queryRunner.isTransactionActive) await queryRunner.commitTransaction();
+        flushAfterCommit(queryRunner);
         return response;
     } catch (err) {
+        discardAfterCommit(queryRunner);
         if (queryRunner.isTransactionActive) await queryRunner.rollbackTransaction();
         throw err;
     } finally {

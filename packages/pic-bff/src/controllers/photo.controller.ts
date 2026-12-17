@@ -39,13 +39,13 @@ export class PhotoController {
     }
 
     @Route("post", "/photos/tags", { authenticate: true, schema: AddTagToPhotosSchema })
-    @UseQueryRunner()
+    @UseQueryRunner({ transactional: true })
     async addTagToPhotos(req: FastifyRequest<{ Body: AddTagToPhotosRequest }>): Promise<PhotoTag[]> {
         return tagService.addTagsToPhotos(req.body.photoIds, req.body.names);
     }
 
     @Route("post", "/photos/:id/tags", { authenticate: true, schema: AddTagSchema })
-    @UseQueryRunner()
+    @UseQueryRunner({ transactional: true })
     async addTag(req: FastifyRequest<{ Params: PhotoIdParams; Body: AddTagRequest }>): Promise<PhotoTag> {
         return tagService.addTag(req.params.id, req.body.name);
     }

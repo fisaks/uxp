@@ -63,6 +63,54 @@ class TagService {
         updatePhotos(photoIds);
     }
 
+    /** Every tag in use with its photo count and a cover: the first photo by date. */
+    private async findTag(id: number) {
+        const tag = await tagRepo().findOneBy({ id });
+        if (!tag) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such tag", params: { resource: "tag" } });
+        return tag;
+    }
+
+    private async photoIdsOf(tagId: number): Promise<number[]> {
+        return (await photoTagRepo().find({ select: { photoId: true }, where: { tagId } })).map((r) => r.photoId);
+    }
+
+    /** Renames a tag. A name another tag already has (case does not matter) is a conflict; the UI offers a merge instead. */
+    async renameTag(id: number, name: string): Promise<void> {
+        const tag = await this.findTag(id);
+        const text = name.trim();
+        if (!text) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag needs a name" });
+        const other = await tagRepo().findOneBy({ name: text });
+        if (other && other.id !== tag.id) {
+            throw new AppErrorV2({ code: ErrorCodes.CONFLICT, message: "There is a tag with that name already", params: { name: text } });
+        }
+        await tagRepo().update({ id: tag.id }, { name: text });
+        updatePhotos(await this.photoIdsOf(tag.id));
+    }
+
+    /** Deletes a tag and takes it off all its photos (the links follow the tag). */
+    async deleteTag(id: number): Promise<void> {
+        const tag = await this.findTag(id);
+        const photoIds = await this.photoIdsOf(tag.id);
+        await tagRepo().delete({ id: tag.id });
+        updatePhotos(photoIds);
+    }
+
+    /** Moves all photos of a tag to another tag (photos with both keep one link) and deletes the first tag. */
+    async mergeTag(id: number, targetId: number): Promise<void> {
+        if (id === targetId) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag cannot be merged into itself" });
+        const source = await this.findTag(id);
+        const target = await this.findTag(targetId);
+        const photoIds = await this.photoIdsOf(source.id);
+        if (photoIds.length) {
+            await photoTagRepo().upsert(
+                photoIds.map((photoId) => ({ photoId, tagId: target.id })),
+                ["photoId", "tagId"],
+            );
+        }
+        await tagRepo().delete({ id: source.id });
+        updatePhotos(photoIds);
+    }
+
     async getTags(): Promise<TagCount[]> {
         const rows = await tagRepo()
             .createQueryBuilder("t")
@@ -72,7 +120,18 @@ class TagService {
             .addGroupBy("t.name")
             .orderBy("t.name", "ASC")
             .getRawMany<{ id: number; name: string; count: string }>();
-        return rows.map((r) => ({ id: Number(r.id), name: r.name, count: Number(r.count) }));
+        const covers = await Promise.all(rows.map((r) => this.firstPhoto(Number(r.id))));
+        return rows.map((r, i) => ({ id: Number(r.id), name: r.name, count: Number(r.count), cover: { id: covers[i].id, sha256: covers[i].sha256 } }));
+    }
+
+    private async firstPhoto(tagId: number): Promise<PhotoEntity> {
+        return photoRepo()
+            .createQueryBuilder("p")
+            .innerJoin(PhotoTagEntity, "pt", "pt.photoId = p.id AND pt.tagId = :tagId", { tagId })
+            .orderBy("p.takenAt", "ASC")
+            .addOrderBy("p.id", "ASC")
+            .limit(1)
+            .getOneOrFail();
     }
 
     /** The photos with one tag, oldest first. */
