@@ -9,13 +9,12 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { ReactNode, useState } from "react";
 import {
     useAddAlbumPhotosMutation,
-    useAddTagToPhotosMutation,
     useCreateAlbumMutation,
     useGetAlbumsQuery,
     useGetFavoritesQuery,
     useSetFavoritesMutation,
-    useGetTagsQuery,
 } from "../timeline/timeline.api";
+import { TagPicker } from "./TagPicker";
 
 /** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `md` up. */
 export const BarAction = ({
@@ -74,15 +73,13 @@ export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("ta
 
 /** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
 export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: number[]; onDone: () => void; extras?: BarExtras }) => {
-    const { data: tags } = useGetTagsQuery();
     const { data: albums } = useGetAlbumsQuery();
     const { data: favorites } = useGetFavoritesQuery();
     const [setFavorites] = useSetFavoritesMutation();
-    const [addTag] = useAddTagToPhotosMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
     const portalContainer = usePortalContainerRef();
-    const [tagAnchor, setTagAnchor] = useState<HTMLElement | null>(null);
+    const [tagging, setTagging] = useState(false);
     const [albumAnchor, setAlbumAnchor] = useState<HTMLElement | null>(null);
     const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
     const none = photoIds.length === 0;
@@ -94,13 +91,6 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
         onDone();
     };
 
-    const tagWith = async (name: string | undefined) => {
-        setTagAnchor(null);
-        const text = name?.trim();
-        if (!text) return;
-        await addTag({ photoIds, name: text }).unwrap();
-        onDone();
-    };
     const addToAlbum = async (albumId: number) => {
         setAlbumAnchor(null);
         await addPhotos({ id: albumId, photoIds }).unwrap();
@@ -153,7 +143,7 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
             />
             <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
                 {!extras?.hide?.includes("tag") && (
-                    <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={(e) => setTagAnchor(e.currentTarget)} />
+                    <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={() => setTagging(true)} />
                 )}
                 {!extras?.hide?.includes("album") && (
                     <BarAction label="Album" icon={<PhotoAlbumOutlinedIcon />} disabled={none} onClick={(e) => setAlbumAnchor(e.currentTarget)} />
@@ -195,14 +185,16 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
                     </MenuItem>
                 ))}
             </Menu>
-            <Menu anchorEl={tagAnchor} open={!!tagAnchor} onClose={() => setTagAnchor(null)} container={portalContainer.current}>
-                {tags?.map((t) => (
-                    <MenuItem key={t.id} onClick={() => void tagWith(t.name)}>
-                        {t.name}
-                    </MenuItem>
-                ))}
-                <MenuItem onClick={() => void tagWith(window.prompt("Name of the tag") ?? undefined)}>New tag…</MenuItem>
-            </Menu>
+            {tagging && (
+                <TagPicker
+                    photoIds={photoIds}
+                    onClose={() => setTagging(false)}
+                    onDone={() => {
+                        setTagging(false);
+                        onDone();
+                    }}
+                />
+            )}
             <Menu anchorEl={albumAnchor} open={!!albumAnchor} onClose={() => setAlbumAnchor(null)} container={portalContainer.current}>
                 {albums?.map((a) => (
                     <MenuItem key={a.id} onClick={() => void addToAlbum(a.id)}>

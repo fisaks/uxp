@@ -20,29 +20,33 @@ class TagService {
 
     /** Puts a tag on a photo, creating the tag when its name is new (names are unique, case does not matter). Adding twice is fine. */
     async addTag(photoId: number, name: string): Promise<PhotoTag> {
-        return this.addTagToPhotos([photoId], name);
+        return (await this.addTagsToPhotos([photoId], [name]))[0];
     }
 
-    /** Same as addTag for many photos at once. */
-    async addTagToPhotos(photoIds: number[], name: string): Promise<PhotoTag> {
-        const text = name.trim();
-        if (!text) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag needs a name" });
+    /** Puts several tags on many photos at once; one search update for the lot. Returns the tags in the order of `names`. */
+    async addTagsToPhotos(photoIds: number[], names: string[]): Promise<PhotoTag[]> {
+        const texts = [...new Set(names.map((n) => n.trim()))];
+        if (!texts.length || texts.some((t) => !t)) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "A tag needs a name" });
         const found = await photoRepo().count({ where: { id: In(photoIds) } });
         if (found !== photoIds.length) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such photo", params: { resource: "photo" } });
         }
-        let tag = await tagRepo().findOneBy({ name: text });
-        if (!tag) {
-            await tagRepo().upsert({ name: text }, ["name"]);
-            tag = await tagRepo().findOneByOrFail({ name: text });
+        const tags: PhotoTag[] = [];
+        for (const text of texts) {
+            let tag = await tagRepo().findOneBy({ name: text });
+            if (!tag) {
+                await tagRepo().upsert({ name: text }, ["name"]);
+                tag = await tagRepo().findOneByOrFail({ name: text });
+            }
+            const tagId = tag.id;
+            await photoTagRepo().upsert(
+                photoIds.map((photoId) => ({ photoId, tagId })),
+                ["photoId", "tagId"],
+            );
+            tags.push({ id: tag.id, name: tag.name });
         }
-        const tagId = tag.id;
-        await photoTagRepo().upsert(
-            photoIds.map((photoId) => ({ photoId, tagId })),
-            ["photoId", "tagId"],
-        );
         updatePhotos(photoIds);
-        return { id: tag.id, name: tag.name };
+        return tags;
     }
 
     /** Takes a tag off a photo. A tag nobody carries any more is deleted, so the tag list holds no dead names. */

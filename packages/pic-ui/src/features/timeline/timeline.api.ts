@@ -60,7 +60,7 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ id, name }) => ({ url: apiUrl(`photos/${id}/tags`), method: "POST", data: { name } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }, "Tags"],
         }),
-        addTagToPhotos: builder.mutation<PhotoTag, AddTagToPhotosRequest>({
+        addTagToPhotos: builder.mutation<PhotoTag[], AddTagToPhotosRequest>({
             query: (data) => ({ url: apiUrl("photos/tags"), method: "POST", data }),
             invalidatesTags: ["PhotoInfo", "Tags"],
         }),

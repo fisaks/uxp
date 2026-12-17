@@ -106,9 +106,9 @@ export const AddTagToPhotosSchema = {
         type: "object",
         properties: {
             photoIds: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 1000, uniqueItems: true },
-            name: { type: "string", minLength: 1, maxLength: 100 },
+            names: { type: "array", items: { type: "string", minLength: 1, maxLength: 100 }, minItems: 1, maxItems: 50 },
         },
-        required: ["photoIds", "name"],
+        required: ["photoIds", "names"],
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<AddTagToPhotosRequest, undefined, undefined>;
