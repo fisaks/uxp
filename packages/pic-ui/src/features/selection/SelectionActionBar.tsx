@@ -1,10 +1,10 @@
-import { Box, Button, Menu, MenuItem } from "@mui/material";
+import { Button, Menu, MenuItem, Paper } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
-import { useAddAlbumPhotosMutation, useAddTagToPhotosMutation, useCreateAlbumMutation, useGetAlbumsQuery, useGetTagsQuery } from "./timeline.api";
+import { useAddAlbumPhotosMutation, useAddTagToPhotosMutation, useCreateAlbumMutation, useGetAlbumsQuery, useGetTagsQuery } from "../timeline/timeline.api";
 
-/** Shown while selecting photos: how many, and buttons to tag them or put them in an album. */
-export const SelectionBar = ({ photoIds, onDone }: { photoIds: number[]; onDone: () => void }) => {
+/** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
+export const SelectionActionBar = ({ photoIds, onDone }: { photoIds: number[]; onDone: () => void }) => {
     const { data: tags } = useGetTagsQuery();
     const { data: albums } = useGetAlbumsQuery();
     const [addTag] = useAddTagToPhotosMutation();
@@ -36,13 +36,19 @@ export const SelectionBar = ({ photoIds, onDone }: { photoIds: number[]; onDone:
     };
 
     return (
-        <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            <b>{photoIds.length} selected</b>
+        <Paper
+            elevation={8}
+            sx={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 1200, display: "flex", gap: 1, alignItems: "center", px: 2, py: 0.5, borderRadius: 8, maxWidth: "calc(100vw - 16px)" }}
+        >
+            <b style={{ whiteSpace: "nowrap" }}>{photoIds.length} selected</b>
             <Button disabled={none} onClick={(e) => setTagAnchor(e.currentTarget)}>
                 Tag
             </Button>
             <Button disabled={none} onClick={(e) => setAlbumAnchor(e.currentTarget)}>
                 Album
+            </Button>
+            <Button color="inherit" onClick={onDone}>
+                Cancel
             </Button>
             <Menu anchorEl={tagAnchor} open={!!tagAnchor} onClose={() => setTagAnchor(null)} container={portalContainer.current}>
                 {tags?.map((t) => (
@@ -60,6 +66,6 @@ export const SelectionBar = ({ photoIds, onDone }: { photoIds: number[]; onDone:
                 ))}
                 <MenuItem onClick={() => void addToNewAlbum()}>New album…</MenuItem>
             </Menu>
-        </Box>
+        </Paper>
     );
 };

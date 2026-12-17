@@ -2,10 +2,11 @@ import { Alert, Box, Button, CircularProgress, MenuItem, Select, Typography } fr
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
-import { apiUrl } from "../../api/pic-urls";
 import { useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
-import { SelectionBar } from "./SelectionBar";
+import { PhotoTile } from "../selection/PhotoTile";
+import { SelectionActionBar } from "../selection/SelectionActionBar";
+import { Selection, useSelection } from "../selection/useSelection";
 import { buildRows, monthStartIndexes, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
@@ -14,43 +15,14 @@ const HEADER_HEIGHT = 40;
 
 const dayTitle = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 
-type Selection = { active: boolean; ids: Set<number>; toggle: (id: number) => void };
-
 const TileRow = ({ row, tile, onOpen, selection }: { row: Extract<TimelineRow, { kind: "tiles" }>; tile: number; onOpen: (position: ViewerPosition) => void; selection: Selection }) => {
     const { data } = useGetTimelineDayQuery(row.date);
     const photos = data?.slice(row.from, row.to);
     return (
         <Box sx={{ display: "flex", gap: `${GAP}px`, height: tile, mb: `${GAP}px` }}>
-            {Array.from({ length: row.to - row.from }, (_, i) => {
-                const photo = photos?.[i];
-                return (
-                    <Box key={i} sx={{ position: "relative", width: tile, height: tile, bgcolor: "action.hover", flexShrink: 0, cursor: photo ? "pointer" : "default" }} onClick={() => photo && (selection.active ? selection.toggle(photo.id) : onOpen({ date: row.date, index: row.from + i }))}>
-                        {photo && (
-                            <img
-                                src={apiUrl(`photos/${photo.id}/image/thumb?v=${photo.sha256}`)}
-                                alt=""
-                                loading="lazy"
-                                style={{ width: tile, height: tile, objectFit: "cover", display: "block" }}
-                            />
-                        )}
-                        {photo && selection.active && (
-                            <Box
-                                sx={{
-                                    position: "absolute",
-                                    inset: 0,
-                                    border: selection.ids.has(photo.id) ? "4px solid" : "none",
-                                    borderColor: "primary.main",
-                                    bgcolor: selection.ids.has(photo.id) ? "rgba(25, 118, 210, 0.25)" : "transparent",
-                                }}
-                            >
-                                <Box sx={{ position: "absolute", top: 4, left: 4, width: 20, height: 20, borderRadius: "50%", border: "2px solid white", bgcolor: selection.ids.has(photo.id) ? "primary.main" : "rgba(0,0,0,0.3)", color: "white", fontSize: 13, lineHeight: "16px", textAlign: "center" }}>
-                                    {selection.ids.has(photo.id) ? "✓" : ""}
-                                </Box>
-                            </Box>
-                        )}
-                    </Box>
-                );
-            })}
+            {Array.from({ length: row.to - row.from }, (_, i) => (
+                <PhotoTile key={i} photo={photos?.[i]} size={tile} selection={selection} onOpen={() => onOpen({ date: row.date, index: row.from + i })} />
+            ))}
         </Box>
     );
 };
@@ -65,7 +37,7 @@ const DayHeader = ({ date, count, selection }: { date: string; count: number; se
                 {dayTitle(date)} · {count}
             </Typography>
             {selection.active && data && (
-                <Button size="small" sx={{ py: 0, minWidth: 0 }} onClick={() => data.filter((p) => selection.ids.has(p.id) === allSelected).forEach((p) => selection.toggle(p.id))}>
+                <Button size="small" sx={{ py: 0, minWidth: 0 }} onClick={() => selection.setMany(data.map((p) => p.id), !allSelected)}>
                     {allSelected ? "Clear day" : "Select day"}
                 </Button>
             )}
@@ -81,25 +53,14 @@ export const TimelineGrid = () => {
     const [width, setWidth] = useState(0);
     const [visibleMonth, setVisibleMonth] = useState<string>("");
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
-    const [selecting, setSelecting] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-    const selection: Selection = useMemo(
-        () => ({
-            active: selecting,
-            ids: selectedIds,
-            toggle: (id) =>
-                setSelectedIds((prev) => {
-                    const next = new Set(prev);
-                    if (!next.delete(id)) next.add(id);
-                    return next;
-                }),
-        }),
-        [selecting, selectedIds],
-    );
-    const stopSelecting = () => {
-        setSelecting(false);
-        setSelectedIds(new Set());
-    };
+    const selection = useSelection();
+
+    useEffect(() => {
+        if (!selection.active) return;
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && selection.clear();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [selection]);
 
     useEffect(() => {
         const el = containerRef.current;
@@ -147,14 +108,7 @@ export const TimelineGrid = () => {
                         </MenuItem>
                     ))}
                 </Select>
-                {selecting ? (
-                    <>
-                        <SelectionBar photoIds={Array.from(selectedIds)} onDone={stopSelecting} />
-                        <Button onClick={stopSelecting}>Cancel</Button>
-                    </>
-                ) : (
-                    <Button onClick={() => setSelecting(true)}>Select</Button>
-                )}
+                {!selection.active && <Button onClick={selection.start}>Select</Button>}
             </Box>
             {width > 0 && (
                 <Virtuoso
@@ -175,6 +129,7 @@ export const TimelineGrid = () => {
                     }
                 />
             )}
+            {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
             {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={() => setViewing(null)} />}
         </Box>
     );
