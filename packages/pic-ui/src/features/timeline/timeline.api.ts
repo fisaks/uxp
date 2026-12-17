@@ -1,17 +1,46 @@
-import { AddAlbumPhotosRequest, AddTagRequest, AddTagToPhotosRequest, AlbumDetail, AlbumNameRequest, AlbumSummary, SetAlbumCoverRequest, GuessedPhoto, PhotoInfo, PhotoTag, TagCount, SetCaptionRequest, SetFavoriteRequest, SetPhotoDateRequest, TimelineDay, TimelinePhoto } from "@pic/common";
+import {
+    AddAlbumPhotosRequest,
+    AddTagRequest,
+    AddTagToPhotosRequest,
+    AlbumDetail,
+    AlbumNameRequest,
+    AlbumSummary,
+    SetAlbumCoverRequest,
+    GuessedPhoto,
+    PhotoInfo,
+    PhotoTag,
+    TagCount,
+    SetCaptionRequest,
+    SetFavoriteRequest,
+    SetPhotoDateRequest,
+    TimelineDay,
+    TimelinePhoto,
+} from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
 export const timelineApi = picApi.injectEndpoints({
     endpoints: (builder) => ({
-        getTimelineDays: builder.query<TimelineDay[], void>({ query: () => ({ url: apiUrl("timeline/days") }), providesTags: ["Timeline"] }),
-        getTimelineDay: builder.query<TimelinePhoto[], string>({ query: (date) => ({ url: apiUrl(`timeline/days/${date}`) }), providesTags: ["Timeline"] }),
-        getGuessedPhotos: builder.query<GuessedPhoto[], void>({ query: () => ({ url: apiUrl("timeline/guessed") }), providesTags: ["Guessed"] }),
+        getTimelineDays: builder.query<TimelineDay[], void>({
+            query: () => ({ url: apiUrl("timeline/days") }),
+            providesTags: ["Timeline"],
+        }),
+        getTimelineDay: builder.query<TimelinePhoto[], string>({
+            query: (date) => ({ url: apiUrl(`timeline/days/${date}`) }),
+            providesTags: ["Timeline"],
+        }),
+        getGuessedPhotos: builder.query<GuessedPhoto[], void>({
+            query: () => ({ url: apiUrl("timeline/guessed") }),
+            providesTags: ["Guessed"],
+        }),
         setPhotoDate: builder.mutation<void, SetPhotoDateRequest>({
             query: (data) => ({ url: apiUrl("timeline/date"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed"],
         }),
-        getPhotoInfo: builder.query<PhotoInfo, number>({ query: (id) => ({ url: apiUrl(`photos/${id}/info`) }), providesTags: (_r, _e, id) => [{ type: "PhotoInfo", id }] }),
+        getPhotoInfo: builder.query<PhotoInfo, number>({
+            query: (id) => ({ url: apiUrl(`photos/${id}/info`) }),
+            providesTags: (_r, _e, id) => [{ type: "PhotoInfo", id }],
+        }),
         getFavorites: builder.query<TimelinePhoto[], void>({ query: () => ({ url: apiUrl("favorites") }), providesTags: ["Favorites"] }),
         setFavorite: builder.mutation<void, { id: number } & SetFavoriteRequest>({
             query: ({ id, favorite }) => ({ url: apiUrl(`photos/${id}/favorite`), method: "PUT", data: { favorite } }),
@@ -72,4 +101,27 @@ export const timelineApi = picApi.injectEndpoints({
     overrideExisting: false,
 });
 
-export const { useGetTimelineDaysQuery, useGetTimelineDayQuery, useGetPhotoInfoQuery, useGetGuessedPhotosQuery, useSetPhotoDateMutation, useGetFavoritesQuery, useSetFavoriteMutation, useSetCaptionMutation, useGetTagsQuery, useGetTaggedPhotosQuery, useAddTagMutation, useAddTagToPhotosMutation, useRemoveTagMutation, useGetAlbumsQuery, useGetAlbumQuery, useCreateAlbumMutation, useRenameAlbumMutation, useDeleteAlbumMutation, useAddAlbumPhotosMutation, useRemoveAlbumPhotoMutation, useSetAlbumCoverMutation, useSearchPhotosQuery } = timelineApi;
+export const {
+    useGetTimelineDaysQuery,
+    useGetTimelineDayQuery,
+    useGetPhotoInfoQuery,
+    useGetGuessedPhotosQuery,
+    useSetPhotoDateMutation,
+    useGetFavoritesQuery,
+    useSetFavoriteMutation,
+    useSetCaptionMutation,
+    useGetTagsQuery,
+    useGetTaggedPhotosQuery,
+    useAddTagMutation,
+    useAddTagToPhotosMutation,
+    useRemoveTagMutation,
+    useGetAlbumsQuery,
+    useGetAlbumQuery,
+    useCreateAlbumMutation,
+    useRenameAlbumMutation,
+    useDeleteAlbumMutation,
+    useAddAlbumPhotosMutation,
+    useRemoveAlbumPhotoMutation,
+    useSetAlbumCoverMutation,
+    useSearchPhotosQuery,
+} = timelineApi;

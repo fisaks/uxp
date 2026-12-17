@@ -34,7 +34,13 @@ export const TaggedPhotosPage = () => {
                     />
                 ))}
             </Box>
-            <Dialog open={!!enlarged} onClose={() => setEnlarged(null)} maxWidth={false} PaperProps={{ sx: { bgcolor: "black", m: 1 } }} container={portalContainer.current}>
+            <Dialog
+                open={!!enlarged}
+                onClose={() => setEnlarged(null)}
+                maxWidth={false}
+                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
+                container={portalContainer.current}
+            >
                 {enlarged && (
                     <img
                         src={apiUrl(`photos/${enlarged.id}/image/preview?v=${enlarged.sha256}`)}

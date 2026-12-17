@@ -4,7 +4,13 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiUrl } from "../../api/pic-urls";
-import { useDeleteAlbumMutation, useGetAlbumQuery, useRemoveAlbumPhotoMutation, useRenameAlbumMutation, useSetAlbumCoverMutation } from "../timeline/timeline.api";
+import {
+    useDeleteAlbumMutation,
+    useGetAlbumQuery,
+    useRemoveAlbumPhotoMutation,
+    useRenameAlbumMutation,
+    useSetAlbumCoverMutation,
+} from "../timeline/timeline.api";
 
 const TILE = 140;
 
@@ -44,7 +50,9 @@ export const AlbumPage = () => {
             )}
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The album does not exist any more, or could not be loaded</Alert>}
-            {data && !data.photos.length && <Alert severity="info">The album is empty. Add photos with the album button when you view a photo.</Alert>}
+            {data && !data.photos.length && (
+                <Alert severity="info">The album is empty. Add photos with the album button when you view a photo.</Alert>
+            )}
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: "2px" }}>
                 {data?.photos.map((p) => (
                     <img
@@ -64,7 +72,13 @@ export const AlbumPage = () => {
                     />
                 ))}
             </Box>
-            <Dialog open={!!enlarged} onClose={() => setEnlarged(null)} maxWidth={false} PaperProps={{ sx: { bgcolor: "black", m: 1 } }} container={portalContainer.current}>
+            <Dialog
+                open={!!enlarged}
+                onClose={() => setEnlarged(null)}
+                maxWidth={false}
+                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
+                container={portalContainer.current}
+            >
                 {enlarged && (
                     <>
                         <Box sx={{ display: "flex", justifyContent: "center", gap: 1, p: 1 }}>

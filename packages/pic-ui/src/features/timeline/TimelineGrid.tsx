@@ -13,15 +13,32 @@ const GAP = 2;
 const MIN_TILE = 120;
 const HEADER_HEIGHT = 40;
 
-const dayTitle = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+const dayTitle = (date: string) =>
+    new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 
-const TileRow = ({ row, tile, onOpen, selection }: { row: Extract<TimelineRow, { kind: "tiles" }>; tile: number; onOpen: (position: ViewerPosition) => void; selection: Selection }) => {
+const TileRow = ({
+    row,
+    tile,
+    onOpen,
+    selection,
+}: {
+    row: Extract<TimelineRow, { kind: "tiles" }>;
+    tile: number;
+    onOpen: (position: ViewerPosition) => void;
+    selection: Selection;
+}) => {
     const { data } = useGetTimelineDayQuery(row.date);
     const photos = data?.slice(row.from, row.to);
     return (
         <Box sx={{ display: "flex", gap: `${GAP}px`, height: tile, mb: `${GAP}px` }}>
             {Array.from({ length: row.to - row.from }, (_, i) => (
-                <PhotoTile key={i} photo={photos?.[i]} size={tile} selection={selection} onOpen={() => onOpen({ date: row.date, index: row.from + i })} />
+                <PhotoTile
+                    key={i}
+                    photo={photos?.[i]}
+                    size={tile}
+                    selection={selection}
+                    onOpen={() => onOpen({ date: row.date, index: row.from + i })}
+                />
             ))}
         </Box>
     );
@@ -37,7 +54,16 @@ const DayHeader = ({ date, count, selection }: { date: string; count: number; se
                 {dayTitle(date)} · {count}
             </Typography>
             {selection.active && data && (
-                <Button size="small" sx={{ py: 0, minWidth: 0 }} onClick={() => selection.setMany(data.map((p) => p.id), !allSelected)}>
+                <Button
+                    size="small"
+                    sx={{ py: 0, minWidth: 0 }}
+                    onClick={() =>
+                        selection.setMany(
+                            data.map((p) => p.id),
+                            !allSelected
+                        )
+                    }
+                >
                     {allSelected ? "Clear day" : "Select day"}
                 </Button>
             )}
@@ -93,15 +119,37 @@ export const TimelineGrid = () => {
 
     return (
         <Box ref={containerRef}>
-            <Box sx={{ position: "sticky", top: 0, zIndex: 2, bgcolor: "background.paper", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, py: 0.5 }}>
-                <Select size="small" MenuProps={{ container: portalContainer.current }} value={currentYear} onChange={(e) => jump(months.find((m) => m.startsWith(e.target.value)) ?? "")}>
+            <Box
+                sx={{
+                    position: "sticky",
+                    top: 0,
+                    zIndex: 2,
+                    bgcolor: "background.paper",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 1,
+                    py: 0.5,
+                }}
+            >
+                <Select
+                    size="small"
+                    MenuProps={{ container: portalContainer.current }}
+                    value={currentYear}
+                    onChange={(e) => jump(months.find((m) => m.startsWith(e.target.value)) ?? "")}
+                >
                     {years.map((y) => (
                         <MenuItem key={y} value={y}>
                             {y}
                         </MenuItem>
                     ))}
                 </Select>
-                <Select size="small" MenuProps={{ container: portalContainer.current }} value={currentMonth} onChange={(e) => jump(e.target.value)}>
+                <Select
+                    size="small"
+                    MenuProps={{ container: portalContainer.current }}
+                    value={currentMonth}
+                    onChange={(e) => jump(e.target.value)}
+                >
                     {monthsOfYear.map((m) => (
                         <MenuItem key={m} value={m}>
                             {new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: "long" })}

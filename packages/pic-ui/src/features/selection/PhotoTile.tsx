@@ -10,7 +10,17 @@ const MOVE_LIMIT = 10;
  * One thumbnail. Click opens (or toggles while selecting). A long press on touch, the check circle
  * (shown on hover, always while selecting) or Ctrl/Shift-click starts selecting, wherever you are in the grid.
  */
-export const PhotoTile = ({ photo, size, selection, onOpen }: { photo?: { id: number; sha256: string }; size: number; selection: Selection; onOpen: () => void }) => {
+export const PhotoTile = ({
+    photo,
+    size,
+    selection,
+    onOpen,
+}: {
+    photo?: { id: number; sha256: string };
+    size: number;
+    selection: Selection;
+    onOpen: () => void;
+}) => {
     const press = useRef<{ timer: number; x: number; y: number } | null>(null);
     const longPressed = useRef(false);
     const selected = !!photo && selection.ids.has(photo.id);
@@ -64,7 +74,22 @@ export const PhotoTile = ({ photo, size, selection, onOpen }: { photo?: { id: nu
                 else onOpen();
             }}
         >
-            {photo && <img src={apiUrl(`photos/${photo.id}/image/thumb?v=${photo.sha256}`)} alt="" loading="lazy" draggable={false} style={{ width: size, height: size, objectFit: "cover", display: "block", transform: selected ? "scale(0.88)" : "none", transition: "transform 0.1s" }} />}
+            {photo && (
+                <img
+                    src={apiUrl(`photos/${photo.id}/image/thumb?v=${photo.sha256}`)}
+                    alt=""
+                    loading="lazy"
+                    draggable={false}
+                    style={{
+                        width: size,
+                        height: size,
+                        objectFit: "cover",
+                        display: "block",
+                        transform: selected ? "scale(0.88)" : "none",
+                        transition: "transform 0.1s",
+                    }}
+                />
+            )}
             {photo && (
                 <Box
                     className="pic-check"

@@ -1,7 +1,13 @@
 import { Button, Menu, MenuItem, Paper } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
-import { useAddAlbumPhotosMutation, useAddTagToPhotosMutation, useCreateAlbumMutation, useGetAlbumsQuery, useGetTagsQuery } from "../timeline/timeline.api";
+import {
+    useAddAlbumPhotosMutation,
+    useAddTagToPhotosMutation,
+    useCreateAlbumMutation,
+    useGetAlbumsQuery,
+    useGetTagsQuery,
+} from "../timeline/timeline.api";
 
 /** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
 export const SelectionActionBar = ({ photoIds, onDone }: { photoIds: number[]; onDone: () => void }) => {
@@ -38,7 +44,20 @@ export const SelectionActionBar = ({ photoIds, onDone }: { photoIds: number[]; o
     return (
         <Paper
             elevation={8}
-            sx={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 1200, display: "flex", gap: 1, alignItems: "center", px: 2, py: 0.5, borderRadius: 8, maxWidth: "calc(100vw - 16px)" }}
+            sx={{
+                position: "fixed",
+                left: "50%",
+                transform: "translateX(-50%)",
+                bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: "calc(16px + env(safe-area-inset-bottom))" },
+                zIndex: 1200,
+                display: "flex",
+                gap: 1,
+                alignItems: "center",
+                px: 2,
+                py: 0.5,
+                borderRadius: 8,
+                maxWidth: "calc(100vw - 16px)",
+            }}
         >
             <b style={{ whiteSpace: "nowrap" }}>{photoIds.length} selected</b>
             <Button disabled={none} onClick={(e) => setTagAnchor(e.currentTarget)}>

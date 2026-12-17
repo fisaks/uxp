@@ -17,24 +17,34 @@ export const AlbumsPage = () => {
     };
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/">
-                Back to the photos
-            </Button>
             <Box sx={{ display: "flex", gap: 1, alignItems: "center", my: 1 }}>
-                <TextField size="small" label="New album" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} />
+                <TextField
+                    size="small"
+                    label="New album"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && create()}
+                />
                 <Button variant="contained" disabled={!name.trim()} onClick={create}>
                     Create
                 </Button>
             </Box>
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The albums could not be loaded</Alert>}
-            {data && !data.length && <Alert severity="info">No albums yet. Make one here, or from the album button when you view a photo.</Alert>}
+            {data && !data.length && (
+                <Alert severity="info">No albums yet. Make one here, or from the album button when you view a photo.</Alert>
+            )}
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {data?.map((a) => (
                     <Card key={a.id} sx={{ width: 160 }}>
                         <CardActionArea component={Link} to={`/albums/${a.id}`}>
                             {a.cover ? (
-                                <CardMedia component="img" height={160} image={apiUrl(`photos/${a.cover.id}/image/thumb?v=${a.cover.sha256}`)} alt="" />
+                                <CardMedia
+                                    component="img"
+                                    height={160}
+                                    image={apiUrl(`photos/${a.cover.id}/image/thumb?v=${a.cover.sha256}`)}
+                                    alt=""
+                                />
                             ) : (
                                 <Box sx={{ height: 160, bgcolor: "action.hover" }} />
                             )}

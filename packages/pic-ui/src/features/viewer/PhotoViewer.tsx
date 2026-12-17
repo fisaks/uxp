@@ -12,7 +12,19 @@ import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
-import { useAddAlbumPhotosMutation, useAddTagMutation, useCreateAlbumMutation, useGetAlbumsQuery, useRemoveAlbumPhotoMutation, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTagsQuery, useRemoveTagMutation, useSetCaptionMutation, useSetFavoriteMutation } from "../timeline/timeline.api";
+import {
+    useAddAlbumPhotosMutation,
+    useAddTagMutation,
+    useCreateAlbumMutation,
+    useGetAlbumsQuery,
+    useRemoveAlbumPhotoMutation,
+    useGetPhotoInfoQuery,
+    useGetTimelineDayQuery,
+    useGetTagsQuery,
+    useRemoveTagMutation,
+    useSetCaptionMutation,
+    useSetFavoriteMutation,
+} from "../timeline/timeline.api";
 
 export type ViewerPosition = { date: string; index: number };
 
@@ -34,7 +46,10 @@ const InfoPanel = ({ photoId }: { photoId: number }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     if (!data) return null;
     const rows: [string, string][] = [
-        ["Taken", `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : data.takenAtSource === "manual" ? " (set by hand)" : ""}`],
+        [
+            "Taken",
+            `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : data.takenAtSource === "manual" ? " (set by hand)" : ""}`,
+        ],
         ["Camera", data.cameraModel ?? "-"],
         ["Size", data.width && data.height ? `${data.width} × ${data.height}` : "-"],
         ["File", `${formatSize(data.size)}, ${data.mimeType}`],
@@ -122,7 +137,13 @@ const TagBar = ({ photoId }: { photoId: number }) => {
     return (
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, px: 2, py: 0.5, bgcolor: "rgba(0,0,0,0.7)" }}>
             {data.tags.map((t) => (
-                <Chip key={t.id} label={t.name} size="small" onDelete={() => void removeTag({ id: photoId, tagId: t.id })} sx={{ color: "common.white" }} />
+                <Chip
+                    key={t.id}
+                    label={t.name}
+                    size="small"
+                    onDelete={() => void removeTag({ id: photoId, tagId: t.id })}
+                    sx={{ color: "common.white" }}
+                />
             ))}
             <Autocomplete
                 freeSolo
@@ -188,7 +209,12 @@ const FavoriteButton = ({ photoId }: { photoId: number }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setFavorite] = useSetFavoriteMutation();
     return (
-        <IconButton sx={{ color: "common.white" }} disabled={!data} onClick={() => void setFavorite({ id: photoId, favorite: !data?.favorite })} aria-label="Favorite">
+        <IconButton
+            sx={{ color: "common.white" }}
+            disabled={!data}
+            onClick={() => void setFavorite({ id: photoId, favorite: !data?.favorite })}
+            aria-label="Favorite"
+        >
             {data?.favorite ? <FavoriteIcon color="error" /> : <FavoriteBorderIcon />}
         </IconButton>
     );
@@ -244,9 +270,24 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
     }, [next?.photo, previous?.photo]);
 
     return (
-        <Dialog fullScreen open disableEnforceFocus container={portalContainer.current} onClose={onClose} PaperProps={{ sx: { bgcolor: "common.black" } }}>
+        <Dialog
+            fullScreen
+            open
+            disableEnforceFocus
+            container={portalContainer.current}
+            onClose={onClose}
+            PaperProps={{ sx: { bgcolor: "common.black" } }}
+        >
             <Box
-                sx={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", touchAction: "pan-y" }}
+                sx={{
+                    position: "relative",
+                    width: "100%",
+                    height: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    touchAction: "pan-y",
+                }}
                 onTouchStart={(e) => (touchStartX.current = e.touches[0].clientX)}
                 onTouchEnd={(e) => {
                     if (touchStartX.current === null) return;
@@ -256,12 +297,25 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                     else if (dx >= SWIPE_PX) goPrevious();
                 }}
             >
-                {photo && <img key={photo.id} src={previewUrl(photo)} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />}
+                {photo && (
+                    <img
+                        key={photo.id}
+                        src={previewUrl(photo)}
+                        alt=""
+                        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                    />
+                )}
                 <Box sx={{ position: "absolute", top: 0, right: 0, display: "flex", p: 1 }}>
                     {photo && <FavoriteButton photoId={photo.id} />}
                     {photo && <AlbumButton photoId={photo.id} />}
                     {photo && (
-                        <IconButton sx={{ color: "common.white" }} component="a" href={apiUrl(`photos/${photo.id}/original`)} target="_blank" aria-label="Open the original">
+                        <IconButton
+                            sx={{ color: "common.white" }}
+                            component="a"
+                            href={apiUrl(`photos/${photo.id}/original`)}
+                            target="_blank"
+                            aria-label="Open the original"
+                        >
                             <DownloadIcon />
                         </IconButton>
                     )}
@@ -273,12 +327,20 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
                     </IconButton>
                 </Box>
                 {previous && (
-                    <IconButton sx={{ position: "absolute", left: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }} onClick={goPrevious} aria-label="Previous">
+                    <IconButton
+                        sx={{ position: "absolute", left: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
+                        onClick={goPrevious}
+                        aria-label="Previous"
+                    >
                         <ChevronLeftIcon fontSize="large" />
                     </IconButton>
                 )}
                 {next && (
-                    <IconButton sx={{ position: "absolute", right: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }} onClick={goNext} aria-label="Next">
+                    <IconButton
+                        sx={{ position: "absolute", right: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
+                        onClick={goNext}
+                        aria-label="Next"
+                    >
                         <ChevronRightIcon fontSize="large" />
                     </IconButton>
                 )}

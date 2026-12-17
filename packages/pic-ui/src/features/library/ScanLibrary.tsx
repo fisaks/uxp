@@ -14,8 +14,16 @@ export const ScanLibrary: React.FC = () => {
 
     return (
         <Box sx={{ p: { xs: 1, sm: 0 }, pb: 1 }}>
-            <Button onClick={() => void scanLibrary()} disabled={scanning} startIcon={scanning ? <CircularProgress size={18} /> : <RefreshIcon />}>
-                {known ? `Scanning the photos... ${state.done} of ${state.total}` : scanning ? "Scanning the photos..." : "Scan the photos again"}
+            <Button
+                onClick={() => void scanLibrary()}
+                disabled={scanning}
+                startIcon={scanning ? <CircularProgress size={18} /> : <RefreshIcon />}
+            >
+                {known
+                    ? `Scanning the photos... ${state.done} of ${state.total}`
+                    : scanning
+                      ? "Scanning the photos..."
+                      : "Scan the photos again"}
             </Button>
             {known && <LinearProgress variant="determinate" value={(state.done / state.total) * 100} sx={{ mt: 1 }} />}
             {!scanning && state?.error && <Alert severity="error">The scan failed: {state.error}</Alert>}

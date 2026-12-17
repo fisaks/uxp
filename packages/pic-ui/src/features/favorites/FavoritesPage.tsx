@@ -2,7 +2,6 @@ import { Alert, Box, Button, CircularProgress, Dialog } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import { TimelinePhoto } from "@pic/common";
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
 import { apiUrl } from "../../api/pic-urls";
 import { useGetFavoritesQuery } from "../timeline/timeline.api";
 
@@ -15,9 +14,6 @@ export const FavoritesPage = () => {
     const portalContainer = usePortalContainerRef();
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/">
-                Back to the photos
-            </Button>
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The favorites could not be loaded</Alert>}
             {data && !data.length && <Alert severity="info">No favorites yet. Press the heart when you view a photo.</Alert>}
@@ -33,7 +29,13 @@ export const FavoritesPage = () => {
                     />
                 ))}
             </Box>
-            <Dialog open={!!enlarged} onClose={() => setEnlarged(null)} maxWidth={false} PaperProps={{ sx: { bgcolor: "black", m: 1 } }} container={portalContainer.current}>
+            <Dialog
+                open={!!enlarged}
+                onClose={() => setEnlarged(null)}
+                maxWidth={false}
+                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
+                container={portalContainer.current}
+            >
                 {enlarged && (
                     <img
                         src={apiUrl(`photos/${enlarged.id}/image/preview?v=${enlarged.sha256}`)}

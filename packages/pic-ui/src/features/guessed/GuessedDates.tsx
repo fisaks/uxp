@@ -38,8 +38,8 @@ export const GuessedDates = () => {
 
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/">
-                Back to the photos
+            <Button component={Link} to="/library">
+                Back to the library
             </Button>
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The photos could not be loaded</Alert>}
@@ -47,7 +47,19 @@ export const GuessedDates = () => {
             {data && !data.length && <Alert severity="success">No photo has a guessed date.</Alert>}
             {!!data?.length && (
                 <>
-                    <Box sx={{ position: "sticky", top: 0, zIndex: 2, bgcolor: "background.paper", display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center", py: 1 }}>
+                    <Box
+                        sx={{
+                            position: "sticky",
+                            top: 0,
+                            zIndex: 2,
+                            bgcolor: "background.paper",
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 1,
+                            alignItems: "center",
+                            py: 1,
+                        }}
+                    >
                         <TextField type="date" size="small" value={date} onChange={(e) => setDate(e.target.value)} />
                         <Button variant="contained" disabled={!selected.size || !date || saving} onClick={() => void apply()}>
                             Set date on {selected.size} selected
@@ -59,19 +71,47 @@ export const GuessedDates = () => {
                         return (
                             <Box key={folder} sx={{ mb: 2 }}>
                                 <Box sx={{ display: "flex", alignItems: "center" }}>
-                                    <Checkbox checked={all} indeterminate={!all && ids.some((id) => selected.has(id))} onChange={(e) => toggle(ids, e.target.checked)} />
+                                    <Checkbox
+                                        checked={all}
+                                        indeterminate={!all && ids.some((id) => selected.has(id))}
+                                        onChange={(e) => toggle(ids, e.target.checked)}
+                                    />
                                     <Typography variant="subtitle2" sx={{ wordBreak: "break-all" }}>
                                         {folder} · {photos.length}
                                     </Typography>
                                 </Box>
                                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: "2px" }}>
                                     {photos.map((p) => (
-                                        <Box key={p.id} sx={{ position: "relative", width: TILE, height: TILE, cursor: "pointer", outline: selected.has(p.id) ? "3px solid" : "none", outlineColor: "primary.main", outlineOffset: -3 }} onClick={() => toggle([p.id], !selected.has(p.id))}>
-                                            <img src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)} alt="" loading="lazy" style={{ width: TILE, height: TILE, objectFit: "cover", display: "block" }} />
+                                        <Box
+                                            key={p.id}
+                                            sx={{
+                                                position: "relative",
+                                                width: TILE,
+                                                height: TILE,
+                                                cursor: "pointer",
+                                                outline: selected.has(p.id) ? "3px solid" : "none",
+                                                outlineColor: "primary.main",
+                                                outlineOffset: -3,
+                                            }}
+                                            onClick={() => toggle([p.id], !selected.has(p.id))}
+                                        >
+                                            <img
+                                                src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}
+                                                alt=""
+                                                loading="lazy"
+                                                style={{ width: TILE, height: TILE, objectFit: "cover", display: "block" }}
+                                            />
                                             <IconButton
                                                 size="small"
                                                 aria-label="Enlarge"
-                                                sx={{ position: "absolute", right: 2, bottom: 2, bgcolor: "rgba(0,0,0,0.5)", color: "common.white", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
+                                                sx={{
+                                                    position: "absolute",
+                                                    right: 2,
+                                                    bottom: 2,
+                                                    bgcolor: "rgba(0,0,0,0.5)",
+                                                    color: "common.white",
+                                                    "&:hover": { bgcolor: "rgba(0,0,0,0.7)" },
+                                                }}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setEnlarged(p);
@@ -87,7 +127,13 @@ export const GuessedDates = () => {
                     })}
                 </>
             )}
-            <Dialog open={!!enlarged} onClose={() => setEnlarged(null)} maxWidth={false} PaperProps={{ sx: { bgcolor: "black", m: 1 } }} container={portalContainer.current}>
+            <Dialog
+                open={!!enlarged}
+                onClose={() => setEnlarged(null)}
+                maxWidth={false}
+                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
+                container={portalContainer.current}
+            >
                 {enlarged && (
                     <img
                         src={apiUrl(`photos/${enlarged.id}/image/preview?v=${enlarged.sha256}`)}
