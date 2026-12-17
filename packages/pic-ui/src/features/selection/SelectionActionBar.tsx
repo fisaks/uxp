@@ -1,10 +1,12 @@
 import CloseIcon from "@mui/icons-material/Close";
+import DeselectIcon from "@mui/icons-material/Deselect";
+import SelectAllIcon from "@mui/icons-material/SelectAll";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import HeartBrokenIcon from "@mui/icons-material/HeartBroken";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
-import { Box, Button, Chip, Menu, MenuItem, Paper } from "@mui/material";
+import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, Tooltip } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { ReactNode, useState } from "react";
 import {
@@ -72,7 +74,20 @@ export type BarMoreItem = { label: string; onClick: () => void; disabled?: boole
 export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album")[] };
 
 /** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
-export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: number[]; onDone: () => void; extras?: BarExtras }) => {
+export const SelectionActionBar = ({
+    photoIds,
+    onDone,
+    extras,
+    allSelected,
+    onToggleAll,
+}: {
+    photoIds: number[];
+    onDone: () => void;
+    extras?: BarExtras;
+    /** With `onToggleAll`: shows a select-all / deselect-all button next to the count. */
+    allSelected?: boolean;
+    onToggleAll?: () => void;
+}) => {
     const { data: albums } = useGetAlbumsQuery();
     const { data: favorites } = useGetFavoritesQuery();
     const [setFavorites] = useSetFavoritesMutation();
@@ -141,12 +156,24 @@ export const SelectionActionBar = ({ photoIds, onDone, extras }: { photoIds: num
                 onClick={onDone}
                 sx={{ mr: 0.5, fontWeight: "bold", height: { xs: 32, sm: 40 }, fontSize: { sm: 16 }, borderRadius: 20 }}
             />
+            {onToggleAll && (
+                <Tooltip title={allSelected ? "Deselect all" : "Select all"} slotProps={{ popper: { container: portalContainer.current } }}>
+                    <IconButton aria-label={allSelected ? "Deselect all" : "Select all"} onClick={onToggleAll} sx={{ mr: 0.5 }}>
+                        {allSelected ? <DeselectIcon /> : <SelectAllIcon />}
+                    </IconButton>
+                </Tooltip>
+            )}
             <Box sx={{ display: "flex", justifyContent: "flex-start", gap: { md: 1 }, overflowX: "auto" }}>
                 {!extras?.hide?.includes("tag") && (
                     <BarAction label="Tag" icon={<LocalOfferOutlinedIcon />} disabled={none} onClick={() => setTagging(true)} />
                 )}
                 {!extras?.hide?.includes("album") && (
-                    <BarAction label="Album" icon={<PhotoAlbumOutlinedIcon />} disabled={none} onClick={(e) => setAlbumAnchor(e.currentTarget)} />
+                    <BarAction
+                        label="Album"
+                        icon={<PhotoAlbumOutlinedIcon />}
+                        disabled={none}
+                        onClick={(e) => setAlbumAnchor(e.currentTarget)}
+                    />
                 )}
                 <BarAction
                     label={allFavorite ? "Unfavorite" : "Favorite"}

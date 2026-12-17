@@ -1,14 +1,13 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import { Alert, Box, CircularProgress } from "@mui/material";
 import React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { useAlbumActions } from "./useAlbumActions";
 import { PhotoGrid } from "../selection/PhotoGrid";
 import { BarAction } from "../selection/SelectionActionBar";
 import {
-    useDeleteAlbumMutation,
     useGetAlbumQuery,
     useRemoveAlbumPhotoMutation,
-    useRenameAlbumMutation,
     useSetAlbumCoverMutation,
 } from "../timeline/timeline.api";
 
@@ -17,33 +16,13 @@ export const AlbumPage = () => {
     const id = Number(useParams().id);
     const navigate = useNavigate();
     const { data, isLoading, isError } = useGetAlbumQuery(id);
-    const [renameAlbum] = useRenameAlbumMutation();
-    const [deleteAlbum] = useDeleteAlbumMutation();
     const [removePhoto] = useRemoveAlbumPhotoMutation();
     const [setCover] = useSetAlbumCoverMutation();
 
-    const rename = () => {
-        const name = window.prompt("New name of the album", data?.album.name)?.trim();
-        if (name && name !== data?.album.name) void renameAlbum({ id, name });
-    };
-    const remove = async () => {
-        if (!window.confirm(`Delete the album "${data?.album.name}"? The photos stay in the library.`)) return;
-        await deleteAlbum(id).unwrap();
-        navigate("/albums");
-    };
+    const { entries, dialogs } = useAlbumActions(() => navigate("/albums"));
 
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/albums">
-                All albums
-            </Button>
-            {data && <b>{data.album.name}</b>}
-            {data && <Button onClick={rename}>Rename</Button>}
-            {data && (
-                <Button color="error" onClick={() => void remove()}>
-                    Delete
-                </Button>
-            )}
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The album does not exist any more, or could not be loaded</Alert>}
             {data && !data.photos.length && (
@@ -52,6 +31,12 @@ export const AlbumPage = () => {
             {data && (
                 <PhotoGrid
                     photos={data.photos}
+                    header={{
+                        title: data.album.name,
+                        subtitle: `${data.photos.length} photos`,
+                        backTo: "/albums",
+                        menu: entries(data.album),
+                    }}
                     markedId={data.album.coverPhotoId}
                     extraActions={(ids, done) => ({
                         hide: ["album"], // already in an album
@@ -79,6 +64,7 @@ export const AlbumPage = () => {
                     })}
                 />
             )}
+            {dialogs}
         </Box>
     );
 };

@@ -2,12 +2,15 @@ import { Alert, Box, Button, Card, CardActionArea, CardContent, CardMedia, Circu
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../../api/pic-urls";
+import { ItemMenuButton } from "../../common/ItemMenu";
 import { useCreateAlbumMutation, useGetAlbumsQuery } from "../timeline/timeline.api";
+import { useAlbumActions } from "./useAlbumActions";
 
 /** Every album as a tile with its cover, and a field to make a new one. */
 export const AlbumsPage = () => {
     const { data, isLoading, isError } = useGetAlbumsQuery();
     const [createAlbum] = useCreateAlbumMutation();
+    const { entries, dialogs } = useAlbumActions();
     const [name, setName] = useState("");
     const create = () => {
         const text = name.trim();
@@ -36,7 +39,7 @@ export const AlbumsPage = () => {
             )}
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {data?.map((a) => (
-                    <Card key={a.id} sx={{ width: 160 }}>
+                    <Card key={a.id} sx={{ width: 160, position: "relative" }}>
                         <CardActionArea component={Link} to={`/albums/${a.id}`}>
                             {a.cover ? (
                                 <CardMedia
@@ -55,9 +58,16 @@ export const AlbumsPage = () => {
                                 </Typography>
                             </CardContent>
                         </CardActionArea>
+                        <ItemMenuButton
+                            items={entries(a)}
+                            label={`Menu for ${a.name}`}
+                            size="small"
+                            sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
+                        />
                     </Card>
                 ))}
             </Box>
+            {dialogs}
         </Box>
     );
 };

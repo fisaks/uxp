@@ -1,7 +1,8 @@
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
-import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import { Alert, Box, CircularProgress } from "@mui/material";
 import React from "react";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { useTagActions } from "./useTagActions";
 import { PhotoGrid } from "../selection/PhotoGrid";
 import { BarAction } from "../selection/SelectionActionBar";
 import { useGetTaggedPhotosQuery, useUntagPhotosMutation } from "../timeline/timeline.api";
@@ -10,18 +11,17 @@ import { useGetTaggedPhotosQuery, useUntagPhotosMutation } from "../timeline/tim
 export const TaggedPhotosPage = () => {
     const id = Number(useParams().id);
     const { data, isLoading, isError } = useGetTaggedPhotosQuery(id);
+    const navigate = useNavigate();
+    const { entries, dialogs } = useTagActions(() => navigate("/tags"));
     const [untag] = useUntagPhotosMutation();
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/tags">
-                All tags
-            </Button>
-            {data && <b>{data.tag.name}</b>}
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The tag has no photos any more, or could not be loaded</Alert>}
             {data && (
                 <PhotoGrid
                     photos={data.photos}
+                    header={{ title: data.tag.name, subtitle: `${data.photos.length} photos`, backTo: "/tags", menu: entries(data.tag) }}
                     extraActions={(ids, done) => ({
                         hide: ["tag"], // these photos are already tagged
                         visible: (
@@ -37,6 +37,7 @@ export const TaggedPhotosPage = () => {
                     })}
                 />
             )}
+            {dialogs}
         </Box>
     );
 };

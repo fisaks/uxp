@@ -1,7 +1,8 @@
-import { Box, Button } from "@mui/material";
+import { Box } from "@mui/material";
 import { TimelinePhoto } from "@pic/common";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
+import { PageHeader, PageHeaderProps } from "../../common/PageHeader";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
 import { PhotoTile } from "./PhotoTile";
 import { BarExtras, SelectionActionBar } from "./SelectionActionBar";
@@ -18,10 +19,12 @@ export const PhotoGrid = ({
     photos,
     markedId,
     extraActions,
+    header,
 }: {
     photos: TimelinePhoto[];
     markedId?: number | null;
     extraActions?: (ids: number[], done: () => void) => BarExtras;
+    header?: PageHeaderProps;
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
@@ -55,16 +58,11 @@ export const PhotoGrid = ({
     // A photo that leaves the list (removed from the album) must not stay selected.
     const ids = Array.from(selection.ids).filter((id) => photos.some((p) => p.id === id));
     const done = selection.clear;
+    const allSelected = photos.length > 0 && ids.length === photos.length;
 
     return (
         <Box ref={containerRef}>
-            {photos.length > 0 && (
-                <Box sx={{ display: "flex", justifyContent: "flex-end", py: 0.5 }}>
-                    {!selection.active && (
-                        <Button onClick={selection.start}>Select</Button>
-                    )}
-                </Box>
-            )}
+            <PageHeader {...header} selection={photos.length ? { active: selection.active, onStart: selection.start } : undefined} />
             {width > 0 && (
                 <Virtuoso
                     useWindowScroll
@@ -75,7 +73,11 @@ export const PhotoGrid = ({
                             {photos.slice(from, from + columns).map((p, i) => (
                                 <Box
                                     key={p.id}
-                                    sx={{ outline: markedId === p.id ? "3px solid" : "none", outlineColor: "primary.main", outlineOffset: -3 }}
+                                    sx={{
+                                        outline: markedId === p.id ? "3px solid" : "none",
+                                        outlineColor: "primary.main",
+                                        outlineOffset: -3,
+                                    }}
                                 >
                                     <PhotoTile photo={p} size={tile} selection={selection} onOpen={() => setViewing(from + i)} />
                                 </Box>
@@ -85,7 +87,18 @@ export const PhotoGrid = ({
                 />
             )}
             {selection.active && (
-                <SelectionActionBar photoIds={ids} onDone={done} extras={extraActions?.(ids, done)} />
+                <SelectionActionBar
+                    photoIds={ids}
+                    onDone={done}
+                    extras={extraActions?.(ids, done)}
+                    allSelected={allSelected}
+                    onToggleAll={() =>
+                        selection.setMany(
+                            photos.map((p) => p.id),
+                            !allSelected
+                        )
+                    }
+                />
             )}
             {viewing !== null && photos[viewing] && (
                 <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={() => setViewing(null)} />

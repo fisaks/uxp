@@ -16,7 +16,10 @@ export const TagPicker = ({ photoIds, onClose, onDone }: { photoIds: number[]; o
     /** Takes comma separated names into the chosen list and returns the new list. */
     const commit = (value: string): string[] => {
         const next = [...chosen];
-        for (const t of value.split(",").map((x) => x.trim()).filter(Boolean)) {
+        for (const t of value
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)) {
             if (!next.some((c) => c.toLowerCase() === t.toLowerCase())) next.push(t);
         }
         setChosen(next);
