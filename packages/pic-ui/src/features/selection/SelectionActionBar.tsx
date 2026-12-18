@@ -19,6 +19,7 @@ import {
     useRestorePhotosMutation,
     useTrashPhotosMutation,
 } from "../timeline/timeline.api";
+import { PromptDialog } from "../../common/PromptDialog";
 import { useDismissUndo, useUndo } from "../../common/UndoProvider";
 import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
@@ -117,6 +118,7 @@ export const SelectionActionBar = ({
     const rotate = useRotate();
     const portalContainer = usePortalContainerRef();
     const [tagging, setTagging] = useState(false);
+    const [namingAlbum, setNamingAlbum] = useState(false);
     const [albumAnchor, setAlbumAnchor] = useState<HTMLElement | null>(null);
     const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
     const none = photoIds.length === 0;
@@ -151,10 +153,8 @@ export const SelectionActionBar = ({
         await addPhotos({ id: albumId, photoIds }).unwrap();
         onDone();
     };
-    const addToNewAlbum = async () => {
-        setAlbumAnchor(null);
-        const name = window.prompt("Name of the new album")?.trim();
-        if (!name) return;
+    const addToNewAlbum = async (name: string) => {
+        setNamingAlbum(false);
         const album = await createAlbum({ name }).unwrap();
         await addToAlbum(album.id);
     };
@@ -288,8 +288,12 @@ export const SelectionActionBar = ({
                             {a.name}
                         </MenuItem>
                     ))}
-                    <MenuItem onClick={() => void addToNewAlbum()}>New album…</MenuItem>
+                    <MenuItem onClick={() => {
+                            setAlbumAnchor(null);
+                            setNamingAlbum(true);
+                        }}>New album…</MenuItem>
                 </Menu>
+                {namingAlbum && <PromptDialog title="New album" label="Name of the album" btnConfirm="Create" onSubmit={(name) => void addToNewAlbum(name)} onCancel={() => setNamingAlbum(false)} />}
             </Paper>
         </>
     );

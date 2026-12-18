@@ -29,6 +29,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useRotate } from "../selection/useRotate";
+import { PromptDialog } from "../../common/PromptDialog";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
@@ -257,11 +258,10 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
     const [createAlbum] = useCreateAlbumMutation();
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [naming, setNaming] = useState(false);
     const inAlbum = (id: number) => !!data?.albums.some((a) => a.id === id);
-    const create = async () => {
-        setAnchor(null);
-        const name = window.prompt("Name of the new album")?.trim();
-        if (!name) return;
+    const create = async (name: string) => {
+        setNaming(false);
         const album = await createAlbum({ name }).unwrap();
         void addPhotos({ id: album.id, photoIds: [photoId] });
     };
@@ -291,8 +291,16 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
                         {a.name}
                     </MenuItem>
                 ))}
-                <MenuItem onClick={() => void create()}>New album…</MenuItem>
+                <MenuItem
+                    onClick={() => {
+                        setAnchor(null);
+                        setNaming(true);
+                    }}
+                >
+                    New album…
+                </MenuItem>
             </Menu>
+            {naming && <PromptDialog title="New album" label="Name of the album" btnConfirm="Create" onSubmit={(name) => void create(name)} onCancel={() => setNaming(false)} />}
         </>
     );
 };
