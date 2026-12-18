@@ -4,7 +4,7 @@ module.exports = createAppConfig({
     dir: __dirname,
     id: "pic",
     name: "uxp-pic",
-    pages: ["index"],
+    pages: ["index", "health"],
     aliasAjv: false,
     copyStatic: false,
 });

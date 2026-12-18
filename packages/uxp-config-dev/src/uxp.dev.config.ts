@@ -17,7 +17,7 @@ export default defineConfig({
         { name: "uxp-demo", baseUrl: REMOTE_HOST_DEMO, config: { contextPath: "/demo", mainEntry: "index.html" } },
         { name: "AUD", baseUrl: REMOTE_HOST_AUD, config: { contextPath: "/aud", mainEntry: "index.html", systemEntry: "system.html", healthEntry: "health.html" } },
         { name: "VID", baseUrl: REMOTE_HOST_VID, config: { contextPath: "/vid", mainEntry: "index.html", systemEntry: "system.html", healthEntry: "health.html", settingsEntry: "settings.html", settingsLabel: "Video" } },
-        { name: "PIC", baseUrl: REMOTE_HOST_PIC, config: { contextPath: "/pic", mainEntry: "index.html" } },
+        { name: "PIC", baseUrl: REMOTE_HOST_PIC, config: { contextPath: "/pic", mainEntry: "index.html", healthEntry: "health.html" } },
         { name: "UHN", baseUrl: REMOTE_HOST_UHN, config: {
             contextPath: "/uhn", mainEntry: "index.html",
             healthEntry: "health.html", systemEntry: "system.html",

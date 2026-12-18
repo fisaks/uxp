@@ -1,3 +1,4 @@
+import { PicTrashStatus } from "@pic/common";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { lstat, realpath, unlink } from "fs/promises";
@@ -20,6 +21,28 @@ const ignoreMissing = (error: unknown) => {
 /** Deleting trashed photos for good: the original, its cached images and the database row (tags, albums and favorites follow the row). */
 class TrashService {
     private timer?: NodeJS.Timeout;
+    private purgeError: string | null = null;
+
+    /** Size and age of the Trash and the state of the clean-up, for the health check. */
+    async getStatus(): Promise<PicTrashStatus> {
+        const row = await photoRepo()
+            .createQueryBuilder("photo")
+            .withDeleted()
+            .select("COUNT(*)", "count")
+            .addSelect("COALESCE(SUM(photo.size), 0)", "bytes")
+            .addSelect("MIN(photo.deletedAt)", "oldest")
+            .where("photo.deletedAt IS NOT NULL")
+            .getRawOne<{ count: string; bytes: string; oldest: Date | null }>();
+        return {
+            count: Number(row?.count ?? 0),
+            bytes: Number(row?.bytes ?? 0),
+            oldestDeletedAt: row?.oldest ? DateTime.fromJSDate(new Date(row.oldest)).toISO() : null,
+            retentionDays: picConfig.trashRetentionDays,
+            warnCount: picConfig.trashWarnCount,
+            warnBytes: picConfig.trashWarnBytes,
+            purgeError: this.purgeError,
+        };
+    }
 
     /**
      * The file of a photo, only when it is a plain file inside the library root. A path that leaves the root, or goes through a symlink
@@ -92,8 +115,14 @@ class TrashService {
         if (this.timer) return;
         const run = () =>
             this.purgeExpired().then(
-                (count) => count && AppLogger.info(undefined, { message: `[Trash] Clean-up deleted ${count} photos that were over ${picConfig.trashRetentionDays} days in the Trash` }),
-                (error) => AppLogger.error(undefined, { message: "[Trash] The clean-up failed", error }),
+                (count) => {
+                    this.purgeError = null;
+                    if (count) AppLogger.info(undefined, { message: `[Trash] Clean-up deleted ${count} photos that were over ${picConfig.trashRetentionDays} days in the Trash` });
+                },
+                (error) => {
+                    this.purgeError = error instanceof Error ? error.message : String(error);
+                    AppLogger.error(undefined, { message: "[Trash] The clean-up failed", error });
+                },
             );
         setTimeout(run, FIRST_RUN_DELAY_MS).unref();
         this.timer = setInterval(run, DAY_MS);

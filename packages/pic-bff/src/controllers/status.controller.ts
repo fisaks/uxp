@@ -1,6 +1,7 @@
-import { Route } from "@uxp/bff-common";
+import { Route, UseQueryRunner } from "@uxp/bff-common";
 import { PicStatus } from "@pic/common";
 import { accessSync, constants } from "fs";
+import { trashService } from "../library/trash.service";
 import { picConfig } from "../pic.config";
 
 const mediaRootAvailable = (): boolean => {
@@ -18,7 +19,8 @@ const mediaRootAvailable = (): boolean => {
 
 export class StatusController {
     @Route("get", "/status", { authenticate: true })
+    @UseQueryRunner()
     async getStatus(): Promise<PicStatus> {
-        return { mediaRootAvailable: mediaRootAvailable() };
+        return { mediaRootAvailable: mediaRootAvailable(), trash: await trashService.getStatus() };
     }
 }
