@@ -15,9 +15,6 @@ import {
     Button,
     Chip,
     Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
     Menu,
     MenuItem,
     TextField,
@@ -30,6 +27,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useRotate } from "../selection/useRotate";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
+import { HelpDialog } from "../../common/HelpDialog";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
@@ -415,36 +413,9 @@ const DESKTOP_HELP = [
     "Esc: close",
 ];
 
-/** Help for the gestures and keys; the list for the kind of device in use comes first (touch screens usually have no keyboard). */
-const ViewerHelp = ({ onClose }: { onClose: () => void }) => {
-    const portalContainer = usePortalContainerRef();
-    const touchFirst = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-    const sections: [string, string[]][] = [
-        ["Touch screen", TOUCH_HELP],
-        ["Mouse and keyboard", DESKTOP_HELP],
-    ];
-    if (!touchFirst) sections.reverse();
-    return (
-        <Dialog open onClose={onClose} container={portalContainer.current} disableEnforceFocus>
-            <DialogTitle>Viewing photos</DialogTitle>
-            <DialogContent>
-                {sections.map(([title, lines]) => (
-                    <Box key={title} sx={{ mb: 1.5 }}>
-                        <Typography variant="subtitle2">{title}</Typography>
-                        {lines.map((l) => (
-                            <Typography key={l} variant="body2">
-                                {l}
-                            </Typography>
-                        ))}
-                    </Box>
-                ))}
-            </DialogContent>
-            <DialogActions>
-                <Button onClick={onClose}>Close</Button>
-            </DialogActions>
-        </Dialog>
-    );
-};
+const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
+    <HelpDialog title="Viewing photos" sections={{ touch: TOUCH_HELP, desktop: DESKTOP_HELP }} onClose={onClose} />
+);
 
 /** Delete: the photo goes to the Trash at once, Undo (same snackbar as the grids) brings it back. */
 const DeleteButton = ({ photoId }: { photoId: number }) => {
@@ -456,7 +427,7 @@ const DeleteButton = ({ photoId }: { photoId: number }) => {
         <TooltipIconButton
             tooltip="Move to the Trash"
             tooltipPortal={portalContainer}
-            sx={{ color: "common.white" }}
+            sx={{ color: "error.main" }}
             onClick={async () => {
                 await trashPhotos({ photoIds: [photoId] }).unwrap();
                 showUndo("Moved 1 to the Trash", () => restorePhotos({ photoIds: [photoId] }).unwrap());
@@ -691,14 +662,6 @@ const ViewerFrame = ({
                         <MoreVertIcon />
                     </TooltipIconButton>
                     <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)} container={portalContainer.current}>
-                        <MenuItem
-                            onClick={() => {
-                                setShowHelp(true);
-                                setMenuAnchor(null);
-                            }}
-                        >
-                            How to use
-                        </MenuItem>
                         {photo && !inTrash && [
                             <MenuItem
                                 key="left"
@@ -729,6 +692,14 @@ const ViewerFrame = ({
                                 Open the original
                             </MenuItem>
                         )}
+                        <MenuItem
+                            onClick={() => {
+                                setShowHelp(true);
+                                setMenuAnchor(null);
+                            }}
+                        >
+                            How to use
+                        </MenuItem>
                     </Menu>
                 </Box>
                 {(

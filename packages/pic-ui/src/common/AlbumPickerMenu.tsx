@@ -1,4 +1,5 @@
-import { Box, Menu, MenuItem, TextField } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import { Box, Divider, ListItemIcon, Menu, MenuItem, TextField } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useRef, useState } from "react";
 
@@ -7,7 +8,7 @@ type Album = { id: number; name: string };
 /** From this many albums the menu gets a filter field. */
 const FILTER_FROM = 12;
 
-/** Menu to pick an album. "New album…" stays on top, and from FILTER_FROM albums a filter field does too, so neither scrolls away in a long list. `checked` ticks the albums that already hold the photo. */
+/** Menu to pick an album. the filter field (from FILTER_FROM albums) and "New album…" stay on top, so neither scrolls away in a long list. `checked` ticks the albums that already hold the photo. */
 export const AlbumPickerMenu = ({
     anchor,
     albums,
@@ -34,10 +35,10 @@ export const AlbumPickerMenu = ({
             open={!!anchor}
             onClose={onClose}
             container={portalContainer.current}
-            slotProps={{ transition: { onEntered: () => input.current?.focus(), onExited: () => setFilter("") } }}
+            // No dark-mode elevation tint: the sticky top part has the plain paper colour, so the tint would make it a different shade than the list.
+            slotProps={{ paper: { sx: { backgroundImage: "none" } }, list: { sx: { pt: 0 } }, transition: { onEntered: () => input.current?.focus(), onExited: () => setFilter("") } }}
         >
-            <Box sx={{ position: "sticky", top: 0, bgcolor: "background.paper", zIndex: 1 }}>
-                <MenuItem onClick={onNew}>New album…</MenuItem>
+            <Box sx={{ position: "sticky", top: 0, bgcolor: "background.paper", zIndex: 1, pt: 1 }}>
                 {filterable && (
                     <Box sx={{ px: 2, pb: 1 }}>
                         <TextField
@@ -51,6 +52,13 @@ export const AlbumPickerMenu = ({
                         />
                     </Box>
                 )}
+                <MenuItem onClick={onNew} sx={{ color: "primary.main" }}>
+                    <ListItemIcon sx={{ color: "inherit", minWidth: 32 }}>
+                        <AddIcon fontSize="small" />
+                    </ListItemIcon>
+                    New album…
+                </MenuItem>
+                <Divider />
             </Box>
             {shown?.map((a) => (
                 <MenuItem key={a.id} selected={checked?.(a.id)} onClick={() => onPick(a)}>

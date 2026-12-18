@@ -2,8 +2,9 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ChecklistIcon from "@mui/icons-material/Checklist";
 import { Box, IconButton, Typography } from "@mui/material";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
-import React, { ReactNode } from "react";
+import React, { ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
+import { HelpDialog } from "./HelpDialog";
 import { ItemMenuButton, MenuEntry } from "./ItemMenu";
 
 /** What a page with selectable photos hands to its header (the Select button). */
@@ -28,9 +29,29 @@ export type PageHeaderProps = {
 // The UXP app bar is fixed at the top of the screen (Toolbar height: 56 px, 64 px from `sm`), so the header sticks right under it.
 const APP_BAR = { xs: 56, sm: 64 };
 
+const GRID_HELP = {
+    touch: [
+        "Tap a photo: open it",
+        "Long-press a photo: start selecting (while selecting: select everything from the last photo you picked up to this one)",
+        "While selecting, tap photos to add or remove them",
+        "The tick button at the top also starts selecting",
+        "The number at the left of the bar cancels the selection",
+    ],
+    desktop: [
+        "Click a photo: open it",
+        "Click the circle in the corner of a photo, or Ctrl-click: select it (while selecting, a plain click does too)",
+        "Shift-click: select everything between the last photo you picked and this one",
+        "The tick button at the top also starts selecting",
+        "Esc: cancel the selection",
+    ],
+};
+
 /** One slim row, kept in view while scrolling: back arrow, title with a small subtitle, select, ⋯ menu. */
 export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: PageHeaderProps) => {
     const portalContainer = usePortalContainerRef();
+    const [showHelp, setShowHelp] = useState(false);
+    // "How to use" is the last entry of every page with a grid.
+    const entries: MenuEntry[] = [...(menu ?? []), { label: "How to use", onClick: () => setShowHelp(true) }];
     return (
         <Box
             sx={{ position: "sticky", top: APP_BAR, zIndex: 2, bgcolor: "background.default", mx: { xs: -1, sm: 0 }, px: { xs: 1, sm: 0 } }}
@@ -59,8 +80,9 @@ export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: 
                         <ChecklistIcon />
                     </TooltipIconButton>
                 )}
-                {!!menu?.length && <ItemMenuButton items={menu} label="More" edge="end" />}
+                <ItemMenuButton items={entries} label="More" edge="end" />
             </Box>
+            {showHelp && <HelpDialog title="Selecting photos" sections={GRID_HELP} onClose={() => setShowHelp(false)} />}
         </Box>
     );
 };
