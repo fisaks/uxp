@@ -17,6 +17,7 @@ import {
     useTheme,
 } from "@mui/material";
 import React from "react";
+import { APP_BAR } from "../../common/PageHeader";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 
 const TABS = [
@@ -45,7 +46,7 @@ export const PicShell = ({ children }: { children: React.ReactNode }) => {
     if (desktop) {
         return (
             <Box sx={{ display: "flex", alignItems: "flex-start" }}>
-                <List component="nav" sx={{ width: 180, flexShrink: 0, position: "sticky", top: 8 }}>
+                <List component="nav" sx={{ width: 180, flexShrink: 0, position: "sticky", top: { xs: APP_BAR.xs + 8, sm: APP_BAR.sm + 8 } }}>
                     {TABS.map((t) => (
                         <ListItemButton key={t.path} selected={t.path === active} onClick={() => navigate(t.path)}>
                             <ListItemIcon sx={{ minWidth: 40, color: "primary.main" }}>{t.icon}</ListItemIcon>

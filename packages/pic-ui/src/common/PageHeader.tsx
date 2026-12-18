@@ -27,7 +27,7 @@ export type PageHeaderProps = {
 };
 
 // The UXP app bar is fixed at the top of the screen (Toolbar height: 56 px, 64 px from `sm`), so the header sticks right under it.
-const APP_BAR = { xs: 56, sm: 64 };
+export const APP_BAR = { xs: 56, sm: 64 };
 
 const GRID_HELP = {
     touch: [

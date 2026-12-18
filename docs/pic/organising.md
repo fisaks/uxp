@@ -33,6 +33,8 @@ An album is a named, hand-picked set of photos, also shared. A photo can be in m
   photos stay in the library.
 - `POST /api/albums/:id/photos` `{ photoIds }` adds, `DELETE /api/albums/:id/photos/:photoId` removes one.
 - The cover is the chosen photo (`PUT /api/albums/:id/cover`), otherwise the first by date.
+- On the Albums page one field filters the tiles by name; a name no album has gets a Create button (a + button on a phone,
+  Enter works too). The Tags page has a filter only: a tag is made on a photo, never on its own.
 
 ## Rotate
 
