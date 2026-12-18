@@ -28,9 +28,9 @@ const TABS = [
     { path: "/library", label: "Library", icon: <LibraryIcon /> },
 ];
 
-/** Which tab is lit: the one whose path the page is under (an album page lights Albums). The guessed-dates page lives under Library. */
+/** Which tab is lit: the one whose path the page is under (an album page lights Albums). The guessed-dates and Trash pages live under Library. */
 const activePath = (pathname: string) => {
-    if (pathname.startsWith("/guessed")) return "/library";
+    if (pathname.startsWith("/guessed") || pathname.startsWith("/trash")) return "/library";
     const found = TABS.filter((t) => t.path !== "/").find((t) => matchPath({ path: t.path, end: false }, pathname));
     return found?.path ?? "/";
 };

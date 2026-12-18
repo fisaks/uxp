@@ -115,6 +115,7 @@ class TagService {
         const rows = await tagRepo()
             .createQueryBuilder("t")
             .innerJoin(PhotoTagEntity, "pt", "pt.tagId = t.id")
+            .innerJoin(PhotoEntity, "p", "p.id = pt.photoId AND p.deletedAt IS NULL") // a tag on trashed photos only is not listed
             .select(["t.id AS id", "t.name AS name", "COUNT(*) AS count"])
             .groupBy("t.id")
             .addGroupBy("t.name")

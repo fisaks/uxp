@@ -50,12 +50,12 @@ class ScanService {
         PicServerWebSocketManager.getInstance().broadcastToTopic(LIBRARY_TOPIC, { action: "library_state", success: true, payload: this.getState() });
     }
 
-    /** New and changed files (path, size or mtime differs) are read; the rest is left as it is. Rows of vanished files are kept. */
+    /** New and changed files (path, size or mtime differs) are read; the rest is left as it is. Rows of vanished files are kept. Trashed photos are known too (withDeleted), so a scan neither adds them a second time nor brings them back: a saved row keeps its deletedAt. */
     private async scan(): Promise<void> {
         const root = picConfig.mediaRoot;
         if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
         const onDisk = await listPhotos(root);
-        const rows = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true, takenAt: true, takenAtSource: true } }));
+        const rows = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { id: true, relPath: true, size: true, fileMtimeMs: true, takenAt: true, takenAtSource: true }, withDeleted: true }));
         const known = new Map(rows.map((p) => [p.relPath, p]));
         const onDiskSet = new Set(onDisk);
         this.state.missing = [...known.keys()].filter((relPath) => !onDiskSet.has(relPath)).length;

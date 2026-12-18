@@ -1,5 +1,5 @@
-import { PhotoInfo, TimelinePhoto } from "@pic/common";
-import { In } from "typeorm";
+import { PhotoInfo, TimelinePhoto, TrashContent } from "@pic/common";
+import { In, IsNull, Not } from "typeorm";
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
@@ -12,9 +12,9 @@ import { tagService } from "./tag.service";
 import { picConfig } from "../pic.config";
 
 class PhotoService {
-    /** The photo and where its file lies; throws NOT_FOUND when there is no such photo or no library folder. */
-    async findPhoto(id: number): Promise<{ photo: PhotoEntity; file: string }> {
-        const photo = await photoRepo().findOneBy({ id });
+    /** The photo and where its file lies; throws NOT_FOUND when there is no such photo or no library folder. A photo in the Trash is found only with `inTrash`. */
+    async findPhoto(id: number, inTrash = false): Promise<{ photo: PhotoEntity; file: string }> {
+        const photo = await photoRepo().findOne({ where: { id }, withDeleted: inTrash });
         if (!photo || !picConfig.mediaRoot) {
             throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such photo", params: { resource: "photo" } });
         }
@@ -73,6 +73,27 @@ class PhotoService {
             const p = byId.get(id);
             return p ? [{ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }] : [];
         });
+    }
+
+    /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */
+    async trash(photoIds: number[]): Promise<void> {
+        await photoRepo().createQueryBuilder().softDelete().where("id IN (:...photoIds) AND deletedAt IS NULL", { photoIds }).execute();
+        updatePhotos(photoIds);
+    }
+
+    /** Takes photos out of the Trash; their tags, albums and favorites are as they were. */
+    async restore(photoIds: number[]): Promise<void> {
+        await photoRepo().createQueryBuilder().restore().where("id IN (:...photoIds) AND deletedAt IS NOT NULL", { photoIds }).execute();
+        updatePhotos(photoIds);
+    }
+
+    /** The Trash, the last deleted first. */
+    async getTrash(): Promise<TrashContent> {
+        const photos = await photoRepo().find({ withDeleted: true, where: { deletedAt: Not(IsNull()) }, order: { deletedAt: "DESC", id: "DESC" } });
+        return {
+            retentionDays: picConfig.trashRetentionDays,
+            photos: photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()!, deletedAt: p.deletedAt!.toISO()!, size: p.size })),
+        };
     }
 
     /** The photos one user has hearted, oldest first. */

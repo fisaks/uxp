@@ -12,6 +12,7 @@ import { UndoProvider } from "./common/UndoProvider";
 import { PicShell } from "./features/nav/PicShell";
 import { useGetStatusQuery } from "./features/status/status.api";
 import { SearchPage } from "./features/search/SearchPage";
+import { TrashPage } from "./features/trash/TrashPage";
 import { TagsPage } from "./features/tags/TagsPage";
 import { TaggedPhotosPage } from "./features/tags/TaggedPhotosPage";
 import { TimelineGrid } from "./features/timeline/TimelineGrid";
@@ -35,6 +36,7 @@ export const PicBody = () => (
                     <Routes>
                         <Route path="/" element={<HomePage />} />
                         <Route path="/library" element={<LibraryPage />} />
+                        <Route path="/trash" element={<TrashPage />} />
                         <Route path="/guessed" element={<GuessedDates />} />
                         <Route path="/favorites" element={<FavoritesPage />} />
                         <Route path="/albums" element={<AlbumsPage />} />

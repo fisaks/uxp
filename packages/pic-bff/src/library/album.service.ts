@@ -41,7 +41,10 @@ class AlbumService {
     }
 
     private async summarize(album: AlbumEntity): Promise<AlbumSummary> {
-        const count = await albumPhotoRepo().countBy({ albumId: album.id });
+        const count = await photoRepo()
+            .createQueryBuilder("p")
+            .innerJoin(AlbumPhotoEntity, "ap", "ap.photoId = p.id AND ap.albumId = :albumId", { albumId: album.id })
+            .getCount(); // not albumPhotoRepo().countBy: links of trashed photos stay
         const cover = (album.coverPhotoId ? await photoRepo().findOneBy({ id: album.coverPhotoId }) : null) ?? (await this.firstPhoto(album.id));
         return { id: album.id, name: album.name, count, cover: cover ? { id: cover.id, sha256: cover.sha256 } : null };
     }

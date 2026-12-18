@@ -13,7 +13,7 @@ export class PhotoController {
     @Route("get", "/photos/:id/image/:size", { authenticate: true, schema: PhotoImageParamsSchema })
     @UseQueryRunner()
     async getImage(req: FastifyRequest<{ Params: PhotoImageParams }>, reply: FastifyReply) {
-        const { photo, file } = await photoService.findPhoto(req.params.id);
+        const { photo, file } = await photoService.findPhoto(req.params.id, true); // the Trash page shows trashed photos too
         const image = await ensureDerived(file, photo.sha256, req.params.size);
         reply.header("Content-Type", "image/webp");
         reply.header("Cache-Control", `private, max-age=${ONE_YEAR_SECONDS}, immutable`);
@@ -60,7 +60,7 @@ export class PhotoController {
     @Route("get", "/photos/:id/original", { authenticate: true, schema: PhotoIdParamsSchema })
     @UseQueryRunner()
     async getOriginal(req: FastifyRequest<{ Params: PhotoIdParams }>, reply: FastifyReply) {
-        const { photo, file } = await photoService.findPhoto(req.params.id);
+        const { photo, file } = await photoService.findPhoto(req.params.id, true); // the Trash page shows trashed photos too
         reply.header("Content-Type", photo.mimeType);
         reply.header("Cache-Control", "private, max-age=86400");
         return reply.send(createReadStream(file));

@@ -8,6 +8,11 @@ type Undo = { message: string; undo: () => Promise<unknown> | void };
 
 const UndoContext = createContext<(message: string, undo: Undo["undo"]) => void>(() => undefined);
 
+const DismissContext = createContext<() => void>(() => undefined);
+
+/** Closes the Undo at once; the selection bar does it when it opens, since both live at the bottom of the screen. */
+export const useDismissUndo = () => useContext(DismissContext);
+
 /** `showUndo("Removed 5", undoFn)` after an action ran: shows the message with an Undo button for a few seconds; Undo calls `undoFn` (the opposite request). A new one replaces the old. */
 export const useUndo = () => useContext(UndoContext);
 
@@ -26,6 +31,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
         setOpen(true);
     }, []);
     const value = useMemo(() => show, [show]);
+    const dismiss = useCallback(() => setOpen(false), []);
 
     useEffect(() => {
         if (!open) return;
@@ -40,54 +46,56 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
 
     return (
         <UndoContext.Provider value={value}>
-            {children}
-            <Snackbar
-                open={open}
-                autoHideDuration={null}
-                onMouseEnter={() => (paused.current = true)}
-                onMouseLeave={() => (paused.current = false)}
-                message={
-                    <>
-                        {current?.message}
-                        {/* The bar along the bottom edge shrinks while the Undo is still possible. */}
-                        <Box
-                            sx={{
-                                position: "absolute",
-                                left: 0,
-                                bottom: 0,
-                                height: 3,
-                                bgcolor: "primary.main",
-                                width: `${Math.max(0, remaining / HIDE_MS) * 100}%`,
+            <DismissContext.Provider value={dismiss}>
+                {children}
+                <Snackbar
+                    open={open}
+                    autoHideDuration={null}
+                    onMouseEnter={() => (paused.current = true)}
+                    onMouseLeave={() => (paused.current = false)}
+                    message={
+                        <>
+                            {current?.message}
+                            {/* The bar along the bottom edge shrinks while the Undo is still possible. */}
+                            <Box
+                                sx={{
+                                    position: "absolute",
+                                    left: 0,
+                                    bottom: 0,
+                                    height: 3,
+                                    bgcolor: "primary.main",
+                                    width: `${Math.max(0, remaining / HIDE_MS) * 100}%`,
+                                }}
+                            />
+                        </>
+                    }
+                    // Where the selection bar floats too: the Undo closes when a selection starts (useDismissUndo).
+                    sx={{
+                        "& .MuiSnackbarContent-root": {
+                            bgcolor: "background.paper",
+                            color: "text.primary",
+                            backgroundImage: "none",
+                            border: 1,
+                            borderColor: "divider",
+                            position: "relative",
+                            overflow: "hidden",
+                        },
+                        bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: 24 },
+                    }}
+                    action={
+                        <Button
+                            color="primary"
+                            size="small"
+                            onClick={() => {
+                                setOpen(false);
+                                void Promise.resolve(current?.undo()).catch(() => undefined);
                             }}
-                        />
-                    </>
-                }
-                // Above the phone tab bar (the selection bar has closed by now).
-                sx={{
-                    "& .MuiSnackbarContent-root": {
-                        bgcolor: "background.paper",
-                        color: "text.primary",
-                        backgroundImage: "none",
-                        border: 1,
-                        borderColor: "divider",
-                        position: "relative",
-                        overflow: "hidden",
-                    },
-                    bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: 24 },
-                }}
-                action={
-                    <Button
-                        color="primary"
-                        size="small"
-                        onClick={() => {
-                            setOpen(false);
-                            void Promise.resolve(current?.undo()).catch(() => undefined);
-                        }}
-                    >
-                        Undo
-                    </Button>
-                }
-            />
+                        >
+                            Undo
+                        </Button>
+                    }
+                />
+            </DismissContext.Provider>
         </UndoContext.Provider>
     );
 };

@@ -2,11 +2,12 @@ import { PhotoDateSource } from "@pic/common";
 import { luxonTransformer } from "@uxp/bff-common";
 import { naiveDateTimeTransformer } from "../naive-datetime.transformer";
 import { DateTime } from "luxon";
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+import { Column, CreateDateColumn, DeleteDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 @Entity("photos")
 @Index("IDX_PHOTOS_TAKEN_AT", ["takenAt", "id"])
 @Index("IDX_PHOTOS_SHA256", ["sha256"])
+@Index("IDX_PHOTOS_DELETED_AT", ["deletedAt"])
 export class PhotoEntity {
     constructor(init?: Partial<PhotoEntity>) {
         Object.assign(this, init);
@@ -56,6 +57,13 @@ export class PhotoEntity {
     /** Written in the app. A rescan must not touch it. */
     @Column({ type: "text", nullable: true })
     caption!: string | null;
+
+    /**
+     * When the photo was moved to the Trash; null = in the library. A soft delete: TypeORM leaves such rows out of every find and query
+     * unless `withDeleted` is given, so only the scanner and the Trash read them. Tag and album links stay, Restore brings everything back.
+     */
+    @DeleteDateColumn({ type: "timestamp", nullable: true, transformer: luxonTransformer })
+    deletedAt!: DateTime | null;
 
     @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
     createdAt!: DateTime;

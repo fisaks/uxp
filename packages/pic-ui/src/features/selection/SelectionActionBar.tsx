@@ -1,4 +1,5 @@
 import CloseIcon from "@mui/icons-material/Close";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import DeselectIcon from "@mui/icons-material/Deselect";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
@@ -8,15 +9,17 @@ import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import { Box, Button, Chip, Menu, MenuItem, Paper } from "@mui/material";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
-import React, { ReactNode, useState } from "react";
+import React, { ReactNode, useEffect, useState } from "react";
 import {
     useAddAlbumPhotosMutation,
     useCreateAlbumMutation,
     useGetAlbumsQuery,
     useGetFavoritesQuery,
     useSetFavoritesMutation,
+    useRestorePhotosMutation,
+    useTrashPhotosMutation,
 } from "../timeline/timeline.api";
-import { useUndo } from "../../common/UndoProvider";
+import { useDismissUndo, useUndo } from "../../common/UndoProvider";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
 
@@ -48,6 +51,7 @@ export const BarAction = ({
                 py: 0.25,
                 lineHeight: 1.1,
                 textTransform: "none",
+                color: color === "error" ? "error.main" : undefined,
                 bgcolor: "transparent",
                 boxShadow: "none",
                 "&:hover": { bgcolor: "action.hover" },
@@ -63,7 +67,13 @@ export const BarAction = ({
             color={color}
             disabled={disabled}
             onClick={onClick}
-            sx={{ display: { xs: "none", md: "inline-flex" }, bgcolor: "transparent", boxShadow: "none", whiteSpace: "nowrap" }}
+            sx={{
+                display: { xs: "none", md: "inline-flex" },
+                color: color === "error" ? "error.main" : undefined,
+                bgcolor: "transparent",
+                boxShadow: "none",
+                whiteSpace: "nowrap",
+            }}
         >
             {label}
         </Button>
@@ -73,7 +83,10 @@ export const BarAction = ({
 export type BarMoreItem = { label: string; onClick: () => void; disabled?: boolean };
 
 /** What a page adds to the bar: extra visible buttons, rare actions (under "More" on a phone, inline from `md` up), and default buttons it does not want. */
-export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album")[] };
+export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album" | "favorite" | "delete")[];
+    /** Puts Trash under More instead of in the bar (pages that already have a "remove from here" action, so the two are not mixed up). */
+    trashInMore?: boolean;
+};
 
 /** Floats at the bottom of the screen while selecting, so the actions are in reach wherever you have scrolled to. */
 export const SelectionActionBar = ({
@@ -93,9 +106,13 @@ export const SelectionActionBar = ({
     const { data: albums } = useGetAlbumsQuery();
     const { data: favorites } = useGetFavoritesQuery();
     const showUndo = useUndo();
+    const dismissUndo = useDismissUndo();
+    useEffect(dismissUndo, [dismissUndo]); // the bar takes the place of the Undo
     const [setFavorites] = useSetFavoritesMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
+    const [trashPhotos] = useTrashPhotosMutation();
+    const [restorePhotos] = useRestorePhotosMutation();
     const portalContainer = usePortalContainerRef();
     const [tagging, setTagging] = useState(false);
     const [albumAnchor, setAlbumAnchor] = useState<HTMLElement | null>(null);
@@ -110,6 +127,16 @@ export const SelectionActionBar = ({
         onDone();
         if (allFavorite) showUndo(`Removed ${ids.length} from favorites`, () => setFavorites({ photoIds: ids, favorite: true }).unwrap());
     };
+
+    // No confirm: the photos only go to the Trash, and Undo (or the Trash page) brings them back.
+    const moveToTrash = async () => {
+        const ids = photoIds;
+        await trashPhotos({ photoIds: ids }).unwrap();
+        onDone();
+        showUndo(`Moved ${ids.length} to the Trash`, () => restorePhotos({ photoIds: ids }).unwrap());
+    };
+
+    const moreItems: BarMoreItem[] = [...(extras?.more ?? []), ...(extras?.trashInMore ? [{ label: "Move to Trash", disabled: none, onClick: () => void moveToTrash() }] : [])];
 
     const addToAlbum = async (albumId: number) => {
         setAlbumAnchor(null);
@@ -185,14 +212,19 @@ export const SelectionActionBar = ({
                             onClick={(e) => setAlbumAnchor(e.currentTarget)}
                         />
                     )}
-                    <BarAction
-                        label={allFavorite ? "Unfavorite" : "Favorite"}
-                        icon={allFavorite ? <HeartBrokenIcon /> : <FavoriteBorderIcon />}
-                        disabled={none}
-                        onClick={() => void toggleFavorite()}
-                    />
+                    {!extras?.hide?.includes("favorite") && (
+                        <BarAction
+                            label={allFavorite ? "Unfavorite" : "Favorite"}
+                            icon={allFavorite ? <HeartBrokenIcon /> : <FavoriteBorderIcon />}
+                            disabled={none}
+                            onClick={() => void toggleFavorite()}
+                        />
+                    )}
                     {extras?.visible}
-                    {extras?.more?.map((m) => (
+                    {!extras?.hide?.includes("delete") && !extras?.trashInMore && (
+                        <BarAction label="Trash" icon={<DeleteOutlineIcon />} color="error" disabled={none} onClick={() => void moveToTrash()} />
+                    )}
+                    {moreItems.map((m) => (
                         <Button
                             key={m.label}
                             disabled={m.disabled}
@@ -207,7 +239,7 @@ export const SelectionActionBar = ({
                             {m.label}
                         </Button>
                     ))}
-                    {!!extras?.more?.length && (
+                    {!!moreItems.length && (
                         <Box sx={{ display: { xs: "flex", md: "none" } }}>
                             <BarAction
                                 label="More"
@@ -219,7 +251,7 @@ export const SelectionActionBar = ({
                     )}
                 </Box>
                 <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)} container={portalContainer.current}>
-                    {extras?.more?.map((m) => (
+                    {moreItems.map((m) => (
                         <MenuItem
                             key={m.label}
                             disabled={m.disabled}

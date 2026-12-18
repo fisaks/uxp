@@ -16,7 +16,9 @@ import {
     SetFavoriteRequest,
     SetFavoritesRequest,
     UntagPhotosRequest,
+    PhotoIdsRequest,
     SetPhotoDateRequest,
+    TrashContent,
     TimelineDay,
     TimelinePhoto,
 } from "@pic/common";
@@ -117,6 +119,19 @@ export const timelineApi = picApi.injectEndpoints({
             query: (q) => ({ url: apiUrl("photos/search"), params: { q } }),
             providesTags: ["Timeline", "Tags", "Albums", "PhotoInfo"],
         }),
+        getTrash: builder.query<TrashContent, void>({ query: () => ({ url: apiUrl("trash") }), providesTags: ["Trash"] }),
+        trashPhotos: builder.mutation<void, PhotoIdsRequest>({
+            query: (data) => ({ url: apiUrl("photos/trash"), method: "POST", data }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
+        }),
+        restorePhotos: builder.mutation<void, PhotoIdsRequest>({
+            query: (data) => ({ url: apiUrl("trash/restore"), method: "POST", data }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
+        }),
+        purgePhotos: builder.mutation<void, PhotoIdsRequest>({
+            query: (data) => ({ url: apiUrl("trash/purge"), method: "POST", data }),
+            invalidatesTags: ["Trash"],
+        }),
         setCaption: builder.mutation<void, { id: number } & SetCaptionRequest>({
             query: ({ id, caption }) => ({ url: apiUrl(`photos/${id}/caption`), method: "PUT", data: { caption } }),
             invalidatesTags: (_r, _e, { id }) => [{ type: "PhotoInfo", id }],
@@ -153,4 +168,8 @@ export const {
     useRemoveAlbumPhotoMutation,
     useSetAlbumCoverMutation,
     useSearchPhotosQuery,
+    useGetTrashQuery,
+    useTrashPhotosMutation,
+    useRestorePhotosMutation,
+    usePurgePhotosMutation,
 } = timelineApi;

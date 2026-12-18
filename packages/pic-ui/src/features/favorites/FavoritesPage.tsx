@@ -11,7 +11,7 @@ export const FavoritesPage = () => {
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The favorites could not be loaded</Alert>}
             {data && !data.length && <Alert severity="info">No favorites yet. Press the heart when you view a photo.</Alert>}
-            {data && <PhotoGrid photos={data} header={{ title: "Favorites", subtitle: `${data.length} photos` }} />}
+            {data && <PhotoGrid photos={data} header={{ title: "Favorites", subtitle: `${data.length} photos` }} extraActions={() => ({ trashInMore: true })} />}
         </Box>
     );
 };

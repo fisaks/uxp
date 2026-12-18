@@ -7,6 +7,8 @@ export const picConfig = {
     mediaRoot: process.env.PIC_MEDIA_ROOT || undefined,
     /** Where thumbnails and previews are kept. They can always be made again from the originals, so losing this folder costs only time. */
     cacheDir: process.env.PIC_CACHE_DIR || path.join(os.tmpdir(), "pic-cache"),
+    /** Days a photo stays in the Trash before the daily clean-up deletes it for good. 0 turns the clean-up off: the Trash only grows. */
+    trashRetentionDays: Number(process.env.PIC_TRASH_RETENTION_DAYS ?? 30),
     /** Time zone of the camera clocks: EXIF times have no zone, so this is the zone they are read in. */
     timezone: process.env.PIC_TIMEZONE || "Europe/Helsinki",
 };

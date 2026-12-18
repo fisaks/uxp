@@ -27,6 +27,7 @@ export const TaggedPhotosPage = () => {
                     header={{ title: data.tag.name, subtitle: `${data.photos.length} photos`, backTo: "/tags", menu: entries(data.tag) }}
                     extraActions={(ids, done) => ({
                         hide: ["tag"], // these photos are already tagged
+                        trashInMore: true,
                         visible: (
                             <BarAction
                                 label="Untag"

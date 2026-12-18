@@ -1,4 +1,4 @@
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import RemoveCircleOutlineIcon from "@mui/icons-material/RemoveCircleOutline";
 import { Alert, Box, CircularProgress } from "@mui/material";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -44,11 +44,11 @@ export const AlbumPage = () => {
                     markedId={data.album.coverPhotoId}
                     extraActions={(ids, done) => ({
                         hide: ["album"], // already in an album
+                        trashInMore: true,
                         visible: (
                             <BarAction
                                 label="Remove"
-                                icon={<DeleteOutlineIcon />}
-                                color="error"
+                                icon={<RemoveCircleOutlineIcon />}
                                 disabled={!ids.length}
                                 onClick={() => {
                                     void Promise.all(ids.map((photoId) => removePhoto({ id, photoId }).unwrap())).then(() => {
