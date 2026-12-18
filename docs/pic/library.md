@@ -9,12 +9,15 @@
 | `PIC_MEDIA_ROOT` | no | The folder that holds the photos. Without it the library is empty. |
 | `PIC_TIMEZONE` | no | The time zone of the camera clocks, an IANA name. Default `Europe/Helsinki`. |
 | `PIC_CACHE_DIR` | no | Where thumbnails and previews are kept. They can always be made again, so losing the folder costs only time. Without it a folder in the temporary directory is used. |
+| `PIC_TRASH_RETENTION_DAYS` | no | Days a photo stays in the Trash. Default 30, 0 keeps them for ever. See [Organising](./organising.md#trash). |
+| `PIC_TRASH_WARN_COUNT`, `PIC_TRASH_WARN_MB` | no | The health check warns when the Trash holds more photos (default 50) or megabytes (default 500) than this. |
+| `MEILI_URL` | no | Meilisearch, for [search](./search.md). Without it the search is off and the rest works. |
 
 `exiftool` must be installed on the host (Debian and Ubuntu: `libimage-exiftool-perl`).
 
 ## The files
 
-- The media folder is read-only for PIC: nothing is written to the photos, and tags are never written back into them.
+- PIC never changes a photo file: tags, captions, albums, dates and turns live in the database only. The one exception is emptying the [Trash](./organising.md#trash), which deletes the file.
 - Layout: `YYYY/YYYY_MM_DD/photo.jpg`. Photos without a usable date go in `Undated/<source>/`. The layout is a
   convention, not a rule: the scanner reads any folder structure, and the date comes from the photo, not from the folder.
 - Listed: `.jpg`, `.jpeg`, `.tif`, `.tiff`. Skipped: hidden files and folders and every other file type.
@@ -52,29 +55,34 @@ reading and the BFF turns it back into a real moment, so dates sent to the brows
 
 ## Thumbnails and previews
 
-Made with sharp, rotated by EXIF orientation, as WebP, fitting inside a square:
+Made with sharp, as WebP (the full size as JPEG), first by EXIF orientation and then by the turn the user gave the photo
+([Rotate](./organising.md#rotate)):
 
 | Size | Fits inside | Used for |
 |---|---|---|
-| `thumb` | 400 px | the timeline |
+| `thumb` | 400 px | the grids |
 | `preview` | 1600 px | the viewer |
+| `full` | not resized | zoom in the viewer. An unturned photo sends the original file; a turned one a JPEG made once and kept |
 
-The file is `<PIC_CACHE_DIR>/<size>/<first 2 hex of hash>/<sha256>.webp`, so a changed photo gets a new file.
-They are made when first asked for; `POST /api/library/prefetch` (state with `GET`) makes all of them in the
-background. `GET /api/photos/:id/image/:size?v=<sha256>` answers with `Cache-Control: private, max-age=1y, immutable`;
-the `v` parameter is what keeps the browser cache correct. The original is `GET /api/photos/:id/original`.
+The file is `<PIC_CACHE_DIR>/<size>/<first 2 hex of hash>/<sha256>.webp`, with `_r90`, `_r180` or `_r270` before the
+extension for a turned photo. They are made when first asked for; `POST /api/library/prefetch` (state with `GET`) makes
+all thumbnails and previews in the background. `GET /api/photos/:id/image/:size?v=<version>` answers with
+`Cache-Control: private, max-age=1y, immutable`. The `v` parameter is what keeps the browser cache correct: it is the
+file hash, followed by `-r90` and so on for a turned photo, so turning a photo gives it new URLs. The server does not
+read `v`; it only has to be there. The file as stored is `GET /api/photos/:id/original`.
 
-## Timeline and viewer
+## Timeline
 
 - `GET /api/timeline/days` lists every day with its photo count, newest first. `GET /api/timeline/days/:date` lists the
   photos of one day, oldest first.
 - The page is a virtualized grid: the rows are made from the counts alone, and the photos of a day are fetched when
-  its rows come into view. A year and a month selection at the top jumps to a month and follows the scroll.
-- A click opens the viewer: the preview full screen, arrow keys and swipe to the next and previous photo (across day
-  borders), the neighbours loaded in advance, an information panel (path, date and where it came from, camera, size),
-  and a link to the original.
+  its rows come into view.
+- A month button opens a picker (year and month) that jumps there, and a scrub bar at the right edge, with a tick for
+  each year, drags through the whole library. The day at the top is remembered for the browser tab, so a reload or
+  coming back to the page lands in the same place.
+
+The grid, the viewer and the other pages are described in [The app](./app.md).
 
 ## Not built yet
 
-Zoom in the viewer, a link or back-button state for the open photo, tags, albums, search, upload from a phone, slideshow
-and casting.
+Upload from a phone, download of a selection, sharing, slideshow and casting, places on a map.

@@ -1,7 +1,8 @@
 # PIC Documentation
 
-PIC is the photo remote app. It reads a folder of photos into a database and shows them on a timeline, one day at a
-time, with a full-screen viewer.
+PIC is the photo remote app. It reads a folder of photos into a database and shows them on a timeline, in a full-screen
+viewer, and lets the house tag, caption, favorite, sort into albums, turn, search and delete them. The files are never
+changed.
 
 These are internal notes on how it works and how it is set up. Field-level behaviour is documented in the code.
 
@@ -9,7 +10,10 @@ These are internal notes on how it works and how it is set up. Field-level behav
 
 ## Documents
 
-- [Photo library](./library.md): the folder, settings, dates, the scanner, thumbnails and previews, the timeline and the viewer
+- [Photo library](./library.md): the folder, settings, dates, the scanner, thumbnails and previews, the timeline
+- [Organising](./organising.md): favorites, captions, tags, albums, rotate and the Trash
+- [Search](./search.md): what is searched, the query syntax (words, phrases, OR, minus), suggestions
+- [The app](./app.md): the pages, the photo grid and selection, the viewer
 
 ---
 
