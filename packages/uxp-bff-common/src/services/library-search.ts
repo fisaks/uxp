@@ -6,6 +6,22 @@ const SCOPED_KEY_ACTIONS = ["search", "documents.*", "indexes.create", "indexes.
 const DEBOUNCE_MS = 1_000;
 const MAX_HITS = 1_000;
 
+/** The lists merged by rank: all the first hits, then all the second, and so on; a document found by several alternatives counts once, at its best rank. */
+const mergeBestFirst = (lists: string[][]): string[] => {
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (let rank = 0; lists.some((list) => rank < list.length); rank++) {
+        for (const list of lists) {
+            const id = list[rank];
+            if (id !== undefined && !seen.has(id)) {
+                seen.add(id);
+                merged.push(id);
+            }
+        }
+    }
+    return merged;
+};
+
 type SearchEnv = { url?: string; apiKey?: string; masterKey?: string };
 
 /** Where Meilisearch is, from the environment. */
@@ -99,16 +115,29 @@ export class LibrarySearch<Doc extends { id: string }> {
         this.timer = setTimeout(() => void this.flush(), DEBOUNCE_MS);
     }
 
-    /** The ids of the documents that match all the words and the filter, best match first. An empty query matches all that pass the filter. Throws when Meilisearch does not answer. */
+    /**
+     * The ids of the documents that match the query and the filter, best match first. A query matches a document when it has all the words;
+     * `a b OR c` (capital OR between spaces, or `|`) matches the documents that fit `a b` or `c`. An empty query matches all that pass the filter.
+     * Throws when Meilisearch does not answer.
+     */
     async find(query: string, filter?: string[]): Promise<string[]> {
         const search = this.search;
         if (!search) {
             throw new Error("Search is off");
         }
-        const [result] = await search.multiSearch<Doc>([
-            { indexUid: this.options.index, q: query, filter, limit: MAX_HITS, matchingStrategy: "all", attributesToRetrieve: ["id"] },
-        ]);
-        return result.hits.map((hit) => hit.doc.id);
+        const parts = query.split(/\s+OR\s+|\s*\|\s*/).map((part) => part.trim());
+        const alternatives = parts.filter(Boolean);
+        const results = await search.multiSearch<Doc>(
+            (alternatives.length ? alternatives : [""]).map((q) => ({
+                indexUid: this.options.index,
+                q,
+                filter,
+                limit: MAX_HITS,
+                matchingStrategy: "all" as const,
+                attributesToRetrieve: ["id"],
+            }))
+        );
+        return mergeBestFirst(results.map((result) => result.hits.map((hit) => hit.doc.id))).slice(0, MAX_HITS);
     }
 
     /** One run at a time: a change during a run is picked up by the next. */

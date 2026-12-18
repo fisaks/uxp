@@ -575,8 +575,17 @@ const ViewerFrame = ({
     const toggleInfoRef = useRef(() => undefined as void);
     toggleInfoRef.current = () => setShowInfo((v) => !v);
 
+    const closeRef = useRef(close);
+    closeRef.current = close;
+
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
+            // Esc is taken here, not by the dialog: the dialog only hears it while the focus is inside it, and the focus can be elsewhere
+            // (after a click on the page behind, or when the element that had it is gone). A menu or popup that uses Esc stops it first.
+            if (e.key === "Escape") {
+                if (!e.defaultPrevented) closeRef.current();
+                return;
+            }
             // Arrow keys move the cursor while the caption is being typed.
             if (e.composedPath().some((t) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
             const stage = stageRef.current;
@@ -603,6 +612,7 @@ const ViewerFrame = ({
             fullScreen
             open
             disableEnforceFocus
+            disableEscapeKeyDown
             container={portalContainer.current}
             onClose={close}
             PaperProps={{ sx: { bgcolor: "common.black" } }}
