@@ -1,5 +1,5 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
-import  { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { useAppDispatch } from "../../hooks";
@@ -10,6 +10,7 @@ import { PageHeader } from "../../common/PageHeader";
 import { SelectionActionBar } from "../selection/SelectionActionBar";
 import { Selection, useSelection } from "../selection/useSelection";
 import { MonthPicker } from "./MonthPicker";
+import { SCRUB_GUTTER, ScrubBar, ScrubBarHandle } from "./ScrubBar";
 import { buildRows, monthStartIndexes, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
@@ -82,6 +83,7 @@ export const TimelineGrid = () => {
     const { data: days, isLoading, isError } = useGetTimelineDaysQuery();
     const containerRef = useRef<HTMLDivElement>(null);
     const virtuosoRef = useRef<VirtuosoHandle>(null);
+    const scrubRef = useRef<ScrubBarHandle>(null);
     const [width, setWidth] = useState(0);
     const [visibleMonth, setVisibleMonth] = useState<string>("");
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
@@ -145,6 +147,19 @@ export const TimelineGrid = () => {
     const months = useMemo(() => Array.from(monthStarts.keys()), [monthStarts]); // newest first
     const currentMonth = visibleMonth || months[0] || "";
 
+    // First row of each year (the newest month of a year comes first), for the scrub bar's ticks.
+    const yearStarts = useMemo(() => {
+        const result: { year: string; row: number }[] = [];
+        monthStarts.forEach((row, month) => {
+            if (result[result.length - 1]?.year !== month.slice(0, 4)) result.push({ year: month.slice(0, 4), row });
+        });
+        return result;
+    }, [monthStarts]);
+    const rowLabel = (row: number) => {
+        const date = rows[row]?.date;
+        return date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
+    };
+
     const jump = (month: string) => {
         const index = monthStarts.get(month);
         if (index !== undefined) virtuosoRef.current?.scrollToIndex({ index, align: "start" });
@@ -155,31 +170,42 @@ export const TimelineGrid = () => {
     if (!days?.length) return <Alert severity="info">There are no photos yet. Start a scan of the library first.</Alert>;
 
     return (
-        <Box ref={containerRef}>
+        <Box>
             <PageHeader
                 title="Photos"
                 selection={{ active: selection.active, onStart: selection.start }}
                 extra={<MonthPicker months={months} current={currentMonth} onPick={jump} />}
             />
-            {width > 0 && (
-                <Virtuoso
-                    ref={virtuosoRef}
-                    useWindowScroll
-                    data={rows}
-                    overscan={600}
-                    rangeChanged={({ startIndex }) => {
-                        const row = rows[startIndex];
-                        if (row) setVisibleMonth(row.date.slice(0, 7));
-                    }}
-                    itemContent={(_, row) =>
-                        row.kind === "header" ? (
-                            <DayHeader date={row.date} count={row.count} selection={selection} />
-                        ) : (
-                            <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} />
-                        )
-                    }
-                />
-            )}
+            <Box ref={containerRef} sx={{ mr: `${SCRUB_GUTTER}px` }}>
+                {width > 0 && (
+                    <Virtuoso
+                        ref={virtuosoRef}
+                        useWindowScroll
+                        data={rows}
+                        overscan={600}
+                        rangeChanged={({ startIndex }) => {
+                            const row = rows[startIndex];
+                            if (row) setVisibleMonth(row.date.slice(0, 7));
+                            scrubRef.current?.setRow(startIndex);
+                        }}
+                        itemContent={(_, row) =>
+                            row.kind === "header" ? (
+                                <DayHeader date={row.date} count={row.count} selection={selection} />
+                            ) : (
+                                <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} />
+                            )
+                        }
+                    />
+                )}
+            </Box>
+            <ScrubBar
+                ref={scrubRef}
+                rowCount={rows.length}
+                yearStarts={yearStarts}
+                labelFor={rowLabel}
+                raised={selection.active}
+                onJump={(index) => virtuosoRef.current?.scrollToIndex({ index, align: "start" })}
+            />
             {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
             {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={closeViewer} />}
         </Box>
