@@ -1,16 +1,18 @@
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import CloseIcon from "@mui/icons-material/Close";
-import DownloadIcon from "@mui/icons-material/Download";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
-import { Autocomplete, Box, Chip, Dialog, IconButton, Menu, MenuItem, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Chip, Dialog, Menu, MenuItem, TextField, Typography } from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
     useAddAlbumPhotosMutation,
@@ -22,6 +24,8 @@ import {
     useGetTimelineDayQuery,
     useGetTagsQuery,
     useRemoveTagMutation,
+    useRestorePhotosMutation,
+    useTrashPhotosMutation,
     useSetCaptionMutation,
     useSetFavoriteMutation,
 } from "../timeline/timeline.api";
@@ -68,6 +72,7 @@ const InfoPanel = ({ photoId }: { photoId: number }) => {
 
 /** The caption under the photo; the pencil lets anyone change it. Saved when the field loses focus or Enter is pressed. */
 const CaptionBar = ({ photoId }: { photoId: number }) => {
+    const portalContainer = usePortalContainerRef();
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setCaption] = useSetCaptionMutation();
     const [editing, setEditing] = useState(false);
@@ -104,16 +109,17 @@ const CaptionBar = ({ photoId }: { photoId: number }) => {
                     <Typography variant="body1" sx={{ flex: 1, opacity: data.caption ? 1 : 0.5, whiteSpace: "pre-wrap" }}>
                         {data.caption ?? "No caption"}
                     </Typography>
-                    <IconButton
+                    <TooltipIconButton
+                        tooltip="Edit the caption"
+                        tooltipPortal={portalContainer}
                         sx={{ color: "common.white" }}
-                        aria-label="Edit the caption"
                         onClick={() => {
                             setText(data.caption ?? "");
                             setEditing(true);
                         }}
                     >
                         <EditOutlinedIcon />
-                    </IconButton>
+                    </TooltipIconButton>
                 </>
             )}
         </Box>
@@ -181,9 +187,15 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
     };
     return (
         <>
-            <IconButton sx={{ color: "common.white" }} disabled={!data} onClick={(e) => setAnchor(e.currentTarget)} aria-label="Albums">
+            <TooltipIconButton
+                tooltip="Add to an album"
+                tooltipPortal={portalContainer}
+                sx={{ color: "common.white" }}
+                disabled={!data}
+                onClick={(e) => setAnchor(e.currentTarget)}
+            >
                 <PhotoAlbumOutlinedIcon />
-            </IconButton>
+            </TooltipIconButton>
             <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} container={portalContainer.current}>
                 {albums?.map((a) => (
                     <MenuItem
@@ -206,17 +218,19 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
 };
 
 const FavoriteButton = ({ photoId }: { photoId: number }) => {
+    const portalContainer = usePortalContainerRef();
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setFavorite] = useSetFavoriteMutation();
     return (
-        <IconButton
+        <TooltipIconButton
+            tooltip="Favorite"
+            tooltipPortal={portalContainer}
             sx={{ color: "common.white" }}
             disabled={!data}
             onClick={() => void setFavorite({ id: photoId, favorite: !data?.favorite })}
-            aria-label="Favorite"
         >
             {data?.favorite ? <FavoriteIcon color="error" /> : <FavoriteBorderIcon />}
-        </IconButton>
+        </TooltipIconButton>
     );
 };
 
@@ -246,6 +260,18 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
               ? { position: { date: beforeDate, index: beforeDay.length - 1 }, photo: beforeDay[beforeDay.length - 1] }
               : undefined;
 
+    // The photo shown was moved to the Trash and the day got shorter: go on to what follows it (or what comes before), else close.
+    useEffect(() => {
+        if (!current || photo) return;
+        if (dayIndex < 0) return onClose();
+        if (afterDate && !afterDay) return;
+        if (afterDay?.length) return onChange({ date: afterDate as string, index: 0 });
+        if (current.length) return onChange({ date: position.date, index: current.length - 1 });
+        if (beforeDate && !beforeDay) return;
+        if (beforeDay?.length) return onChange({ date: beforeDate as string, index: beforeDay.length - 1 });
+        onClose();
+    }, [current, photo, dayIndex, afterDate, afterDay, beforeDate, beforeDay, position.date, onChange, onClose]);
+
     return (
         <ViewerFrame
             photo={photo}
@@ -264,21 +290,105 @@ export const ListPhotoViewer = ({
     index,
     onChange,
     onClose,
+    inTrash,
 }: {
     photos: TimelinePhoto[];
     index: number;
     onChange: (index: number) => void;
     onClose: () => void;
-}) => (
-    <ViewerFrame
-        photo={photos[index]}
-        next={photos[index + 1]}
-        previous={photos[index - 1]}
-        onNext={index + 1 < photos.length ? () => onChange(index + 1) : undefined}
-        onPrevious={index > 0 ? () => onChange(index - 1) : undefined}
-        onClose={onClose}
-    />
-);
+    inTrash?: boolean;
+}) => {
+    // The photo shown left the list (moved to the Trash): the one after it takes its place, at the end the one before.
+    useEffect(() => {
+        if (index < photos.length) return;
+        if (photos.length) onChange(photos.length - 1);
+        else onClose();
+    }, [index, photos.length, onChange, onClose]);
+    return (
+        <ViewerFrame
+            inTrash={inTrash}
+            photo={photos[index]}
+            next={photos[index + 1]}
+            previous={photos[index - 1]}
+            onNext={index + 1 < photos.length ? () => onChange(index + 1) : undefined}
+            onPrevious={index > 0 ? () => onChange(index - 1) : undefined}
+            onClose={onClose}
+        />
+    );
+};
+
+const CHROME_HIDE_MS = 3500;
+const TAP_PX = 10;
+
+/** Delete: the photo goes to the Trash at once, Undo (same snackbar as the grids) brings it back. */
+const DeleteButton = ({ photoId }: { photoId: number }) => {
+    const portalContainer = usePortalContainerRef();
+    const [trashPhotos] = useTrashPhotosMutation();
+    const [restorePhotos] = useRestorePhotosMutation();
+    const showUndo = useUndo();
+    return (
+        <TooltipIconButton
+            tooltip="Move to the Trash"
+            tooltipPortal={portalContainer}
+            sx={{ color: "common.white" }}
+            onClick={async () => {
+                await trashPhotos({ photoIds: [photoId] }).unwrap();
+                showUndo("Moved 1 to the Trash", () => restorePhotos({ photoIds: [photoId] }).unwrap());
+            }}
+        >
+            <DeleteOutlineIcon />
+        </TooltipIconButton>
+    );
+};
+
+/**
+ * The open photo lives in the URL as `?photo=<id>`: opening adds a history entry, moving to another photo replaces it,
+ * so Back closes the viewer and the grid underneath keeps its place.
+ */
+const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
+    const [params, setParams] = useSearchParams();
+    const pushed = useRef(false);
+    const seen = useRef(false); // the parameter has been in the URL at least once
+    const paramRef = useRef<string | null>(null);
+    paramRef.current = params.get("photo");
+    // setParams changes with every location; the effect below must run for a new photo only, not for each navigation.
+    const setParamsRef = useRef(setParams);
+    setParamsRef.current = setParams;
+    const hasParam = params.has("photo");
+    if (hasParam) seen.current = true;
+
+    useEffect(() => {
+        if (photoId === undefined || paramRef.current === String(photoId)) return;
+        // The parameter was there and is gone: Back was pressed, the viewer is closing. Do not put it back.
+        if (seen.current && paramRef.current === null) return;
+        setParamsRef.current(
+            (p) => {
+                p.set("photo", String(photoId));
+                return p;
+            },
+            { replace: pushed.current }
+        );
+        pushed.current = true;
+    }, [photoId]);
+
+    // Back (or the browser's own back) took the parameter away: close.
+    useEffect(() => {
+        if (!hasParam && seen.current) onClose();
+    }, [hasParam, onClose]);
+
+    // Closed in another way (the photo list ran empty): do not leave the parameter behind.
+    useEffect(
+        () => () => {
+            if (pushed.current && paramRef.current !== null) window.history.back();
+        },
+        []
+    );
+
+    return useCallback(() => {
+        if (pushed.current && paramRef.current !== null) window.history.back();
+        else onClose();
+    }, [onClose]);
+};
 
 const ViewerFrame = ({
     photo,
@@ -287,6 +397,7 @@ const ViewerFrame = ({
     onNext,
     onPrevious,
     onClose,
+    inTrash,
 }: {
     photo?: TimelinePhoto;
     next?: TimelinePhoto;
@@ -294,12 +405,26 @@ const ViewerFrame = ({
     onNext?: () => void;
     onPrevious?: () => void;
     onClose: () => void;
+    /** A photo in the Trash: no favorite, album or delete. */
+    inTrash?: boolean;
 }) => {
     const portalContainer = usePortalContainerRef();
     const [showInfo, setShowInfo] = useState(false);
-    const touchStartX = useRef<number | null>(null);
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    const [chrome, setChrome] = useState(true);
+    const touchStart = useRef<{ x: number; y: number } | null>(null);
     const goNext = useCallback(() => onNext?.(), [onNext]);
     const goPrevious = useCallback(() => onPrevious?.(), [onPrevious]);
+    const close = useViewerRoute(photo?.id, onClose);
+
+    // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
+    const [activity, setActivity] = useState(0);
+    useEffect(() => {
+        setChrome(true);
+        if (menuAnchor) return;
+        const timer = window.setTimeout(() => setChrome(false), CHROME_HIDE_MS);
+        return () => window.clearTimeout(timer);
+    }, [activity, menuAnchor, photo?.id]);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -319,13 +444,15 @@ const ViewerFrame = ({
         });
     }, [next, previous]);
 
+    const fade = { opacity: chrome ? 1 : 0, pointerEvents: chrome ? "auto" : "none", transition: "opacity 0.25s" } as const;
+
     return (
         <Dialog
             fullScreen
             open
             disableEnforceFocus
             container={portalContainer.current}
-            onClose={onClose}
+            onClose={close}
             PaperProps={{ sx: { bgcolor: "common.black" } }}
         >
             <Box
@@ -338,13 +465,19 @@ const ViewerFrame = ({
                     justifyContent: "center",
                     touchAction: "pan-y",
                 }}
-                onTouchStart={(e) => (touchStartX.current = e.touches[0].clientX)}
+                onMouseMove={() => setActivity((a) => a + 1)}
+                onTouchStart={(e) => (touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
                 onTouchEnd={(e) => {
-                    if (touchStartX.current === null) return;
-                    const dx = e.changedTouches[0].clientX - touchStartX.current;
-                    touchStartX.current = null;
+                    if (!touchStart.current) return;
+                    const dx = e.changedTouches[0].clientX - touchStart.current.x;
+                    const dy = e.changedTouches[0].clientY - touchStart.current.y;
+                    touchStart.current = null;
                     if (dx <= -SWIPE_PX) goNext();
                     else if (dx >= SWIPE_PX) goPrevious();
+                    else if (Math.abs(dx) < TAP_PX && Math.abs(dy) < TAP_PX) {
+                        // A tap on the photo itself (not on a button) shows or hides the bars.
+                        if ((e.target as HTMLElement).tagName === "IMG") setChrome((c) => !c);
+                    }
                 }}
             >
                 {photo && (
@@ -353,52 +486,93 @@ const ViewerFrame = ({
                         src={previewUrl(photo)}
                         alt=""
                         style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                        onClick={() => setChrome((c) => !c)}
                     />
                 )}
-                <Box sx={{ position: "absolute", top: 0, right: 0, display: "flex", p: 1 }}>
-                    {photo && <FavoriteButton photoId={photo.id} />}
-                    {photo && <AlbumButton photoId={photo.id} />}
-                    {photo && (
-                        <IconButton
-                            sx={{ color: "common.white" }}
-                            component="a"
-                            href={apiUrl(`photos/${photo.id}/original`)}
-                            target="_blank"
-                            aria-label="Open the original"
+                <Box
+                    sx={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        p: 1,
+                        background: "linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0))",
+                        ...fade,
+                    }}
+                >
+                    <TooltipIconButton tooltip="Back" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={close}>
+                        <ArrowBackIcon />
+                    </TooltipIconButton>
+                    <Box sx={{ flex: 1 }} />
+                    {photo && !inTrash && <FavoriteButton photoId={photo.id} />}
+                    {photo && !inTrash && <AlbumButton photoId={photo.id} />}
+                    {photo && !inTrash && <DeleteButton photoId={photo.id} />}
+                    <TooltipIconButton
+                        tooltip="More"
+                        tooltipPortal={portalContainer}
+                        sx={{ color: "common.white" }}
+                        onClick={(e) => setMenuAnchor(e.currentTarget)}
+                    >
+                        <MoreVertIcon />
+                    </TooltipIconButton>
+                    <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)} container={portalContainer.current}>
+                        <MenuItem
+                            onClick={() => {
+                                setShowInfo((v) => !v);
+                                setMenuAnchor(null);
+                            }}
                         >
-                            <DownloadIcon />
-                        </IconButton>
-                    )}
-                    <IconButton sx={{ color: "common.white" }} onClick={() => setShowInfo((v) => !v)} aria-label="Information">
-                        <InfoOutlinedIcon />
-                    </IconButton>
-                    <IconButton sx={{ color: "common.white" }} onClick={onClose} aria-label="Close">
-                        <CloseIcon />
-                    </IconButton>
+                            {showInfo ? "Hide information" : "Information"}
+                        </MenuItem>
+                        {photo && (
+                            <MenuItem
+                                component="a"
+                                href={apiUrl(`photos/${photo.id}/original`)}
+                                target="_blank"
+                                onClick={() => setMenuAnchor(null)}
+                            >
+                                Open the original
+                            </MenuItem>
+                        )}
+                    </Menu>
                 </Box>
-                {onPrevious && (
-                    <IconButton
-                        sx={{ position: "absolute", left: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
-                        onClick={goPrevious}
-                        aria-label="Previous"
-                    >
-                        <ChevronLeftIcon fontSize="large" />
-                    </IconButton>
-                )}
-                {onNext && (
-                    <IconButton
-                        sx={{ position: "absolute", right: 8, color: "common.white", display: { xs: "none", sm: "inline-flex" } }}
-                        onClick={goNext}
-                        aria-label="Next"
-                    >
-                        <ChevronRightIcon fontSize="large" />
-                    </IconButton>
+                {(
+                    [
+                        { side: "left", label: "Previous", go: onPrevious && goPrevious, icon: <ChevronLeftIcon fontSize="large" /> },
+                        { side: "right", label: "Next", go: onNext && goNext, icon: <ChevronRightIcon fontSize="large" /> },
+                    ] as const
+                ).map(
+                    ({ side, label, go, icon }) =>
+                        go && (
+                            // The tooltip wraps the button in a span, so the position goes on this box and the tooltip points at the button.
+                            <Box
+                                key={side}
+                                sx={{
+                                    position: "absolute",
+                                    [side]: 8,
+                                    display: { xs: "none", sm: "block" },
+                                    "@media (hover: hover) and (pointer: fine)": { display: "block" },
+                                    ...fade,
+                                }}
+                            >
+                                <TooltipIconButton
+                                    tooltip={label}
+                                    tooltipPortal={portalContainer}
+                                    sx={{ color: "common.white" }}
+                                    onClick={go}
+                                >
+                                    {icon}
+                                </TooltipIconButton>
+                            </Box>
+                        )
                 )}
                 {photo && (
                     <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
                         {showInfo && <InfoPanel photoId={photo.id} />}
-                        <CaptionBar photoId={photo.id} />
-                        <TagBar photoId={photo.id} />
+                        {!inTrash && <CaptionBar photoId={photo.id} />}
+                        {!inTrash && <TagBar photoId={photo.id} />}
                     </Box>
                 )}
             </Box>

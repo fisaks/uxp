@@ -33,6 +33,7 @@ export const TrashPage = () => {
             {data && !data.photos.length && <Alert severity="info">The Trash is empty.</Alert>}
             {data && (
                 <PhotoGrid
+                    inTrash
                     photos={data.photos}
                     header={{
                         title: "Trash",

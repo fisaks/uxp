@@ -50,6 +50,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                 {children}
                 <Snackbar
                     open={open}
+                    anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
                     autoHideDuration={null}
                     onMouseEnter={() => (paused.current = true)}
                     onMouseLeave={() => (paused.current = false)}

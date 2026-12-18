@@ -1,6 +1,6 @@
 import { Box } from "@mui/material";
 import { TimelinePhoto } from "@pic/common";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { PageHeader, PageHeaderProps } from "../../common/PageHeader";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
@@ -20,15 +20,19 @@ export const PhotoGrid = ({
     markedId,
     extraActions,
     header,
+    inTrash,
 }: {
     photos: TimelinePhoto[];
     markedId?: number | null;
     extraActions?: (ids: number[], done: () => void) => BarExtras;
     header?: PageHeaderProps;
+    /** The photos are in the Trash: the viewer offers no favorite, album, delete, caption or tags. */
+    inTrash?: boolean;
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const [viewing, setViewing] = useState<number | null>(null);
+    const closeViewer = useCallback(() => setViewing(null), []);
     const selection = useSelection((from, to) => {
         const a = photos.findIndex((p) => p.id === from);
         const b = photos.findIndex((p) => p.id === to);
@@ -105,8 +109,8 @@ export const PhotoGrid = ({
                     }
                 />
             )}
-            {viewing !== null && photos[viewing] && (
-                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={() => setViewing(null)} />
+            {viewing !== null && (
+                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} />
             )}
         </Box>
     );

@@ -1,6 +1,6 @@
 import { Alert, Box, Button, CircularProgress, MenuItem, Select, Typography } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import  { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { useAppDispatch } from "../../hooks";
 import { timelineApi, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
@@ -85,6 +85,7 @@ export const TimelineGrid = () => {
     const [width, setWidth] = useState(0);
     const [visibleMonth, setVisibleMonth] = useState<string>("");
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
+    const closeViewer = useCallback(() => setViewing(null), []);
     const dispatch = useAppDispatch();
     const dayOf = useRef(new Map<number, string>());
     // Shift-click: the photos between two clicked photos in grid order (days newest first, photos oldest first inside a day); the days in between are fetched.
@@ -199,7 +200,7 @@ export const TimelineGrid = () => {
                 />
             )}
             {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
-            {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={() => setViewing(null)} />}
+            {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={closeViewer} />}
         </Box>
     );
 };
