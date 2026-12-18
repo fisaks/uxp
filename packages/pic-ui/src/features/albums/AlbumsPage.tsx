@@ -37,19 +37,19 @@ export const AlbumsPage = () => {
             {data && !data.length && (
                 <Alert severity="info">No albums yet. Make one here, or from the album button when you view a photo.</Alert>
             )}
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(auto-fill, 160px)" }, gap: 1 }}>
                 {data?.map((a) => (
-                    <Card key={a.id} sx={{ width: 160, position: "relative" }}>
+                    <Card key={a.id} sx={{ position: "relative" }}>
                         <CardActionArea component={Link} to={`/albums/${a.id}`}>
                             {a.cover ? (
                                 <CardMedia
                                     component="img"
-                                    height={160}
+                                    sx={{ aspectRatio: "1 / 1", height: "auto" }}
                                     image={apiUrl(`photos/${a.cover.id}/image/thumb?v=${a.cover.sha256}`)}
                                     alt=""
                                 />
                             ) : (
-                                <Box sx={{ height: 160, bgcolor: "action.hover" }} />
+                                <Box sx={{ aspectRatio: "1 / 1", bgcolor: "action.hover" }} />
                             )}
                             <CardContent sx={{ p: 1 }}>
                                 <Typography noWrap>{a.name}</Typography>

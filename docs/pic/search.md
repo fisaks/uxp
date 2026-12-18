@@ -21,6 +21,7 @@ The database is the truth: the index is built in full when the BFF starts and af
 | `beach 2019` | photos that have **all** the words |
 | `"summer trip"` | the words next to each other, in that order |
 | `beach OR mountain`, `beach \| mountain` | either side (a capital `OR` between spaces, or `\|`). Each side is its own search: `beach 2019 \| mountain` is (beach and 2019) or mountain |
+| `10.5.2006` | the photos of that day. A Finnish date (day.month.year) is turned into the `2006-05-10` the index has; so is `2006-05-10` itself. A date that is not a real day is searched as typed |
 | `beach -2019` | `-` before a word or a phrase leaves out the photos that have it |
 
 Words are typo tolerant. The OR is done by the shared `LibrarySearch` of the BFF: one query per side, merged by rank

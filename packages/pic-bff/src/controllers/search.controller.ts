@@ -4,6 +4,7 @@ import { ErrorCodes } from "@uxp/common";
 import { FastifyRequest } from "fastify";
 import { photoService } from "../library/photo.service";
 import { photoSearch } from "../library/photo-search";
+import { normalizeDates } from "../library/search-query";
 
 const searchUnavailable = () => new AppErrorV2({ code: ErrorCodes.SERVICE_NOT_CONFIGURED, message: "Search is not available" });
 
@@ -15,7 +16,7 @@ export class SearchController {
         if (!photoSearch.available) throw searchUnavailable();
         let ids: string[];
         try {
-            ids = await photoSearch.find(req.query.q);
+            ids = await photoSearch.find(normalizeDates(req.query.q));
         } catch (error) {
             AppLogger.error(req, { message: "[Search] The search failed", error });
             throw searchUnavailable();

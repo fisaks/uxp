@@ -106,7 +106,7 @@ export const SearchPage = () => {
             />
             {!q && (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    All the words must match. Put a capital OR, or |, between words to find photos that match either side: beach | mountain. Put - before a word to leave it out: beach -2019.
+                    All the words must match. Put a capital OR, or |, between words to find photos that match either side: beach | mountain. Put - before a word to leave it out: beach -2019. Dates can be written 10.5.2006.
                 </Typography>
             )}
             {isFetching && <CircularProgress sx={{ m: 2 }} />}
