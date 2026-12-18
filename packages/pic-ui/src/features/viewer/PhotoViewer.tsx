@@ -29,13 +29,14 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useRotate } from "../selection/useRotate";
+import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
     useAddAlbumPhotosMutation,
     useCreateAlbumMutation,
-    useGetAlbumsQuery,
+    useGetAlbumNamesQuery,
     useRemoveAlbumPhotoMutation,
     useGetPhotoInfoQuery,
     useGetTimelineDayQuery,
@@ -249,10 +250,10 @@ const InfoPanel = ({
     );
 };
 
-/** Button with a menu of the albums: a tick shows where the photo is, a click adds or removes it. The last entry makes a new album with the photo in it. */
+/** Button with a menu of the albums: a tick shows where the photo is, a click adds or removes it. "New album…" on top makes a new album with the photo in it. */
 const AlbumButton = ({ photoId }: { photoId: number }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
-    const { data: albums } = useGetAlbumsQuery();
+    const { data: albums } = useGetAlbumNamesQuery();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [removePhoto] = useRemoveAlbumPhotoMutation();
     const [createAlbum] = useCreateAlbumMutation();
@@ -276,30 +277,21 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
             >
                 <PhotoAlbumOutlinedIcon />
             </TooltipIconButton>
-            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} container={portalContainer.current}>
-                {albums?.map((a) => (
-                    <MenuItem
-                        key={a.id}
-                        selected={inAlbum(a.id)}
-                        onClick={() => {
-                            if (inAlbum(a.id)) void removePhoto({ id: a.id, photoId });
-                            else void addPhotos({ id: a.id, photoIds: [photoId] });
-                            setAnchor(null);
-                        }}
-                    >
-                        {inAlbum(a.id) ? "✓ " : ""}
-                        {a.name}
-                    </MenuItem>
-                ))}
-                <MenuItem
-                    onClick={() => {
-                        setAnchor(null);
-                        setNaming(true);
-                    }}
-                >
-                    New album…
-                </MenuItem>
-            </Menu>
+            <AlbumPickerMenu
+                anchor={anchor}
+                albums={albums}
+                checked={inAlbum}
+                onPick={(a) => {
+                    if (inAlbum(a.id)) void removePhoto({ id: a.id, photoId });
+                    else void addPhotos({ id: a.id, photoIds: [photoId] });
+                    setAnchor(null);
+                }}
+                onNew={() => {
+                    setAnchor(null);
+                    setNaming(true);
+                }}
+                onClose={() => setAnchor(null)}
+            />
             {naming && <PromptDialog title="New album" label="Name of the album" btnConfirm="Create" onSubmit={(name) => void create(name)} onCancel={() => setNaming(false)} />}
         </>
     );

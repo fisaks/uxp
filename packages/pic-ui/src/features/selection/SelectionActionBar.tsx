@@ -13,12 +13,13 @@ import React, { ReactNode, useEffect, useState } from "react";
 import {
     useAddAlbumPhotosMutation,
     useCreateAlbumMutation,
-    useGetAlbumsQuery,
+    useGetAlbumNamesQuery,
     useGetFavoritesQuery,
     useSetFavoritesMutation,
     useRestorePhotosMutation,
     useTrashPhotosMutation,
 } from "../timeline/timeline.api";
+import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useDismissUndo, useUndo } from "../../common/UndoProvider";
 import { useRotate } from "./useRotate";
@@ -105,7 +106,7 @@ export const SelectionActionBar = ({
     allSelected?: boolean;
     onToggleAll?: () => void;
 }) => {
-    const { data: albums } = useGetAlbumsQuery();
+    const { data: albums } = useGetAlbumNamesQuery();
     const { data: favorites } = useGetFavoritesQuery();
     const showUndo = useUndo();
     const dismissUndo = useDismissUndo();
@@ -282,17 +283,16 @@ export const SelectionActionBar = ({
                         }}
                     />
                 )}
-                <Menu anchorEl={albumAnchor} open={!!albumAnchor} onClose={() => setAlbumAnchor(null)} container={portalContainer.current}>
-                    {albums?.map((a) => (
-                        <MenuItem key={a.id} onClick={() => void addToAlbum(a.id)}>
-                            {a.name}
-                        </MenuItem>
-                    ))}
-                    <MenuItem onClick={() => {
-                            setAlbumAnchor(null);
-                            setNamingAlbum(true);
-                        }}>New album…</MenuItem>
-                </Menu>
+                <AlbumPickerMenu
+                    anchor={albumAnchor}
+                    albums={albums}
+                    onPick={(a) => void addToAlbum(a.id)}
+                    onNew={() => {
+                        setAlbumAnchor(null);
+                        setNamingAlbum(true);
+                    }}
+                    onClose={() => setAlbumAnchor(null)}
+                />
                 {namingAlbum && <PromptDialog title="New album" label="Name of the album" btnConfirm="Create" onSubmit={(name) => void addToNewAlbum(name)} onCancel={() => setNamingAlbum(false)} />}
             </Paper>
         </>

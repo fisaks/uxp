@@ -9,6 +9,7 @@ import {
     AlbumPhotoParamsSchema,
     AlbumSummary,
     CreateAlbumSchema,
+    PhotoTag,
     RenameAlbumSchema,
     SetAlbumCoverRequest,
     SetAlbumCoverSchema,
@@ -22,6 +23,12 @@ export class AlbumsController {
     @UseQueryRunner()
     async getAlbums(): Promise<AlbumSummary[]> {
         return albumService.getAlbums();
+    }
+
+    @Route("get", "/albums/names", { authenticate: true })
+    @UseQueryRunner()
+    async getAlbumNames(): Promise<PhotoTag[]> {
+        return albumService.getAlbumNames();
     }
 
     @Route("post", "/albums", { authenticate: true, schema: CreateAlbumSchema })

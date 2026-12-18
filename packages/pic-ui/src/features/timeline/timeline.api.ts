@@ -91,6 +91,7 @@ export const timelineApi = picApi.injectEndpoints({
             invalidatesTags: ["Tags", "PhotoInfo"],
         }),
         getAlbums: builder.query<AlbumSummary[], void>({ query: () => ({ url: apiUrl("albums") }), providesTags: ["Albums"] }),
+        getAlbumNames: builder.query<PhotoTag[], void>({ query: () => ({ url: apiUrl("albums/names") }), providesTags: ["Albums"] }),
         getAlbum: builder.query<AlbumDetail, number>({ query: (id) => ({ url: apiUrl(`albums/${id}`) }), providesTags: ["Albums"] }),
         createAlbum: builder.mutation<AlbumSummary, AlbumNameRequest>({
             query: (data) => ({ url: apiUrl("albums"), method: "POST", data }),
@@ -165,6 +166,7 @@ export const {
     useUntagPhotosMutation,
     useRemoveTagMutation,
     useGetAlbumsQuery,
+    useGetAlbumNamesQuery,
     useGetAlbumQuery,
     useCreateAlbumMutation,
     useRenameAlbumMutation,

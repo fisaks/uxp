@@ -55,6 +55,11 @@ class AlbumService {
         return Promise.all(albums.map((a) => this.summarize(a)));
     }
 
+    /** Id and name of every album by name, without the counts and covers (for the pick-an-album menus). */
+    async getAlbumNames(): Promise<PhotoTag[]> {
+        return albumRepo().find({ select: { id: true, name: true }, order: { name: "ASC" } });
+    }
+
     async getPhotoAlbums(photoId: number): Promise<PhotoTag[]> {
         return albumPhotoRepo()
             .createQueryBuilder("ap")
