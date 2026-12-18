@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import { TimelinePhoto } from "@pic/common";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import { PageHeader, PageHeaderProps } from "../../common/PageHeader";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
@@ -33,6 +34,14 @@ export const PhotoGrid = ({
     const [width, setWidth] = useState(0);
     const [viewing, setViewing] = useState<number | null>(null);
     const closeViewer = useCallback(() => setViewing(null), []);
+    // The URL names the open photo (`?photo=`): coming back to this page (Back, reload, a link) opens it again.
+    const [params] = useSearchParams();
+    const photoParam = params.get("photo");
+    useEffect(() => {
+        if (viewing !== null || !photoParam) return;
+        const index = photos.findIndex((p) => p.id === Number(photoParam));
+        if (index >= 0) setViewing(index);
+    }, [viewing, photoParam, photos]);
     const selection = useSelection((from, to) => {
         const a = photos.findIndex((p) => p.id === from);
         const b = photos.findIndex((p) => p.id === to);

@@ -9,6 +9,8 @@ export type PhotoInfo = {
     /** ISO time with the zone offset. */
     takenAt: string;
     takenAtSource: PhotoDateSource;
+    /** The timeline day it is on (`YYYY-MM-DD`), so the viewer can find its place after a reload. */
+    day: string;
     cameraModel: string | null;
     width: number | null;
     height: number | null;

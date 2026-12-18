@@ -21,14 +21,16 @@ class PhotoService {
         return { photo, file: path.join(picConfig.mediaRoot, photo.relPath) };
     }
 
+    /** Also for a photo in the Trash: the viewer shows its details there too. */
     async getInfo(id: number, userId: string): Promise<PhotoInfo> {
-        const { photo } = await this.findPhoto(id);
+        const { photo } = await this.findPhoto(id, true);
         const favorite = await favoriteRepo().existsBy({ userId, photoId: photo.id });
         return {
             id: photo.id,
             relPath: photo.relPath,
             takenAt: photo.takenAt.toISO()!,
             takenAtSource: photo.takenAtSource,
+            day: photo.takenAt.toFormat("yyyy-MM-dd"),
             cameraModel: photo.cameraModel,
             width: photo.width,
             height: photo.height,

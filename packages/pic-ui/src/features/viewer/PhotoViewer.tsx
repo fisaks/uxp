@@ -1,29 +1,44 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CloseIcon from "@mui/icons-material/Close";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
-import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, TextField, Typography } from "@mui/material";
+import {
+    Autocomplete,
+    Box,
+    Button,
+    Chip,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Menu,
+    MenuItem,
+    TextField,
+    Typography,
+} from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
     useAddAlbumPhotosMutation,
-    useAddTagMutation,
     useCreateAlbumMutation,
     useGetAlbumsQuery,
     useRemoveAlbumPhotoMutation,
     useGetPhotoInfoQuery,
     useGetTimelineDayQuery,
     useGetTagsQuery,
+    useAddTagMutation,
     useRemoveTagMutation,
     useRestorePhotosMutation,
     useTrashPhotosMutation,
@@ -43,124 +58,190 @@ type Props = {
 
 const formatSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} kB`);
 
-const InfoPanel = ({ photoId }: { photoId: number }) => {
-    const { data } = useGetPhotoInfoQuery(photoId);
-    if (!data) return null;
-    const rows: [string, string][] = [
-        [
-            "Taken",
-            `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : data.takenAtSource === "manual" ? " (set by hand)" : ""}`,
-        ],
-        ["Camera", data.cameraModel ?? "-"],
-        ["Size", data.width && data.height ? `${data.width} × ${data.height}` : "-"],
-        ["File", `${formatSize(data.size)}, ${data.mimeType}`],
-        ["Path", data.relPath],
-    ];
-    return (
-        <Box sx={{ p: 2, bgcolor: "rgba(0,0,0,0.7)", color: "common.white" }}>
-            {rows.map(([label, value]) => (
-                <Typography key={label} variant="body2" sx={{ wordBreak: "break-all" }}>
-                    <b>{label}:</b> {value}
-                </Typography>
-            ))}
-        </Box>
-    );
-};
-
-/** The caption under the photo; the pencil lets anyone change it. Saved when the field loses focus or Enter is pressed. */
-const CaptionBar = ({ photoId }: { photoId: number }) => {
+/**
+ * Everything about the photo in one panel: caption (pencil edits, saved on blur or Enter), tags (x removes, "Add tags" opens the picker)
+ * and the file details. A side panel on wide screens, a bottom sheet on phones. In the Trash it is read only.
+ */
+const InfoPanel = ({
+    photoId,
+    readOnly,
+    onClose,
+    onOpenTag,
+}: {
+    photoId: number;
+    readOnly?: boolean;
+    onClose: () => void;
+    onOpenTag: (tagId: number) => void;
+}) => {
     const portalContainer = usePortalContainerRef();
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setCaption] = useSetCaptionMutation();
+    const [removeTag] = useRemoveTagMutation();
+    const [addTag] = useAddTagMutation();
+    const { data: allTags } = useGetTagsQuery();
+    const showUndo = useUndo();
+    const [tagInput, setTagInput] = useState("");
     const [editing, setEditing] = useState(false);
     const [text, setText] = useState("");
-    if (!data) return null;
-    const save = () => {
-        setEditing(false);
-        if (text.trim() !== (data.caption ?? "")) void setCaption({ id: photoId, caption: text });
-    };
-    return (
-        <Box sx={{ display: "flex", alignItems: "center", px: 2, py: 0.5, bgcolor: "rgba(0,0,0,0.7)", color: "common.white" }}>
-            {editing ? (
-                <TextField
-                    autoFocus
-                    fullWidth
-                    multiline
-                    size="small"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    onBlur={save}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                            e.preventDefault();
-                            save();
-                        } else if (e.key === "Escape") {
-                            e.stopPropagation();
-                            setEditing(false);
-                        }
-                    }}
-                    slotProps={{ input: { sx: { color: "common.white" } } }}
-                />
-            ) : (
-                <>
-                    <Typography variant="body1" sx={{ flex: 1, opacity: data.caption ? 1 : 0.5, whiteSpace: "pre-wrap" }}>
-                        {data.caption ?? "No caption"}
-                    </Typography>
-                    <TooltipIconButton
-                        tooltip="Edit the caption"
-                        tooltipPortal={portalContainer}
-                        sx={{ color: "common.white" }}
-                        onClick={() => {
-                            setText(data.caption ?? "");
-                            setEditing(true);
-                        }}
-                    >
-                        <EditOutlinedIcon />
-                    </TooltipIconButton>
-                </>
-            )}
-        </Box>
-    );
-};
+    // A new photo: leave caption editing of the old one.
+    useEffect(() => setEditing(false), [photoId]);
 
-/** The tags on the photo as chips (the x removes), and a field that adds one: pick a known tag or type a new name and press Enter. */
-const TagBar = ({ photoId }: { photoId: number }) => {
-    const { data } = useGetPhotoInfoQuery(photoId);
-    const { data: allTags } = useGetTagsQuery();
-    const [addTag] = useAddTagMutation();
-    const [removeTag] = useRemoveTagMutation();
-    const portalContainer = usePortalContainerRef();
-    const [input, setInput] = useState("");
-    if (!data) return null;
-    const add = (name: string | null) => {
+    const saveCaption = () => {
+        setEditing(false);
+        if (data && text.trim() !== (data.caption ?? "")) void setCaption({ id: photoId, caption: text });
+    };
+    const addByName = (name: string | null) => {
         const text = name?.trim();
-        setInput("");
+        setTagInput("");
         if (text) void addTag({ id: photoId, name: text });
     };
+    // Tags this photo does not have yet, the most used first: they go in the field's list and as one tap chips.
+    const missing = (allTags ?? []).filter((t) => !data?.tags.some((x) => x.id === t.id)).sort((a, b) => b.count - a.count);
+    const rows: [string, string][] = data
+        ? [
+              [
+                  "Taken",
+                  `${new Date(data.takenAt).toLocaleString()}${data.takenAtSource === "mtime" ? " (guessed)" : data.takenAtSource === "manual" ? " (set by hand)" : ""}`,
+              ],
+              ["Camera", data.cameraModel ?? "-"],
+              ["Size", data.width && data.height ? `${data.width} × ${data.height}` : "-"],
+              ["File", `${formatSize(data.size)}, ${data.mimeType}`],
+              ["Path", data.relPath],
+          ]
+        : [];
+
     return (
-        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, px: 2, py: 0.5, bgcolor: "rgba(0,0,0,0.7)" }}>
-            {data.tags.map((t) => (
-                <Chip
-                    key={t.id}
-                    label={t.name}
-                    size="small"
-                    onDelete={() => void removeTag({ id: photoId, tagId: t.id })}
-                    sx={{ color: "common.white" }}
-                />
-            ))}
-            <Autocomplete
-                freeSolo
-                clearOnBlur
-                size="small"
-                sx={{ minWidth: 160, flex: 1 }}
-                options={(allTags ?? []).map((t) => t.name).filter((n) => !data.tags.some((x) => x.name.toLowerCase() === n.toLowerCase()))}
-                inputValue={input}
-                onInputChange={(_e, value) => setInput(value)}
-                value={null}
-                onChange={(_e, value) => add(value)}
-                slotProps={{ popper: { container: portalContainer.current } }}
-                renderInput={(params) => <TextField {...params} placeholder="Add a tag" sx={{ input: { color: "common.white" } }} />}
-            />
+        <Box
+            sx={{
+                position: "absolute",
+                zIndex: 1,
+                bgcolor: "rgba(0,0,0,0.85)",
+                color: "common.white",
+                overflowY: "auto",
+                p: 2,
+                // Phone: sheet along the bottom. Wide screen: column on the right.
+                left: { xs: 0, sm: "auto" },
+                right: 0,
+                bottom: 0,
+                top: { xs: "auto", sm: 0 },
+                maxHeight: { xs: "60%", sm: "none" },
+                width: { xs: "auto", sm: 340 },
+            }}
+        >
+            <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
+                <Typography variant="h6" sx={{ flex: 1 }}>
+                    Information
+                </Typography>
+                <TooltipIconButton tooltip="Close" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={onClose}>
+                    <CloseIcon />
+                </TooltipIconButton>
+            </Box>
+            {data && (
+                <>
+                    {editing ? (
+                        <TextField
+                            autoFocus
+                            fullWidth
+                            multiline
+                            size="small"
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            onBlur={saveCaption}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey) {
+                                    e.preventDefault();
+                                    saveCaption();
+                                } else if (e.key === "Escape") {
+                                    e.stopPropagation();
+                                    setEditing(false);
+                                }
+                            }}
+                            slotProps={{ input: { sx: { color: "common.white" } } }}
+                        />
+                    ) : (
+                        <Box sx={{ display: "flex", alignItems: "flex-start" }}>
+                            <Typography
+                                variant="body1"
+                                sx={{ flex: 1, opacity: data.caption ? 1 : 0.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                            >
+                                {data.caption ?? "No caption"}
+                            </Typography>
+                            {!readOnly && (
+                                <TooltipIconButton
+                                    tooltip="Edit the caption"
+                                    tooltipPortal={portalContainer}
+                                    sx={{ color: "common.white" }}
+                                    onClick={() => {
+                                        setText(data.caption ?? "");
+                                        setEditing(true);
+                                    }}
+                                >
+                                    <EditOutlinedIcon />
+                                </TooltipIconButton>
+                            )}
+                        </Box>
+                    )}
+                    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, my: 1.5 }}>
+                        {data.tags.map((t) => (
+                            <Chip
+                                key={t.id}
+                                label={t.name}
+                                size="small"
+                                onClick={() => onOpenTag(t.id)}
+                                onDelete={
+                                    readOnly
+                                        ? undefined
+                                        : async () => {
+                                              await removeTag({ id: photoId, tagId: t.id }).unwrap();
+                                              showUndo(`Removed the tag ${t.name}`, () => addTag({ id: photoId, name: t.name }).unwrap());
+                                          }
+                                }
+                                sx={{ color: "common.white" }}
+                            />
+                        ))}
+                        {!data.tags.length && (
+                            <Typography variant="body2" sx={{ opacity: 0.5 }}>
+                                No tags
+                            </Typography>
+                        )}
+                    </Box>
+                    {!readOnly && (
+                        <>
+                            <Autocomplete
+                                freeSolo
+                                clearOnBlur
+                                size="small"
+                                options={missing.map((t) => t.name)}
+                                inputValue={tagInput}
+                                onInputChange={(_e, value) => setTagInput(value)}
+                                value={null}
+                                onChange={(_e, value) => addByName(value)}
+                                slotProps={{ popper: { container: portalContainer.current } }}
+                                renderInput={(params) => (
+                                    <TextField {...params} placeholder="Add a tag (Enter)" sx={{ input: { color: "common.white" } }} />
+                                )}
+                            />
+                            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 1, mb: 1.5 }}>
+                                {missing.slice(0, 8).map((t) => (
+                                    <Chip
+                                        key={t.id}
+                                        label={`+ ${t.name}`}
+                                        size="small"
+                                        variant="outlined"
+                                        onClick={() => addByName(t.name)}
+                                        sx={{ color: "common.white" }}
+                                    />
+                                ))}
+                            </Box>
+                        </>
+                    )}
+                    {rows.map(([label, value]) => (
+                        <Typography key={label} variant="body2" sx={{ wordBreak: "break-all" }}>
+                            <b>{label}:</b> {value}
+                        </Typography>
+                    ))}
+                </>
+            )}
         </Box>
     );
 };
@@ -328,6 +409,7 @@ const DESKTOP_HELP = [
     "0: fit to the screen, 1: actual size",
     "↑ ↓: move a zoomed photo",
     "Mouse wheel or double-click: zoom, drag to move or swipe",
+    "i: show or hide the information",
     "Esc: close",
 ];
 
@@ -390,6 +472,7 @@ const DeleteButton = ({ photoId }: { photoId: number }) => {
 const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
     const [params, setParams] = useSearchParams();
     const pushed = useRef(false);
+    const leaving = useRef(false); // going to another page on purpose: the history entry is not ours to undo
     const seen = useRef(false); // the parameter has been in the URL at least once
     const paramRef = useRef<string | null>(null);
     paramRef.current = params.get("photo");
@@ -421,15 +504,19 @@ const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
     // Closed in another way (the photo list ran empty): do not leave the parameter behind.
     useEffect(
         () => () => {
-            if (pushed.current && paramRef.current !== null) window.history.back();
+            if (!leaving.current && pushed.current && paramRef.current !== null) window.history.back();
         },
         []
     );
 
-    return useCallback(() => {
+    const close = useCallback(() => {
         if (pushed.current && paramRef.current !== null) window.history.back();
         else onClose();
     }, [onClose]);
+    const leave = useCallback(() => {
+        leaving.current = true;
+    }, []);
+    return { close, leave };
 };
 
 const ViewerFrame = ({
@@ -451,7 +538,20 @@ const ViewerFrame = ({
     inTrash?: boolean;
 }) => {
     const portalContainer = usePortalContainerRef();
-    const [showInfo, setShowInfo] = useState(false);
+    // The open panel is in the URL (`?info=1`) so it comes back with the photo, also after a visit to a tag page.
+    const [viewerParams, setViewerParams] = useSearchParams();
+    const showInfo = viewerParams.has("info");
+    const setShowInfo = (open: boolean | ((was: boolean) => boolean)) => {
+        const value = typeof open === "function" ? open(showInfo) : open;
+        setViewerParams(
+            (p) => {
+                if (value) p.set("info", "1");
+                else p.delete("info");
+                return p;
+            },
+            { replace: true }
+        );
+    };
     const [showHelp, setShowHelp] = useState(false);
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const [chrome, setChrome] = useState(true);
@@ -459,7 +559,8 @@ const ViewerFrame = ({
     // Keys and arrow buttons slide like a swipe does.
     const goNext = useCallback(() => stageRef.current?.slide(1), []);
     const goPrevious = useCallback(() => stageRef.current?.slide(-1), []);
-    const close = useViewerRoute(photo?.id, onClose);
+    const { close, leave } = useViewerRoute(photo?.id, onClose);
+    const navigate = useNavigate();
 
     // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
     const [activity, setActivity] = useState(0);
@@ -469,6 +570,10 @@ const ViewerFrame = ({
         const timer = window.setTimeout(() => setChrome(false), CHROME_HIDE_MS);
         return () => window.clearTimeout(timer);
     }, [activity, menuAnchor, photo?.id]);
+
+    // The key handler below is set up once; this keeps it calling the latest toggle.
+    const toggleInfoRef = useRef(() => undefined as void);
+    toggleInfoRef.current = () => setShowInfo((v) => !v);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -485,6 +590,7 @@ const ViewerFrame = ({
             else if (e.key === "-") stage?.zoomBy(1 / 1.5);
             else if (e.key === "0") stage?.zoomReset("fit");
             else if (e.key === "1") stage?.zoomReset("actual");
+            else if (e.key === "i" || e.key === "I") toggleInfoRef.current();
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
@@ -543,6 +649,14 @@ const ViewerFrame = ({
                     {photo && !inTrash && <AlbumButton photoId={photo.id} />}
                     {photo && !inTrash && <DeleteButton photoId={photo.id} />}
                     <TooltipIconButton
+                        tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
+                        tooltipPortal={portalContainer}
+                        sx={{ color: "common.white" }}
+                        onClick={() => setShowInfo((v) => !v)}
+                    >
+                        <InfoOutlinedIcon color={showInfo ? "primary" : "inherit"} />
+                    </TooltipIconButton>
+                    <TooltipIconButton
                         tooltip="More"
                         tooltipPortal={portalContainer}
                         sx={{ color: "common.white" }}
@@ -551,14 +665,6 @@ const ViewerFrame = ({
                         <MoreVertIcon />
                     </TooltipIconButton>
                     <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)} container={portalContainer.current}>
-                        <MenuItem
-                            onClick={() => {
-                                setShowInfo((v) => !v);
-                                setMenuAnchor(null);
-                            }}
-                        >
-                            {showInfo ? "Hide information" : "Information"}
-                        </MenuItem>
                         <MenuItem
                             onClick={() => {
                                 setShowHelp(true);
@@ -609,12 +715,16 @@ const ViewerFrame = ({
                             </Box>
                         )
                 )}
-                {photo && (
-                    <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
-                        {showInfo && <InfoPanel photoId={photo.id} />}
-                        {!inTrash && <CaptionBar photoId={photo.id} />}
-                        {!inTrash && <TagBar photoId={photo.id} />}
-                    </Box>
+                {photo && showInfo && (
+                    <InfoPanel
+                        photoId={photo.id}
+                        readOnly={inTrash}
+                        onClose={() => setShowInfo(false)}
+                        onOpenTag={(tagId) => {
+                            leave();
+                            navigate(`/tags/${tagId}`);
+                        }}
+                    />
                 )}
             </Box>
             {showHelp && <ViewerHelp onClose={() => setShowHelp(false)} />}

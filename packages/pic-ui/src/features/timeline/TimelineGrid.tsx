@@ -1,9 +1,10 @@
 import { Alert, Box, Button, CircularProgress, MenuItem, Select, Typography } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import  { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { useAppDispatch } from "../../hooks";
-import { timelineApi, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
+import { timelineApi, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
 import { PhotoTile } from "../selection/PhotoTile";
 import { PageHeader } from "../../common/PageHeader";
@@ -86,6 +87,17 @@ export const TimelineGrid = () => {
     const [visibleMonth, setVisibleMonth] = useState<string>("");
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
     const closeViewer = useCallback(() => setViewing(null), []);
+    // The URL names the open photo (`?photo=`): coming back to the page (Back, reload, a link) opens it again, so find its day and place.
+    const [params] = useSearchParams();
+    const photoParam = Number(params.get("photo")) || undefined;
+    const restoring = viewing === null && photoParam !== undefined;
+    const { data: restoreInfo } = useGetPhotoInfoQuery(photoParam ?? 0, { skip: !restoring });
+    const { data: restoreDay } = useGetTimelineDayQuery(restoreInfo?.day ?? "", { skip: !restoring || !restoreInfo });
+    useEffect(() => {
+        if (!restoring || !restoreInfo || !restoreDay) return;
+        const index = restoreDay.findIndex((p) => p.id === photoParam);
+        if (index >= 0) setViewing({ date: restoreInfo.day, index });
+    }, [restoring, restoreInfo, restoreDay, photoParam]);
     const dispatch = useAppDispatch();
     const dayOf = useRef(new Map<number, string>());
     // Shift-click: the photos between two clicked photos in grid order (days newest first, photos oldest first inside a day); the days in between are fetched.
