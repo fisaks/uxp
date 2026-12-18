@@ -28,6 +28,7 @@ import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
+import { useRotate } from "../selection/useRotate";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
@@ -105,6 +106,7 @@ const InfoPanel = ({
               ],
               ["Camera", data.cameraModel ?? "-"],
               ["Size", data.width && data.height ? `${data.width} × ${data.height}` : "-"],
+              ...(data.rotation ? [["Turned", `${data.rotation}° clockwise`] as [string, string]] : []),
               ["File", `${formatSize(data.size)}, ${data.mimeType}`],
               ["Path", data.relPath],
           ]
@@ -491,9 +493,10 @@ const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
                 p.set("photo", String(photoId));
                 return p;
             },
-            { replace: pushed.current }
+            // A viewer that opened from a URL that already had the photo (reload, Back to the page) has no entry of its own to replace: it must not add one.
+            { replace: pushed.current || paramRef.current !== null }
         );
-        pushed.current = true;
+        if (paramRef.current === null) pushed.current = true;
     }, [photoId]);
 
     // Back (or the browser's own back) took the parameter away: close.
@@ -511,7 +514,19 @@ const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
 
     const close = useCallback(() => {
         if (pushed.current && paramRef.current !== null) window.history.back();
-        else onClose();
+        else {
+            // Opened from the URL, so Back would leave the page: take the photo out of the URL, or the grid opens the viewer again at once.
+            if (paramRef.current !== null)
+                setParamsRef.current(
+                    (p) => {
+                        p.delete("photo");
+                        p.delete("info");
+                        return p;
+                    },
+                    { replace: true }
+                );
+            onClose();
+        }
     }, [onClose]);
     const leave = useCallback(() => {
         leaving.current = true;
@@ -560,6 +575,7 @@ const ViewerFrame = ({
     const goNext = useCallback(() => stageRef.current?.slide(1), []);
     const goPrevious = useCallback(() => stageRef.current?.slide(-1), []);
     const { close, leave } = useViewerRoute(photo?.id, onClose);
+    const rotate = useRotate();
     const navigate = useNavigate();
 
     // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
@@ -683,6 +699,26 @@ const ViewerFrame = ({
                         >
                             How to use
                         </MenuItem>
+                        {photo && !inTrash && [
+                            <MenuItem
+                                key="left"
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    void rotate([photo.id], -90);
+                                }}
+                            >
+                                Rotate left
+                            </MenuItem>,
+                            <MenuItem
+                                key="right"
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    void rotate([photo.id], 90);
+                                }}
+                            >
+                                Rotate right
+                            </MenuItem>,
+                        ]}
                         {photo && (
                             <MenuItem
                                 component="a"

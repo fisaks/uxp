@@ -8,6 +8,7 @@ import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { favoriteRepo, photoRepo } from "../db/repositories";
 import { albumService } from "./album.service";
 import { updatePhotos } from "./photo-search";
+import { shownSize, toTimelinePhoto } from "./photo-view";
 import { tagService } from "./tag.service";
 import { picConfig } from "../pic.config";
 
@@ -32,8 +33,8 @@ class PhotoService {
             takenAtSource: photo.takenAtSource,
             day: photo.takenAt.toFormat("yyyy-MM-dd"),
             cameraModel: photo.cameraModel,
-            width: photo.width,
-            height: photo.height,
+            ...shownSize(photo),
+            rotation: photo.rotation,
             size: photo.size,
             mimeType: photo.mimeType,
             caption: photo.caption,
@@ -73,8 +74,18 @@ class PhotoService {
         const byId = new Map((await photoRepo().findBy({ id: In(ids) })).map((p) => [p.id, p]));
         return ids.flatMap((id) => {
             const p = byId.get(id);
-            return p ? [{ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }] : [];
+            return p ? [toTimelinePhoto(p)] : [];
         });
+    }
+
+    /** Turns photos a quarter (90 = clockwise, -90 = anticlockwise) or half on top of what they have. Only the setting changes; the file stays as it is and the images are made again when asked for. */
+    async rotate(photoIds: number[], angle: number): Promise<void> {
+        await photoRepo()
+            .createQueryBuilder()
+            .update()
+            .set({ rotation: () => "MOD(CAST(rotation AS SIGNED) + :angle + 360, 360)" })
+            .where("id IN (:...photoIds)", { photoIds, angle })
+            .execute();
     }
 
     /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */
@@ -94,7 +105,7 @@ class PhotoService {
         const photos = await photoRepo().find({ withDeleted: true, where: { deletedAt: Not(IsNull()) }, order: { deletedAt: "DESC", id: "DESC" } });
         return {
             retentionDays: picConfig.trashRetentionDays,
-            photos: photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()!, deletedAt: p.deletedAt!.toISO()!, size: p.size })),
+            photos: photos.map((p) => ({ ...toTimelinePhoto(p), deletedAt: p.deletedAt!.toISO()!, size: p.size })),
         };
     }
 
@@ -106,7 +117,7 @@ class PhotoService {
             .orderBy("p.takenAt", "ASC")
             .addOrderBy("p.id", "ASC")
             .getMany();
-        return photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }));
+        return photos.map(toTimelinePhoto);
     }
 }
 

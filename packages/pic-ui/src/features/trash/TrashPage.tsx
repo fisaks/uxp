@@ -42,7 +42,7 @@ export const TrashPage = () => {
                         menu: data.photos.length ? [{ label: "Empty the Trash", color: "error", onClick: () => setDeleting({ ids: data.photos.map((p) => p.id) }) }] : undefined,
                     }}
                     extraActions={(ids, done) => ({
-                        hide: ["tag", "album", "favorite", "delete"], // a trashed photo can only be restored or deleted for good
+                        hide: ["tag", "album", "favorite", "delete", "rotate"], // a trashed photo can only be restored or deleted for good
                         visible: (
                             <>
                                 <BarAction

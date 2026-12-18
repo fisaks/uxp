@@ -5,6 +5,7 @@ import path from "path";
 import { photoRepo } from "../db/repositories";
 import { picConfig } from "../pic.config";
 import { updatePhotos } from "./photo-search";
+import { toTimelinePhoto } from "./photo-view";
 
 class TimelineService {
     /** Every day that has photos, newest first, with the photo count. */
@@ -28,18 +29,14 @@ class TimelineService {
             where: { takenAt: Between(start, start.endOf("day")) },
             order: { takenAt: "ASC", id: "ASC" },
         });
-        return photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! }));
+        return photos.map(toTimelinePhoto);
     }
 
     /** Photos whose date is a guess (file time), by folder and file name so a batch lies together. */
     async getGuessed(): Promise<GuessedPhoto[]> {
         const photos = await photoRepo().find({ where: { takenAtSource: "mtime" }, order: { relPath: "ASC" } });
         return photos.map((p) => ({
-            id: p.id,
-            sha256: p.sha256,
-            width: p.width,
-            height: p.height,
-            takenAt: p.takenAt.toISO()!,
+            ...toTimelinePhoto(p),
             folder: path.dirname(p.relPath),
         }));
     }

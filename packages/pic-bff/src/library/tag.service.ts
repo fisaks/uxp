@@ -6,6 +6,7 @@ import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { PhotoTagEntity } from "../db/entities/PhotoTagEntity";
 import { photoRepo, photoTagRepo, tagRepo } from "../db/repositories";
 import { updatePhotos } from "./photo-search";
+import { imageVersion, toTimelinePhoto } from "./photo-view";
 
 class TagService {
     async getPhotoTags(photoId: number): Promise<PhotoTag[]> {
@@ -122,7 +123,7 @@ class TagService {
             .orderBy("t.name", "ASC")
             .getRawMany<{ id: number; name: string; count: string }>();
         const covers = await Promise.all(rows.map((r) => this.firstPhoto(Number(r.id))));
-        return rows.map((r, i) => ({ id: Number(r.id), name: r.name, count: Number(r.count), cover: { id: covers[i].id, sha256: covers[i].sha256 } }));
+        return rows.map((r, i) => ({ id: Number(r.id), name: r.name, count: Number(r.count), cover: { id: covers[i].id, sha256: imageVersion(covers[i]) } }));
     }
 
     private async firstPhoto(tagId: number): Promise<PhotoEntity> {
@@ -147,7 +148,7 @@ class TagService {
             .getMany();
         return {
             tag: { id: tag.id, name: tag.name },
-            photos: photos.map((p) => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! })),
+            photos: photos.map(toTimelinePhoto),
         };
     }
 }

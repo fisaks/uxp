@@ -54,6 +54,10 @@ export class PhotoEntity {
     @Column({ type: "varchar", length: 100, nullable: true })
     cameraModel!: string | null;
 
+    /** Degrees clockwise (0, 90, 180, 270) the user turned the photo, on top of its EXIF orientation. The file is never changed. A rescan must not touch it. */
+    @Column({ type: "smallint", unsigned: true, default: 0 })
+    rotation!: number;
+
     /** Written in the app. A rescan must not touch it. */
     @Column({ type: "text", nullable: true })
     caption!: string | null;

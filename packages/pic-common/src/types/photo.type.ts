@@ -14,6 +14,8 @@ export type PhotoInfo = {
     cameraModel: string | null;
     width: number | null;
     height: number | null;
+    /** Degrees clockwise (0, 90, 180, 270) the user turned the photo; the sizes above include it. */
+    rotation: number;
     /** Bytes of the original. */
     size: number;
     mimeType: string;

@@ -366,7 +366,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                         {scale > ORIGINAL_SCALE && (
                             // The original loads on top of the preview; it stays hidden until it is there (and for formats a browser cannot show).
                             <img
-                                src={apiUrl(`photos/${photo.id}/original`)}
+                                src={apiUrl(`photos/${photo.id}/image/full?v=${photo.sha256}`)}
                                 alt=""
                                 draggable={false}
                                 onLoad={() => setOriginalLoaded(true)}

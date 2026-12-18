@@ -17,6 +17,7 @@ import {
     SetFavoritesRequest,
     UntagPhotosRequest,
     PhotoIdsRequest,
+    RotatePhotosRequest,
     SetPhotoDateRequest,
     TrashContent,
     TimelineDay,
@@ -124,6 +125,10 @@ export const timelineApi = picApi.injectEndpoints({
             query: (data) => ({ url: apiUrl("photos/trash"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
         }),
+        rotatePhotos: builder.mutation<void, RotatePhotosRequest>({
+            query: (data) => ({ url: apiUrl("photos/rotate"), method: "POST", data }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
+        }),
         restorePhotos: builder.mutation<void, PhotoIdsRequest>({
             query: (data) => ({ url: apiUrl("trash/restore"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
@@ -171,5 +176,6 @@ export const {
     useGetTrashQuery,
     useTrashPhotosMutation,
     useRestorePhotosMutation,
+    useRotatePhotosMutation,
     usePurgePhotosMutation,
 } = timelineApi;

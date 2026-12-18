@@ -2,7 +2,7 @@ import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
-import { PhotoIdsRequest } from "./types/trash.type";
+import { PhotoIdsRequest, RotatePhotosRequest } from "./types/trash.type";
 import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
 
@@ -19,13 +19,14 @@ export const PhotoIdParamsSchema: SchemaValidate<undefined, undefined, PhotoIdPa
 export const PhotoImageParamsSchema: SchemaValidate<undefined, { v?: string }, PhotoImageParams> = {
     params: {
         type: "object",
-        properties: { id: { type: "integer", minimum: 1 }, size: { type: "string", enum: ["thumb", "preview"] } },
+        properties: { id: { type: "integer", minimum: 1 }, size: { type: "string", enum: ["thumb", "preview", "full"] } },
         required: ["id", "size"],
         additionalProperties: false,
     },
+    // The file hash (64) with a turn after it, "-r270".
     querystring: {
         type: "object",
-        properties: { v: { type: "string", maxLength: 64, nullable: true } },
+        properties: { v: { type: "string", maxLength: 80, nullable: true } },
         additionalProperties: false,
     },
 };
@@ -199,6 +200,19 @@ export const PhotoSearchSchema: SchemaValidate<undefined, PhotoSearchQuery> = {
         additionalProperties: false,
     },
 };
+
+/** Body of rotate: the photos and the turn. */
+export const RotatePhotosSchema = {
+    body: {
+        type: "object",
+        properties: {
+            photoIds: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 1000, uniqueItems: true },
+            angle: { type: "integer", enum: [90, -90, 180] },
+        },
+        required: ["photoIds", "angle"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<RotatePhotosRequest, undefined, undefined>;
 
 /** Body of trash, restore and purge: the photos to act on. */
 export const PhotoIdsSchema = {

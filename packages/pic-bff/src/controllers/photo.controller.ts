@@ -1,4 +1,4 @@
-import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -9,14 +9,18 @@ import { tagService } from "../library/tag.service";
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 export class PhotoController {
-    /** A thumbnail or preview, made on first use. The URL carries the file hash (`?v=`), so the browser may keep the image for good. */
+    /** A thumbnail, a preview or (for a turned photo) the full size, made on first use. The URL carries the file hash (`?v=`), so the browser may keep the image for good. */
     @Route("get", "/photos/:id/image/:size", { authenticate: true, schema: PhotoImageParamsSchema })
     @UseQueryRunner()
     async getImage(req: FastifyRequest<{ Params: PhotoImageParams }>, reply: FastifyReply) {
         const { photo, file } = await photoService.findPhoto(req.params.id, true); // the Trash page shows trashed photos too
-        const image = await ensureDerived(file, photo.sha256, req.params.size);
-        reply.header("Content-Type", "image/webp");
         reply.header("Cache-Control", `private, max-age=${ONE_YEAR_SECONDS}, immutable`);
+        if (req.params.size === "full" && !photo.rotation) {
+            reply.header("Content-Type", photo.mimeType);
+            return reply.send(createReadStream(file));
+        }
+        const image = await ensureDerived(file, photo.sha256, req.params.size, photo.rotation);
+        reply.header("Content-Type", req.params.size === "full" ? "image/jpeg" : "image/webp");
         return reply.send(createReadStream(image));
     }
 
@@ -30,6 +34,13 @@ export class PhotoController {
     @UseQueryRunner()
     async setFavorite(req: FastifyRequest<{ Params: PhotoIdParams; Body: SetFavoriteRequest }>): Promise<void> {
         await photoService.setFavorite(req.params.id, (req.user as Token).uuid, req.body.favorite);
+    }
+
+    /** Turns photos (the Rotate buttons); the file is not changed. */
+    @Route("post", "/photos/rotate", { authenticate: true, schema: RotatePhotosSchema })
+    @UseQueryRunner()
+    async rotate(req: FastifyRequest<{ Body: RotatePhotosRequest }>): Promise<void> {
+        await photoService.rotate(req.body.photoIds, req.body.angle);
     }
 
     @Route("put", "/photos/:id/caption", { authenticate: true, schema: SetCaptionSchema })

@@ -7,6 +7,7 @@ import { AlbumPhotoEntity } from "../db/entities/AlbumPhotoEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { albumPhotoRepo, albumRepo, photoRepo } from "../db/repositories";
 import { updatePhotos } from "./photo-search";
+import { imageVersion, toTimelinePhoto } from "./photo-view";
 
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such album", params: { resource: "album" } });
 
@@ -16,7 +17,6 @@ const cleanName = (name: string): string => {
     return text;
 };
 
-const toTimelinePhoto = (p: PhotoEntity): TimelinePhoto => ({ id: p.id, sha256: p.sha256, width: p.width, height: p.height, takenAt: p.takenAt.toISO()! });
 
 class AlbumService {
     private async findAlbum(id: number): Promise<AlbumEntity> {
@@ -46,7 +46,7 @@ class AlbumService {
             .innerJoin(AlbumPhotoEntity, "ap", "ap.photoId = p.id AND ap.albumId = :albumId", { albumId: album.id })
             .getCount(); // not albumPhotoRepo().countBy: links of trashed photos stay
         const cover = (album.coverPhotoId ? await photoRepo().findOneBy({ id: album.coverPhotoId }) : null) ?? (await this.firstPhoto(album.id));
-        return { id: album.id, name: album.name, count, cover: cover ? { id: cover.id, sha256: cover.sha256 } : null };
+        return { id: album.id, name: album.name, count, cover: cover ? { id: cover.id, sha256: imageVersion(cover) } : null };
     }
 
     /** Every album by name. */

@@ -20,6 +20,7 @@ import {
     useTrashPhotosMutation,
 } from "../timeline/timeline.api";
 import { useDismissUndo, useUndo } from "../../common/UndoProvider";
+import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
 
@@ -83,7 +84,7 @@ export const BarAction = ({
 export type BarMoreItem = { label: string; onClick: () => void; disabled?: boolean };
 
 /** What a page adds to the bar: extra visible buttons, rare actions (under "More" on a phone, inline from `md` up), and default buttons it does not want. */
-export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album" | "favorite" | "delete")[];
+export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album" | "favorite" | "delete" | "rotate")[];
     /** Puts Trash under More instead of in the bar (pages that already have a "remove from here" action, so the two are not mixed up). */
     trashInMore?: boolean;
 };
@@ -113,6 +114,7 @@ export const SelectionActionBar = ({
     const [createAlbum] = useCreateAlbumMutation();
     const [trashPhotos] = useTrashPhotosMutation();
     const [restorePhotos] = useRestorePhotosMutation();
+    const rotate = useRotate();
     const portalContainer = usePortalContainerRef();
     const [tagging, setTagging] = useState(false);
     const [albumAnchor, setAlbumAnchor] = useState<HTMLElement | null>(null);
@@ -136,7 +138,13 @@ export const SelectionActionBar = ({
         showUndo(`Moved ${ids.length} to the Trash`, () => restorePhotos({ photoIds: ids }).unwrap());
     };
 
-    const moreItems: BarMoreItem[] = [...(extras?.more ?? []), ...(extras?.trashInMore ? [{ label: "Move to Trash", disabled: none, onClick: () => void moveToTrash() }] : [])];
+    const rotateItems: BarMoreItem[] = extras?.hide?.includes("rotate")
+        ? []
+        : [
+              { label: "Rotate left", disabled: none, onClick: () => void rotate(photoIds, -90).then(onDone) },
+              { label: "Rotate right", disabled: none, onClick: () => void rotate(photoIds, 90).then(onDone) },
+          ];
+    const moreItems: BarMoreItem[] = [...(extras?.more ?? []), ...rotateItems, ...(extras?.trashInMore ? [{ label: "Move to Trash", disabled: none, onClick: () => void moveToTrash() }] : [])];
 
     const addToAlbum = async (albumId: number) => {
         setAlbumAnchor(null);
