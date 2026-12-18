@@ -1,7 +1,7 @@
 import "./env";
 import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
-import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
+import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, lokiLogin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify from "fastify";
 import path from "path";
 import { AppDataSource } from "./db/typeorm.config";
@@ -10,7 +10,7 @@ import { trashService } from "./library/trash.service";
 import { PicServerWebSocketManager } from "./ws/PicServerWebSocketManager";
 
 const fastify = Fastify({
-    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("pic-bff", process.env.PIC_LOKI_URL || undefined) },
+    logger: { level: process.env.LOG_LEVEL ?? "info", stream: createLogStream("pic-bff", process.env.PIC_LOKI_URL || undefined, lokiLogin(process.env.PIC_LOKI_USER, process.env.PIC_LOKI_PASSWORD)) },
 });
 AppLogger.initialize(fastify.log);
 fastify.setErrorHandler(errorHandler);
