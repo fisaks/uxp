@@ -1,5 +1,4 @@
-import { Alert, Box, Button, CircularProgress, MenuItem, Select, Typography } from "@mui/material";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import  { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
@@ -10,6 +9,7 @@ import { PhotoTile } from "../selection/PhotoTile";
 import { PageHeader } from "../../common/PageHeader";
 import { SelectionActionBar } from "../selection/SelectionActionBar";
 import { Selection, useSelection } from "../selection/useSelection";
+import { MonthPicker } from "./MonthPicker";
 import { buildRows, monthStartIndexes, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
@@ -80,7 +80,6 @@ const DayHeader = ({ date, count, selection }: { date: string; count: number; se
 
 export const TimelineGrid = () => {
     const { data: days, isLoading, isError } = useGetTimelineDaysQuery();
-    const portalContainer = usePortalContainerRef();
     const containerRef = useRef<HTMLDivElement>(null);
     const virtuosoRef = useRef<VirtuosoHandle>(null);
     const [width, setWidth] = useState(0);
@@ -144,10 +143,7 @@ export const TimelineGrid = () => {
     const monthStarts = useMemo(() => monthStartIndexes(rows), [rows]);
 
     const months = useMemo(() => Array.from(monthStarts.keys()), [monthStarts]); // newest first
-    const years = useMemo(() => Array.from(new Set(months.map((m) => m.slice(0, 4)))), [months]);
     const currentMonth = visibleMonth || months[0] || "";
-    const currentYear = currentMonth.slice(0, 4);
-    const monthsOfYear = months.filter((m) => m.startsWith(currentYear));
 
     const jump = (month: string) => {
         const index = monthStarts.get(month);
@@ -163,34 +159,7 @@ export const TimelineGrid = () => {
             <PageHeader
                 title="Photos"
                 selection={{ active: selection.active, onStart: selection.start }}
-                below={
-                    <Box sx={{ display: "flex", gap: 1, pb: 0.5 }}>
-                        <Select
-                            size="small"
-                            MenuProps={{ container: portalContainer.current }}
-                            value={currentYear}
-                            onChange={(e) => jump(months.find((m) => m.startsWith(e.target.value)) ?? "")}
-                        >
-                            {years.map((y) => (
-                                <MenuItem key={y} value={y}>
-                                    {y}
-                                </MenuItem>
-                            ))}
-                        </Select>
-                        <Select
-                            size="small"
-                            MenuProps={{ container: portalContainer.current }}
-                            value={currentMonth}
-                            onChange={(e) => jump(e.target.value)}
-                        >
-                            {monthsOfYear.map((m) => (
-                                <MenuItem key={m} value={m}>
-                                    {new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: "long" })}
-                                </MenuItem>
-                            ))}
-                        </Select>
-                    </Box>
-                }
+                extra={<MonthPicker months={months} current={currentMonth} onPick={jump} />}
             />
             {width > 0 && (
                 <Virtuoso

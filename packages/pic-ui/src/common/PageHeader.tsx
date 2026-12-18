@@ -21,15 +21,15 @@ export type PageHeaderProps = {
     menu?: MenuEntry[];
     /** Shows the Select button (hidden while selecting; the action bar has the count and cancel). */
     selection?: HeaderSelection;
-    /** A second row kept under the first while scrolling (the timeline's year and month pickers). */
-    below?: ReactNode;
+    /** Extra control between the title and the buttons (the timeline's month picker). */
+    extra?: ReactNode;
 };
 
 // The UXP app bar is fixed at the top of the screen (Toolbar height: 56 px, 64 px from `sm`), so the header sticks right under it.
 const APP_BAR = { xs: 56, sm: 64 };
 
 /** One slim row, kept in view while scrolling: back arrow, title with a small subtitle, select, ⋯ menu. */
-export const PageHeader = ({ title, subtitle, backTo, menu, selection, below }: PageHeaderProps) => {
+export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: PageHeaderProps) => {
     const portalContainer = usePortalContainerRef();
     return (
         <Box
@@ -53,6 +53,7 @@ export const PageHeader = ({ title, subtitle, backTo, menu, selection, below }: 
                         </Typography>
                     )}
                 </Box>
+                {extra}
                 {selection && !selection.active && (
                     <TooltipIconButton tooltip="Select photos" tooltipPortal={portalContainer} onClick={selection.onStart}>
                         <ChecklistIcon />
@@ -60,7 +61,6 @@ export const PageHeader = ({ title, subtitle, backTo, menu, selection, below }: 
                 )}
                 {!!menu?.length && <ItemMenuButton items={menu} label="More" edge="end" />}
             </Box>
-            {below}
         </Box>
     );
 };
