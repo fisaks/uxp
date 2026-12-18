@@ -20,6 +20,7 @@ import {
     RotatePhotosRequest,
     SetPhotoDateRequest,
     TrashContent,
+    TrashImpact,
     TimelineDay,
     TimelinePhoto,
 } from "@pic/common";
@@ -126,6 +127,10 @@ export const timelineApi = picApi.injectEndpoints({
             query: (data) => ({ url: apiUrl("photos/trash"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
         }),
+        // A mutation, not a query: the answer is wanted fresh each time and cached under nothing.
+        getTrashImpact: builder.mutation<TrashImpact, PhotoIdsRequest>({
+            query: (data) => ({ url: apiUrl("photos/trash-impact"), method: "POST", data }),
+        }),
         rotatePhotos: builder.mutation<void, RotatePhotosRequest>({
             query: (data) => ({ url: apiUrl("photos/rotate"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
@@ -177,6 +182,7 @@ export const {
     useSearchPhotosQuery,
     useGetTrashQuery,
     useTrashPhotosMutation,
+    useGetTrashImpactMutation,
     useRestorePhotosMutation,
     useRotatePhotosMutation,
     usePurgePhotosMutation,

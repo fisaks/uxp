@@ -1,11 +1,11 @@
-import { PhotoInfo, TimelinePhoto, TrashContent } from "@pic/common";
+import { PhotoInfo, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
 import { In, IsNull, Not } from "typeorm";
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
 import { FavoriteEntity } from "../db/entities/FavoriteEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
-import { favoriteRepo, photoRepo } from "../db/repositories";
+import { albumPhotoRepo, favoriteRepo, photoRepo, photoTagRepo } from "../db/repositories";
 import { albumService } from "./album.service";
 import { updatePhotos } from "./photo-search";
 import { shownSize, toTimelinePhoto } from "./photo-view";
@@ -92,6 +92,19 @@ class PhotoService {
     async trash(photoIds: number[]): Promise<void> {
         await photoRepo().createQueryBuilder().softDelete().where("id IN (:...photoIds) AND deletedAt IS NULL", { photoIds }).execute();
         updatePhotos(photoIds);
+    }
+
+    /** How many of these photos are in an album, have a tag or are a favorite of any user (what the Trash would take them out of). */
+    async trashImpact(photoIds: number[]): Promise<TrashImpact> {
+        const count = async (repo: typeof albumPhotoRepo | typeof photoTagRepo | typeof favoriteRepo): Promise<number> => {
+            const row = await repo()
+                .createQueryBuilder("r")
+                .select("COUNT(DISTINCT r.photoId)", "n")
+                .where("r.photoId IN (:...photoIds)", { photoIds })
+                .getRawOne<{ n: string }>();
+            return Number(row?.n ?? 0);
+        };
+        return { inAlbum: await count(albumPhotoRepo), tagged: await count(photoTagRepo), favorite: await count(favoriteRepo) };
     }
 
     /** Takes photos out of the Trash; their tags, albums and favorites are as they were. */

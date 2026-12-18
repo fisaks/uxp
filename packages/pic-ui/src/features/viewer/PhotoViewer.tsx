@@ -28,6 +28,7 @@ import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useRotate } from "../selection/useRotate";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { HelpDialog } from "../../common/HelpDialog";
+import { useMoveToTrash } from "../selection/useMoveToTrash";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
@@ -41,8 +42,6 @@ import {
     useGetTagsQuery,
     useAddTagMutation,
     useRemoveTagMutation,
-    useRestorePhotosMutation,
-    useTrashPhotosMutation,
     useSetCaptionMutation,
     useSetFavoriteMutation,
 } from "../timeline/timeline.api";
@@ -417,24 +416,22 @@ const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
     <HelpDialog title="Viewing photos" sections={{ touch: TOUCH_HELP, desktop: DESKTOP_HELP }} onClose={onClose} />
 );
 
-/** Delete: the photo goes to the Trash at once, Undo (same snackbar as the grids) brings it back. */
+/** Delete: the photo goes to the Trash (after a question when it is in an album, has a tag or is a favorite), Undo (same snackbar as the grids) brings it back. */
 const DeleteButton = ({ photoId }: { photoId: number }) => {
     const portalContainer = usePortalContainerRef();
-    const [trashPhotos] = useTrashPhotosMutation();
-    const [restorePhotos] = useRestorePhotosMutation();
-    const showUndo = useUndo();
+    const { moveToTrash, dialog } = useMoveToTrash();
     return (
-        <TooltipIconButton
-            tooltip="Move to the Trash"
-            tooltipPortal={portalContainer}
-            sx={{ color: "error.main" }}
-            onClick={async () => {
-                await trashPhotos({ photoIds: [photoId] }).unwrap();
-                showUndo("Moved 1 to the Trash", () => restorePhotos({ photoIds: [photoId] }).unwrap());
-            }}
-        >
-            <DeleteOutlineIcon />
-        </TooltipIconButton>
+        <>
+            <TooltipIconButton
+                tooltip="Move to the Trash"
+                tooltipPortal={portalContainer}
+                sx={{ color: "error.main" }}
+                onClick={() => void moveToTrash([photoId])}
+            >
+                <DeleteOutlineIcon />
+            </TooltipIconButton>
+            {dialog}
+        </>
     );
 };
 

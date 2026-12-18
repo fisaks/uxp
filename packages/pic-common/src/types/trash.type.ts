@@ -11,3 +11,6 @@ export type TrashPhoto = TimelinePhoto & { deletedAt: string; size: number };
 
 /** The Trash: newest deleted first. `retentionDays` is how long a photo stays before it is deleted for good (0 = never, the clean-up is off). */
 export type TrashContent = { retentionDays: number; photos: TrashPhoto[] };
+
+/** How many of some photos are in an album, have a tag, or are the favorite of any user: asked before they go to the Trash. */
+export type TrashImpact = { inAlbum: number; tagged: number; favorite: number };

@@ -47,8 +47,9 @@ browser fetches the new images at once. "Open the original" shows the file as it
 
 ## Trash
 
-Delete in the app only moves a photo to the Trash (a soft delete: `deletedAt` is set). There is no confirmation,
-because Undo and the Trash page bring it back.
+Delete in the app only moves a photo to the Trash (a soft delete: `deletedAt` is set). A photo that is in an album, has a tag or is
+the favorite of any user is confirmed first (`POST /api/photos/trash-impact` `{ photoIds }` counts them); other photos go
+at once. Either way Undo and the Trash page bring it back.
 
 ```mermaid
 stateDiagram-v2

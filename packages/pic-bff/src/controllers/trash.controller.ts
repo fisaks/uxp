@@ -1,4 +1,4 @@
-import { PhotoIdsRequest, PhotoIdsSchema, TrashContent } from "@pic/common";
+import { PhotoIdsRequest, PhotoIdsSchema, TrashContent, TrashImpact } from "@pic/common";
 import { Route, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyRequest } from "fastify";
 import { photoService } from "../library/photo.service";
@@ -17,6 +17,13 @@ export class TrashController {
     @UseQueryRunner()
     async trash(req: FastifyRequest<{ Body: PhotoIdsRequest }>): Promise<void> {
         await photoService.trash(req.body.photoIds);
+    }
+
+    /** What moving these photos to the Trash would take them out of: albums, tags, favorites. The UI asks before it does. */
+    @Route("post", "/photos/trash-impact", { authenticate: true, schema: PhotoIdsSchema })
+    @UseQueryRunner()
+    async trashImpact(req: FastifyRequest<{ Body: PhotoIdsRequest }>): Promise<TrashImpact> {
+        return photoService.trashImpact(req.body.photoIds);
     }
 
     /** Takes photos out of the Trash. */

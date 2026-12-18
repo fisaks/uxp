@@ -16,12 +16,11 @@ import {
     useGetAlbumNamesQuery,
     useGetFavoritesQuery,
     useSetFavoritesMutation,
-    useRestorePhotosMutation,
-    useTrashPhotosMutation,
 } from "../timeline/timeline.api";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useDismissUndo, useUndo } from "../../common/UndoProvider";
+import { useMoveToTrash } from "./useMoveToTrash";
 import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
@@ -114,8 +113,7 @@ export const SelectionActionBar = ({
     const [setFavorites] = useSetFavoritesMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
-    const [trashPhotos] = useTrashPhotosMutation();
-    const [restorePhotos] = useRestorePhotosMutation();
+    const { moveToTrash: askTrash, dialog: trashDialog } = useMoveToTrash();
     const rotate = useRotate();
     const portalContainer = usePortalContainerRef();
     const [tagging, setTagging] = useState(false);
@@ -133,13 +131,8 @@ export const SelectionActionBar = ({
         if (allFavorite) showUndo(`Removed ${ids.length} from favorites`, () => setFavorites({ photoIds: ids, favorite: true }).unwrap());
     };
 
-    // No confirm: the photos only go to the Trash, and Undo (or the Trash page) brings them back.
-    const moveToTrash = async () => {
-        const ids = photoIds;
-        await trashPhotos({ photoIds: ids }).unwrap();
-        onDone();
-        showUndo(`Moved ${ids.length} to the Trash`, () => restorePhotos({ photoIds: ids }).unwrap());
-    };
+    // Photos in an album, with a tag or somebody's favorite are confirmed first; Undo (or the Trash page) brings them back.
+    const moveToTrash = () => askTrash(photoIds, onDone);
 
     const rotateItems: BarMoreItem[] = extras?.hide?.includes("rotate")
         ? []
@@ -259,6 +252,7 @@ export const SelectionActionBar = ({
                         </Box>
                     )}
                 </Box>
+                {trashDialog}
                 <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)} container={portalContainer.current}>
                     {moreItems.map((m) => (
                         <MenuItem
