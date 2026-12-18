@@ -9,13 +9,17 @@ import { PhotoTile } from "../selection/PhotoTile";
 import { PageHeader } from "../../common/PageHeader";
 import { SelectionActionBar } from "../selection/SelectionActionBar";
 import { Selection, useSelection } from "../selection/useSelection";
+import { useCompactList } from "./useCompactList";
 import { MonthPicker } from "./MonthPicker";
-import { SCRUB_GUTTER, ScrubBar, ScrubBarHandle } from "./ScrubBar";
-import { buildRows, monthStartIndexes, TimelineRow } from "./timelineRows";
+import { SCRUB_GUTTER, ScrubBar, ScrubBarHandle, STICKY_TOP } from "./ScrubBar";
+import { buildRows, GROUP_GAP, monthStartIndexes, rowIndexForDate, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
 const MIN_TILE = 120;
 const HEADER_HEIGHT = 40;
+const PACK_LABEL_HEIGHT = 24;
+/** The day at the top of the screen, kept for this tab so a reload (or coming back to the page) lands there instead of at the newest photo. */
+const POSITION_KEY = "pic.timelineDay";
 
 const dayTitle = (date: string) =>
     new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
@@ -76,6 +80,40 @@ const DayHeader = ({ date, count, selection }: { date: string; count: number; se
                 </Button>
             )}
         </Box>
+    );
+};
+
+/** Small date over a short day's tiles on a packed row; while selecting, a tap on it takes the whole day in or out. */
+const PackLabel = ({ date, width, selection }: { date: string; width: number; selection: Selection }) => {
+    const { data } = useGetTimelineDayQuery(date, { skip: !selection.active });
+    const allSelected = !!data?.length && data.every((p) => selection.ids.has(p.id));
+    const text = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return (
+        <Typography
+            variant="caption"
+            noWrap
+            color={selection.active ? "primary" : "text.primary"}
+            title={dayTitle(date)}
+            onClick={() =>
+                selection.active &&
+                data &&
+                selection.setMany(
+                    data.map((p) => p.id),
+                    !allSelected
+                )
+            }
+            sx={{
+                display: "block",
+                width,
+                height: PACK_LABEL_HEIGHT,
+                lineHeight: `${PACK_LABEL_HEIGHT}px`,
+                fontWeight: 500,
+                cursor: selection.active ? "pointer" : "default",
+            }}
+        >
+            {selection.active && (allSelected ? "✓ " : "○ ")}
+            {text}
+        </Typography>
     );
 };
 
@@ -140,8 +178,11 @@ export const TimelineGrid = () => {
     }, [days]);
 
     const columns = Math.max(3, Math.floor((width + GAP) / (MIN_TILE + GAP)));
-    const tile = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : MIN_TILE;
-    const rows = useMemo(() => buildRows(days ?? [], columns), [days, columns]);
+    const [compact, setCompact] = useCompactList();
+    // Compact leaves room for one group gap, so a row of `columns` tiles can still be split into two day groups (on a phone: 1 + 2 photos).
+    const reserved = compact ? GROUP_GAP : 0;
+    const tile = width > 0 ? Math.floor((width - GAP * (columns - 1) - reserved) / columns) : MIN_TILE;
+    const rows = useMemo(() => buildRows(days ?? [], columns, tile, GAP, width, compact), [days, columns, tile, width, compact]);
     const monthStarts = useMemo(() => monthStartIndexes(rows), [rows]);
 
     const months = useMemo(() => Array.from(monthStarts.keys()), [monthStarts]); // newest first
@@ -160,9 +201,16 @@ export const TimelineGrid = () => {
         return date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
     };
 
+    // The page header sticks under the app bar, so a row scrolled to "start" would hide behind it: stop that far above.
+    const stickyOffset = () => -(window.matchMedia("(min-width:600px)").matches ? STICKY_TOP.sm : STICKY_TOP.xs);
+    const scrollToRow = (index: number) => virtuosoRef.current?.scrollToIndex({ index, align: "start", offset: stickyOffset() });
+    // Read once: where the grid starts when it first shows.
+    const savedDay = useRef(sessionStorage.getItem(POSITION_KEY));
+    const startRow = useMemo(() => (savedDay.current ? rowIndexForDate(rows, savedDay.current) : 0), [rows]);
+
     const jump = (month: string) => {
         const index = monthStarts.get(month);
-        if (index !== undefined) virtuosoRef.current?.scrollToIndex({ index, align: "start" });
+        if (index !== undefined) scrollToRow(index);
     };
 
     if (isLoading) return <CircularProgress sx={{ m: 2 }} />;
@@ -174,6 +222,7 @@ export const TimelineGrid = () => {
             <PageHeader
                 title="Photos"
                 selection={{ active: selection.active, onStart: selection.start }}
+                menu={[{ label: "Compact list", checked: compact, onClick: () => setCompact(!compact) }]}
                 extra={<MonthPicker months={months} current={currentMonth} onPick={jump} />}
             />
             <Box ref={containerRef} sx={{ mr: `${SCRUB_GUTTER}px` }}>
@@ -181,16 +230,35 @@ export const TimelineGrid = () => {
                     <Virtuoso
                         ref={virtuosoRef}
                         useWindowScroll
+                        initialTopMostItemIndex={{ index: startRow, align: "start", offset: stickyOffset() }}
                         data={rows}
                         overscan={600}
                         rangeChanged={({ startIndex }) => {
                             const row = rows[startIndex];
-                            if (row) setVisibleMonth(row.date.slice(0, 7));
+                            if (row) {
+                                setVisibleMonth(row.date.slice(0, 7));
+                                sessionStorage.setItem(POSITION_KEY, row.date);
+                            }
                             scrubRef.current?.setRow(startIndex);
                         }}
                         itemContent={(_, row) =>
                             row.kind === "header" ? (
                                 <DayHeader date={row.date} count={row.count} selection={selection} />
+                            ) : row.kind === "pack" ? (
+                                <Box sx={{ display: "flex", gap: `${GROUP_GAP}px`, pt: 0.5 }}>
+                                    {row.groups.map((g) => (
+                                        <Box key={g.date}>
+                                            <PackLabel date={g.date} width={g.count * tile + (g.count - 1) * GAP} selection={selection} />
+                                            <TileRow
+                                                row={{ kind: "tiles", date: g.date, from: 0, to: g.count }}
+                                                tile={tile}
+                                                onOpen={setViewing}
+                                                selection={selection}
+                                                dayOf={dayOf.current}
+                                            />
+                                        </Box>
+                                    ))}
+                                </Box>
                             ) : (
                                 <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} />
                             )
@@ -204,7 +272,7 @@ export const TimelineGrid = () => {
                 yearStarts={yearStarts}
                 labelFor={rowLabel}
                 raised={selection.active}
-                onJump={(index) => virtuosoRef.current?.scrollToIndex({ index, align: "start" })}
+                onJump={scrollToRow}
             />
             {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
             {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={closeViewer} />}

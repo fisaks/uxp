@@ -2,6 +2,8 @@ import { Box, Typography } from "@mui/material";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 export const SCRUB_GUTTER = 32;
+/** Bottom edge of the UXP app bar plus the sticky page header (px, phone / from `sm`); a jump target must land below it. */
+export const STICKY_TOP = { xs: 112, sm: 120 };
 const THUMB = 28;
 const MIN_LABEL_GAP = 18;
 
@@ -75,7 +77,7 @@ export const ScrubBar = forwardRef<ScrubBarHandle, Props>(({ rowCount, yearStart
                 position: "fixed",
                 right: 0,
                 width: SCRUB_GUTTER,
-                top: { xs: 112, sm: 120 },
+                top: STICKY_TOP,
                 bottom: raised ? { xs: 150, sm: 90 } : { xs: "calc(64px + env(safe-area-inset-bottom))", sm: 8 },
                 zIndex: 1,
                 touchAction: "none",
