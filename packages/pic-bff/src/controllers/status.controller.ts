@@ -1,6 +1,7 @@
 import { Route, UseQueryRunner } from "@uxp/bff-common";
 import { PicStatus } from "@pic/common";
 import { accessSync, constants } from "fs";
+import { timelineService } from "../library/timeline.service";
 import { trashService } from "../library/trash.service";
 import { picConfig } from "../pic.config";
 
@@ -21,6 +22,10 @@ export class StatusController {
     @Route("get", "/status", { authenticate: true })
     @UseQueryRunner()
     async getStatus(): Promise<PicStatus> {
-        return { mediaRootAvailable: mediaRootAvailable(), trash: await trashService.getStatus() };
+        return {
+            mediaRootAvailable: mediaRootAvailable(),
+            guessedCount: await timelineService.countGuessed(),
+            trash: await trashService.getStatus(),
+        };
     }
 }

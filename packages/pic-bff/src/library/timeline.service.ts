@@ -41,6 +41,10 @@ class TimelineService {
         }));
     }
 
+    async countGuessed(): Promise<number> {
+        return photoRepo().count({ where: { takenAtSource: "mtime" } });
+    }
+
     /** Sets the date (noon on the camera's clock) of these photos and marks it as set by hand. Returns false when the date is not a real date. */
     async setDate(ids: number[], date: string): Promise<boolean> {
         const day = DateTime.fromISO(date, { zone: picConfig.timezone });

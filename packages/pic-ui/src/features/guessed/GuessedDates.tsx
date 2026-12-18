@@ -1,148 +1,74 @@
-import ZoomInIcon from "@mui/icons-material/ZoomIn";
-import { Alert, Box, Button, Checkbox, CircularProgress, Dialog, IconButton, TextField, Typography } from "@mui/material";
-import { GuessedPhoto } from "@pic/common";
+import EventIcon from "@mui/icons-material/Event";
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import { usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { apiUrl } from "../../api/pic-urls";
+import React, { useState } from "react";
+import { PhotoGrid } from "../selection/PhotoGrid";
+import { BarAction } from "../selection/SelectionActionBar";
 import { useGetGuessedPhotosQuery, useSetPhotoDateMutation } from "../timeline/timeline.api";
 
-const TILE = 110;
+/** Asks for the day. Mount it only while it is open, so the field starts empty each time. */
+const DateDialog = ({ count, saving, onSave, onCancel }: { count: number; saving: boolean; onSave: (date: string) => void; onCancel: () => void }) => {
+    const portalContainer = usePortalContainerRef();
+    const [date, setDate] = useState("");
+    return (
+        <Dialog open onClose={onCancel} container={portalContainer.current} fullWidth maxWidth="xs">
+            <DialogTitle>Set the date of {count} {count === 1 ? "photo" : "photos"}</DialogTitle>
+            <DialogContent>
+                <TextField autoFocus fullWidth margin="dense" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </DialogContent>
+            <DialogActions>
+                <Button color="inherit" onClick={onCancel}>
+                    Cancel
+                </Button>
+                <Button variant="contained" disabled={!date || saving} onClick={() => onSave(date)}>
+                    Set date
+                </Button>
+            </DialogActions>
+        </Dialog>
+    );
+};
 
-/** The photos whose date is a guess (file time). Pick some, give them a day; the date is kept in the database, the files are not touched. */
+/** The photos whose date is a guess (file time). Select some and give them a day; the date is kept in the database, the files are not touched. */
 export const GuessedDates = () => {
     const { data, isLoading, isError } = useGetGuessedPhotosQuery();
     const [setPhotoDate, { isLoading: saving, isError: saveFailed }] = useSetPhotoDateMutation();
-    const [selected, setSelected] = useState<Set<number>>(new Set());
-    const [date, setDate] = useState("");
-    const [enlarged, setEnlarged] = useState<GuessedPhoto | null>(null);
-    const portalContainer = usePortalContainerRef();
-
-    const folders = useMemo(() => {
-        const map = new Map<string, GuessedPhoto[]>();
-        for (const photo of data ?? []) map.set(photo.folder, [...(map.get(photo.folder) ?? []), photo]);
-        return Array.from(map.entries());
-    }, [data]);
-
-    const toggle = (ids: number[], on: boolean) =>
-        setSelected((old) => {
-            const next = new Set(old);
-            ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
-            return next;
-        });
-
-    const apply = async () => {
-        await setPhotoDate({ ids: Array.from(selected), date }).unwrap();
-        setSelected(new Set());
-    };
+    // The photos waiting for a day; `done` clears the selection once the date is saved.
+    const [dating, setDating] = useState<{ ids: number[]; done: () => void } | null>(null);
 
     return (
         <Box sx={{ p: { xs: 1, sm: 0 } }}>
-            <Button component={Link} to="/library">
-                Back to the library
-            </Button>
             {isLoading && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The photos could not be loaded</Alert>}
             {saveFailed && <Alert severity="error">The date could not be saved</Alert>}
             {data && !data.length && <Alert severity="success">No photo has a guessed date.</Alert>}
-            {!!data?.length && (
-                <>
-                    <Box
-                        sx={{
-                            position: "sticky",
-                            top: 0,
-                            zIndex: 2,
-                            bgcolor: "background.paper",
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: 1,
-                            alignItems: "center",
-                            py: 1,
-                        }}
-                    >
-                        <TextField type="date" size="small" value={date} onChange={(e) => setDate(e.target.value)} />
-                        <Button variant="contained" disabled={!selected.size || !date || saving} onClick={() => void apply()}>
-                            Set date on {selected.size} selected
-                        </Button>
-                    </Box>
-                    {folders.map(([folder, photos]) => {
-                        const ids = photos.map((p) => p.id);
-                        const all = ids.every((id) => selected.has(id));
-                        return (
-                            <Box key={folder} sx={{ mb: 2 }}>
-                                <Box sx={{ display: "flex", alignItems: "center" }}>
-                                    <Checkbox
-                                        checked={all}
-                                        indeterminate={!all && ids.some((id) => selected.has(id))}
-                                        onChange={(e) => toggle(ids, e.target.checked)}
-                                    />
-                                    <Typography variant="subtitle2" sx={{ wordBreak: "break-all" }}>
-                                        {folder} · {photos.length}
-                                    </Typography>
-                                </Box>
-                                <Box sx={{ display: "flex", flexWrap: "wrap", gap: "2px" }}>
-                                    {photos.map((p) => (
-                                        <Box
-                                            key={p.id}
-                                            sx={{
-                                                position: "relative",
-                                                width: TILE,
-                                                height: TILE,
-                                                cursor: "pointer",
-                                                outline: selected.has(p.id) ? "3px solid" : "none",
-                                                outlineColor: "primary.main",
-                                                outlineOffset: -3,
-                                            }}
-                                            onClick={() => toggle([p.id], !selected.has(p.id))}
-                                        >
-                                            <img
-                                                src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}
-                                                alt=""
-                                                loading="lazy"
-                                                style={{ width: TILE, height: TILE, objectFit: "cover", display: "block" }}
-                                            />
-                                            <IconButton
-                                                size="small"
-                                                aria-label="Enlarge"
-                                                sx={{
-                                                    position: "absolute",
-                                                    right: 2,
-                                                    bottom: 2,
-                                                    bgcolor: "rgba(0,0,0,0.5)",
-                                                    color: "common.white",
-                                                    "&:hover": { bgcolor: "rgba(0,0,0,0.7)" },
-                                                }}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setEnlarged(p);
-                                                }}
-                                            >
-                                                <ZoomInIcon fontSize="small" />
-                                            </IconButton>
-                                        </Box>
-                                    ))}
-                                </Box>
-                            </Box>
-                        );
+            {data && (
+                <PhotoGrid
+                    photos={data}
+                    header={{ title: "Guessed dates", subtitle: data.length ? `${data.length} photos need a date` : undefined, backTo: "/library" }}
+                    extraActions={(ids, done) => ({
+                        hide: ["tag", "album", "favorite"], // this page is for dating; the bar must fit on a phone
+                        visible: (
+                            <BarAction label="Set date" icon={<EventIcon />} disabled={!ids.length} onClick={() => setDating({ ids, done })} />
+                        ),
                     })}
-                </>
+                />
             )}
-            <Dialog
-                open={!!enlarged}
-                onClose={() => setEnlarged(null)}
-                maxWidth={false}
-                PaperProps={{ sx: { bgcolor: "black", m: 1 } }}
-                container={portalContainer.current}
-            >
-                {enlarged && (
-                    <img
-                        src={apiUrl(`photos/${enlarged.id}/image/preview?v=${enlarged.sha256}`)}
-                        alt=""
-                        onClick={() => setEnlarged(null)}
-                        style={{ width: "96vw", height: "94vh", objectFit: "contain", display: "block", cursor: "pointer" }}
-                    />
-                )}
-            </Dialog>
+            {dating && (
+                <DateDialog
+                    count={dating.ids.length}
+                    saving={saving}
+                    onCancel={() => setDating(null)}
+                    onSave={(date) => {
+                        const target = dating;
+                        void setPhotoDate({ ids: target.ids, date })
+                            .unwrap()
+                            .then(() => {
+                                target.done();
+                                setDating(null);
+                            });
+                    }}
+                />
+            )}
         </Box>
     );
 };

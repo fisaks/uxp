@@ -7,7 +7,7 @@
 | Photos | the timeline, see [the library](./library.md#timeline) |
 | Search | [search](./search.md) |
 | Albums, Favorites, Tags | the sets described in [Organising](./organising.md), each opening onto a photo grid |
-| Library | scan the library, the Guessed dates page and the Trash |
+| Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan button under them |
 
 On a wide screen the tabs are a rail at the left, on a phone a bar at the bottom. Every page that lists photos uses the
 same grid.
@@ -41,5 +41,5 @@ photo again.
 
 ## Dates by hand
 
-Photos whose date is only the file time are marked as guessed. The Guessed dates page (Library tab) lists them by
-folder; pick some or a whole folder, choose a day and save. See [the library](./library.md#when-a-photo-was-taken).
+Photos whose date is only the file time are marked as guessed. The Guessed dates page (Library tab) shows them in the
+photo grid; select some, press Set date, choose a day and save. See [the library](./library.md#when-a-photo-was-taken).

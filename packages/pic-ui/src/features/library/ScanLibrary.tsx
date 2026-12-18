@@ -13,7 +13,7 @@ export const ScanLibrary: React.FC = () => {
     const known = scanning && state && state.total > 0;
 
     return (
-        <Box sx={{ p: { xs: 1, sm: 0 }, pb: 1 }}>
+        <Box>
             <Button
                 onClick={() => void scanLibrary()}
                 disabled={scanning}

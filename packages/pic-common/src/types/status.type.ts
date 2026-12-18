@@ -1,6 +1,8 @@
 /** What the photo server tells about itself: is the folder with the photos there, and how the Trash is doing. */
 export type PicStatus = {
     mediaRootAvailable: boolean;
+    /** How many photos have a guessed date (file time) and wait for a real one. */
+    guessedCount: number;
     trash: PicTrashStatus;
 };
 
