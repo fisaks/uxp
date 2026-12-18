@@ -248,6 +248,13 @@ const createMessageForwarding = (targetSocket: WebSocket) => {
         }
     };
 };
+// removeAllListeners() also drops the "error" listener, and a closing socket can still emit errors
+// (e.g. a malformed frame during a dev-server restart). Without a listener that crashes the process.
+const detachListeners = (socket: WebSocket) => {
+    socket.removeAllListeners();
+    socket.on("error", () => { /* ignore errors from a socket we are done with */ });
+};
+
 const closeSocket = (socket: WebSocket) => {
     if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
         socket.close();
@@ -377,7 +384,7 @@ function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, r
         sockets[CLIENT] && removeSocketFromActiveSessions(request, sockets[CLIENT].socket);
         sockets.forEach(socket => {
             socket.clearPong();
-            socket.socket.removeAllListeners();
+            detachListeners(socket.socket);
             closeSocket(socket.socket);
         });
 
@@ -413,7 +420,7 @@ function setupWebSocketProxy(clientSocket: WebSocket, remoteSocket: WebSocket, r
                 closeSockets();
                 return;
             }
-            sockets[REMOTE].socket.removeAllListeners();
+            detachListeners(sockets[REMOTE].socket);
             const newRemote = setupPingPong(newRemoteSocket, request, "remote", app.name!);
             newRemote.socket.on("error", onRemoteError);
             sockets[REMOTE] = newRemote;
