@@ -7,11 +7,12 @@ import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
-import { Autocomplete, Box, Chip, Dialog, Menu, MenuItem, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, TextField, Typography } from "@mui/material";
 import { TimelineDay, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import {
@@ -39,10 +40,6 @@ type Props = {
     onChange: (position: ViewerPosition) => void;
     onClose: () => void;
 };
-
-const SWIPE_PX = 50;
-
-const previewUrl = (photo: TimelinePhoto) => apiUrl(`photos/${photo.id}/image/preview?v=${photo.sha256}`);
 
 const formatSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} kB`);
 
@@ -318,7 +315,52 @@ export const ListPhotoViewer = ({
 };
 
 const CHROME_HIDE_MS = 3500;
-const TAP_PX = 10;
+
+const TOUCH_HELP = [
+    "Swipe sideways: previous or next photo",
+    "Pinch, or double-tap: zoom in and out",
+    "Drag a zoomed photo to move it",
+    "Tap the photo: show or hide the buttons",
+];
+const DESKTOP_HELP = [
+    "← →: previous or next photo (move the photo while zoomed)",
+    "+ and -: zoom in and out",
+    "0: fit to the screen, 1: actual size",
+    "↑ ↓: move a zoomed photo",
+    "Mouse wheel or double-click: zoom, drag to move or swipe",
+    "Esc: close",
+];
+
+/** Help for the gestures and keys; the list for the kind of device in use comes first (touch screens usually have no keyboard). */
+const ViewerHelp = ({ onClose }: { onClose: () => void }) => {
+    const portalContainer = usePortalContainerRef();
+    const touchFirst = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const sections: [string, string[]][] = [
+        ["Touch screen", TOUCH_HELP],
+        ["Mouse and keyboard", DESKTOP_HELP],
+    ];
+    if (!touchFirst) sections.reverse();
+    return (
+        <Dialog open onClose={onClose} container={portalContainer.current} disableEnforceFocus>
+            <DialogTitle>Viewing photos</DialogTitle>
+            <DialogContent>
+                {sections.map(([title, lines]) => (
+                    <Box key={title} sx={{ mb: 1.5 }}>
+                        <Typography variant="subtitle2">{title}</Typography>
+                        {lines.map((l) => (
+                            <Typography key={l} variant="body2">
+                                {l}
+                            </Typography>
+                        ))}
+                    </Box>
+                ))}
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={onClose}>Close</Button>
+            </DialogActions>
+        </Dialog>
+    );
+};
 
 /** Delete: the photo goes to the Trash at once, Undo (same snackbar as the grids) brings it back. */
 const DeleteButton = ({ photoId }: { photoId: number }) => {
@@ -410,11 +452,13 @@ const ViewerFrame = ({
 }) => {
     const portalContainer = usePortalContainerRef();
     const [showInfo, setShowInfo] = useState(false);
+    const [showHelp, setShowHelp] = useState(false);
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const [chrome, setChrome] = useState(true);
-    const touchStart = useRef<{ x: number; y: number } | null>(null);
-    const goNext = useCallback(() => onNext?.(), [onNext]);
-    const goPrevious = useCallback(() => onPrevious?.(), [onPrevious]);
+    const stageRef = useRef<PhotoStageHandle>(null);
+    // Keys and arrow buttons slide like a swipe does.
+    const goNext = useCallback(() => stageRef.current?.slide(1), []);
+    const goPrevious = useCallback(() => stageRef.current?.slide(-1), []);
     const close = useViewerRoute(photo?.id, onClose);
 
     // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
@@ -430,19 +474,21 @@ const ViewerFrame = ({
         const onKey = (e: KeyboardEvent) => {
             // Arrow keys move the cursor while the caption is being typed.
             if (e.composedPath().some((t) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
-            if (e.key === "ArrowRight") goNext();
-            else if (e.key === "ArrowLeft") goPrevious();
+            const stage = stageRef.current;
+            const step = 80;
+            // While zoomed the arrows move the photo; at fit size they change photo.
+            if (e.key === "ArrowRight") stage?.pan(-step, 0) || goNext();
+            else if (e.key === "ArrowLeft") stage?.pan(step, 0) || goPrevious();
+            else if (e.key === "ArrowUp") stage?.pan(0, step);
+            else if (e.key === "ArrowDown") stage?.pan(0, -step);
+            else if (e.key === "+" || e.key === "=") stage?.zoomBy(1.5);
+            else if (e.key === "-") stage?.zoomBy(1 / 1.5);
+            else if (e.key === "0") stage?.zoomReset("fit");
+            else if (e.key === "1") stage?.zoomReset("actual");
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [goNext, goPrevious]);
-
-    // Warm the browser cache with the neighbours so the next step is instant.
-    useEffect(() => {
-        [next, previous].forEach((p) => {
-            if (p) new Image().src = previewUrl(p);
-        });
-    }, [next, previous]);
 
     const fade = { opacity: chrome ? 1 : 0, pointerEvents: chrome ? "auto" : "none", transition: "opacity 0.25s" } as const;
 
@@ -463,32 +509,19 @@ const ViewerFrame = ({
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    touchAction: "pan-y",
                 }}
-                onMouseMove={() => setActivity((a) => a + 1)}
-                onTouchStart={(e) => (touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-                onTouchEnd={(e) => {
-                    if (!touchStart.current) return;
-                    const dx = e.changedTouches[0].clientX - touchStart.current.x;
-                    const dy = e.changedTouches[0].clientY - touchStart.current.y;
-                    touchStart.current = null;
-                    if (dx <= -SWIPE_PX) goNext();
-                    else if (dx >= SWIPE_PX) goPrevious();
-                    else if (Math.abs(dx) < TAP_PX && Math.abs(dy) < TAP_PX) {
-                        // A tap on the photo itself (not on a button) shows or hides the bars.
-                        if ((e.target as HTMLElement).tagName === "IMG") setChrome((c) => !c);
-                    }
-                }}
+                onPointerMove={() => setActivity((a) => a + 1)}
             >
-                {photo && (
-                    <img
-                        key={photo.id}
-                        src={previewUrl(photo)}
-                        alt=""
-                        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
-                        onClick={() => setChrome((c) => !c)}
-                    />
-                )}
+                <PhotoStage
+                    ref={stageRef}
+                    photo={photo}
+                    next={next}
+                    previous={previous}
+                    onNext={onNext}
+                    onPrevious={onPrevious}
+                    onTap={() => setChrome((c) => !c)}
+                    onActivity={() => setActivity((a) => a + 1)}
+                />
                 <Box
                     sx={{
                         position: "absolute",
@@ -525,6 +558,14 @@ const ViewerFrame = ({
                             }}
                         >
                             {showInfo ? "Hide information" : "Information"}
+                        </MenuItem>
+                        <MenuItem
+                            onClick={() => {
+                                setShowHelp(true);
+                                setMenuAnchor(null);
+                            }}
+                        >
+                            How to use
                         </MenuItem>
                         {photo && (
                             <MenuItem
@@ -576,6 +617,7 @@ const ViewerFrame = ({
                     </Box>
                 )}
             </Box>
+            {showHelp && <ViewerHelp onClose={() => setShowHelp(false)} />}
         </Dialog>
     );
 };
