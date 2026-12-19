@@ -100,6 +100,13 @@ export class CastSlideshow {
         void this.show();
     }
 
+    /** Back to the first photo, playing (also after the show reached its end and paused). */
+    restart() {
+        this.pos = 0;
+        this.playing = true;
+        void this.show();
+    }
+
     /** Stops the app on the device, which returns it to its backdrop. */
     stop() {
         if (this.ended) return;

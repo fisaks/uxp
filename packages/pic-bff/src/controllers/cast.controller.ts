@@ -55,6 +55,11 @@ export class CastController {
         return castSlideshowService.command(req.params.deviceId, "previous");
     }
 
+    @Route("post", "/cast/slideshows/:deviceId/restart", { authenticate: true, schema: CastDeviceParamsSchema })
+    async restart(req: FastifyRequest<{ Params: CastDeviceParams }>): Promise<CastSlideshowState[]> {
+        return castSlideshowService.command(req.params.deviceId, "restart");
+    }
+
     @Route("post", "/cast/slideshows/:deviceId/stop", { authenticate: true, schema: CastDeviceParamsSchema })
     async stop(req: FastifyRequest<{ Params: CastDeviceParams }>): Promise<CastSlideshowState[]> {
         return castSlideshowService.command(req.params.deviceId, "stop");

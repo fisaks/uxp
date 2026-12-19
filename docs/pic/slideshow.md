@@ -10,7 +10,7 @@ day's first photo) and from the small play icon after a day's date on the timeli
 
 - It fills the window, and asks the browser for real full screen (like F11) when it starts from a click; it leaves full screen when it closes. It plays the previews (up to 3840 px). The next two photos load in the background and the timer starts
   when the photo on screen has loaded. The screen is kept on while it plays, where the browser allows it.
-- Buttons and keys: previous (←), next (→), play and pause (Space), 3, 5 or 10 seconds per photo (1, 2, 3), effect
+- Buttons and keys: previous (←), next (→), play and pause (Space), start again from the first photo (Home), 3, 5 or 10 seconds per photo (1, 2, 3), effect
   (E: fade, slide, Ken Burns, none), shuffle (S), repeat (R), caption and date over the photo (C), browser full screen on and off (F), Esc closes. Reduced
   motion in the device settings turns the effects off.
 - The choices are kept in the browser (`pic.slideshow`).
@@ -66,7 +66,7 @@ Closing the slideshow page leaves the show running.
 | `GET /api/cast/slideshows` | the shows running |
 | `POST /api/cast/slideshows` | start (device ids, photo ids, start, interval, repeat) |
 | `PUT /api/cast/slideshows/:deviceId/settings` | interval and repeat |
-| `POST /api/cast/slideshows/:deviceId/play`, `pause`, `next`, `previous`, `stop` | control |
+| `POST /api/cast/slideshows/:deviceId/play`, `pause`, `next`, `previous`, `restart`, `stop` | control |
 | `GET /api/cast/slideshows/:deviceId/photos` | the photos of the show, in play order |
 | `GET /api/cast/image/:id?exp&sig` | the signed preview, no login |
 

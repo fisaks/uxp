@@ -90,7 +90,7 @@ class CastSlideshowService {
         return show;
     }
 
-    command(deviceId: string, action: "play" | "pause" | "next" | "previous" | "stop"): CastSlideshowState[] {
+    command(deviceId: string, action: "play" | "pause" | "next" | "previous" | "restart" | "stop"): CastSlideshowState[] {
         this.show(deviceId)[action]();
         return this.states();
     }

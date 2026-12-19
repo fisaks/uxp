@@ -4,7 +4,7 @@ import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 import { castReceived } from "./castSlice";
 
-export type CastAction = "play" | "pause" | "next" | "previous" | "stop";
+export type CastAction = "play" | "pause" | "next" | "previous" | "restart" | "stop";
 
 export const castApi = picApi.injectEndpoints({
     endpoints: (builder) => ({

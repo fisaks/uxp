@@ -3,6 +3,7 @@ import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RepeatIcon from "@mui/icons-material/Repeat";
 import ShuffleIcon from "@mui/icons-material/Shuffle";
+import ReplayIcon from "@mui/icons-material/Replay";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
 import SkipPreviousIcon from "@mui/icons-material/SkipPrevious";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
@@ -130,7 +131,7 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
         }
     }, [castDeviceId, castShow]);
     const sendCast = useCallback(
-        (action: "play" | "pause" | "next" | "previous" | "stop") => {
+        (action: "play" | "pause" | "next" | "previous" | "restart" | "stop") => {
             if (castDeviceId) void castCommand({ deviceId: castDeviceId, action }).unwrap().catch((e) => setCastError(mapApiErrorsToMessageString(e, CAST_ERRORS)));
         },
         [castDeviceId, castCommand]
@@ -187,6 +188,13 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
         if (pos > 0) setPos(pos - 1);
         else if (settings.loop) setPos(order.length - 1);
     }, [casting, sendCast, pos, order.length, settings.loop]);
+    const restart = useCallback(() => {
+        if (casting) return sendCast("restart");
+        direction.current = -1;
+        setEnded(false);
+        setPlaying(true);
+        setPos(0);
+    }, [casting, sendCast]);
     const togglePlay = useCallback(() => {
         if (casting) return sendCast(castShow?.playing ? "pause" : "play");
         if (ended) {
@@ -254,8 +262,8 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
         setPos(0);
     };
     const menuOpen = !!effectAnchor;
-    const keys = useRef({ next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen });
-    keys.current = { next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen };
+    const keys = useRef({ restart, next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen });
+    keys.current = { restart, next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen };
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const k = keys.current;
@@ -263,6 +271,7 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
             const handlers: Record<string, () => void> = {
                 Escape: k.onClose,
                 " ": k.togglePlay,
+                Home: k.restart,
                 ArrowRight: k.next,
                 ArrowLeft: k.previous,
                 s: k.toggleShuffle,
@@ -370,6 +379,9 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
                     onClick={(e) => e.stopPropagation()}
                 >
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                        <TooltipIconButton tooltip="Start again from the first photo (Home)" tooltipPortal={portalContainer} sx={white} onClick={restart}>
+                            <ReplayIcon />
+                        </TooltipIconButton>
                         <TooltipIconButton tooltip="Previous (←)" tooltipPortal={portalContainer} sx={white} onClick={previous}>
                             <SkipPreviousIcon />
                         </TooltipIconButton>
