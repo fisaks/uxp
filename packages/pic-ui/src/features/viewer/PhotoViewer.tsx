@@ -8,6 +8,7 @@ import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import {
     Autocomplete,
@@ -67,11 +68,13 @@ const InfoPanel = ({
     readOnly,
     onClose,
     onOpenTag,
+    onOpenAlbum,
 }: {
     photoId: number;
     readOnly?: boolean;
     onClose: () => void;
     onOpenTag: (tagId: number) => void;
+    onOpenAlbum: (albumId: number) => void;
 }) => {
     const portalContainer = usePortalContainerRef();
     const { data } = useGetPhotoInfoQuery(photoId);
@@ -236,6 +239,23 @@ const InfoPanel = ({
                             </Box>
                         </>
                     )}
+                    {data.albums.length > 0 && (
+                        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, mb: 1.5 }}>
+                            <Typography variant="body2">
+                                <b>Albums:</b>
+                            </Typography>
+                            {data.albums.map((a) => (
+                                <Chip
+                                    key={a.id}
+                                    label={a.name}
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => onOpenAlbum(a.id)}
+                                    sx={{ color: "common.white" }}
+                                />
+                            ))}
+                        </Box>
+                    )}
                     {rows.map(([label, value]) => (
                         <Typography key={label} variant="body2" sx={{ wordBreak: "break-all" }}>
                             <b>{label}:</b> {value}
@@ -248,7 +268,7 @@ const InfoPanel = ({
 };
 
 /** Button with a menu of the albums: a tick shows where the photo is, a click adds or removes it. "New album…" on top makes a new album with the photo in it. */
-const AlbumButton = ({ photoId }: { photoId: number }) => {
+const AlbumButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolean) => void }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     const { data: albums } = useGetAlbumNamesQuery();
     const [addPhotos] = useAddAlbumPhotosMutation();
@@ -257,6 +277,11 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [naming, setNaming] = useState(false);
+    // The bars stay while the menu or the name dialog is open.
+    useEffect(() => {
+        onHold(!!anchor || naming);
+        return () => onHold(false);
+    }, [anchor, naming, onHold]);
     const inAlbum = (id: number) => !!data?.albums.some((a) => a.id === id);
     const create = async (name: string) => {
         setNaming(false);
@@ -290,6 +315,68 @@ const AlbumButton = ({ photoId }: { photoId: number }) => {
                 onClose={() => setAnchor(null)}
             />
             {naming && <PromptDialog title="New album" label="Name of the album" btnConfirm="Create" onSubmit={(name) => void create(name)} onCancel={() => setNaming(false)} />}
+        </>
+    );
+};
+
+/** Button with a menu of the tags, like the album button: a tick shows the tags the photo has, a click adds or removes one. */
+const TagButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolean) => void }) => {
+    const { data } = useGetPhotoInfoQuery(photoId);
+    const { data: tags } = useGetTagsQuery();
+    const [addTag] = useAddTagMutation();
+    const [removeTag] = useRemoveTagMutation();
+    const showUndo = useUndo();
+    const portalContainer = usePortalContainerRef();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [naming, setNaming] = useState(false);
+    // The bars stay while the menu or the name dialog is open.
+    useEffect(() => {
+        onHold(!!anchor || naming);
+        return () => onHold(false);
+    }, [anchor, naming, onHold]);
+    const hasTag = (id: number) => !!data?.tags.some((t) => t.id === id);
+    return (
+        <>
+            <TooltipIconButton
+                tooltip="Tags"
+                tooltipPortal={portalContainer}
+                sx={{ color: "common.white" }}
+                disabled={!data}
+                onClick={(e) => setAnchor(e.currentTarget)}
+            >
+                <LocalOfferOutlinedIcon />
+            </TooltipIconButton>
+            <AlbumPickerMenu
+                noun="tag"
+                anchor={anchor}
+                albums={tags}
+                checked={hasTag}
+                onPick={(t) => {
+                    if (hasTag(t.id)) {
+                        void removeTag({ id: photoId, tagId: t.id })
+                            .unwrap()
+                            .then(() => showUndo(`Removed the tag ${t.name}`, () => addTag({ id: photoId, name: t.name }).unwrap()));
+                    } else void addTag({ id: photoId, name: t.name });
+                    setAnchor(null);
+                }}
+                onNew={() => {
+                    setAnchor(null);
+                    setNaming(true);
+                }}
+                onClose={() => setAnchor(null)}
+            />
+            {naming && (
+                <PromptDialog
+                    title="New tag"
+                    label="Name of the tag"
+                    btnConfirm="Add"
+                    onSubmit={(name) => {
+                        setNaming(false);
+                        void addTag({ id: photoId, name });
+                    }}
+                    onCancel={() => setNaming(false)}
+                />
+            )}
         </>
     );
 };
@@ -548,12 +635,15 @@ const ViewerFrame = ({
 
     // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
     const [activity, setActivity] = useState(0);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const chromeBeforeTouch = useRef(true);
+    const hold = !!menuAnchor || pickerOpen || showInfo;
     useEffect(() => {
         setChrome(true);
-        if (menuAnchor) return;
+        if (hold) return;
         const timer = window.setTimeout(() => setChrome(false), CHROME_HIDE_MS);
         return () => window.clearTimeout(timer);
-    }, [activity, menuAnchor, photo?.id]);
+    }, [activity, hold, photo?.id]);
 
     // The key handler below is set up once; this keeps it calling the latest toggle.
     const toggleInfoRef = useRef(() => undefined as void);
@@ -619,8 +709,13 @@ const ViewerFrame = ({
                     previous={previous}
                     onNext={onNext}
                     onPrevious={onPrevious}
-                    onTap={() => setChrome((c) => !c)}
-                    onActivity={() => setActivity((a) => a + 1)}
+                    // Showing the bars goes through the activity count, so the hide timer starts over.
+                    // A finger down counts as activity and shows the bars, so the tap goes by how they were before it.
+                    onTap={() => (chromeBeforeTouch.current ? setChrome(false) : setActivity((a) => a + 1))}
+                    onActivity={() => {
+                        chromeBeforeTouch.current = chrome;
+                        setActivity((a) => a + 1);
+                    }}
                 />
                 <Box
                     sx={{
@@ -640,7 +735,8 @@ const ViewerFrame = ({
                     </TooltipIconButton>
                     <Box sx={{ flex: 1 }} />
                     {photo && !inTrash && <FavoriteButton photoId={photo.id} />}
-                    {photo && !inTrash && <AlbumButton photoId={photo.id} />}
+                    {photo && !inTrash && <TagButton photoId={photo.id} onHold={setPickerOpen} />}
+                    {photo && !inTrash && <AlbumButton photoId={photo.id} onHold={setPickerOpen} />}
                     {photo && !inTrash && <DeleteButton photoId={photo.id} />}
                     <TooltipIconButton
                         tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
@@ -748,6 +844,10 @@ const ViewerFrame = ({
                         onOpenTag={(tagId) => {
                             leave();
                             navigate(`/tags/${tagId}`);
+                        }}
+                        onOpenAlbum={(albumId) => {
+                            leave();
+                            navigate(`/albums/${albumId}`);
                         }}
                     />
                 )}

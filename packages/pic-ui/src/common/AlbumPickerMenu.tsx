@@ -8,7 +8,7 @@ type Album = { id: number; name: string };
 /** From this many albums the menu gets a filter field. */
 const FILTER_FROM = 12;
 
-/** Menu to pick an album (a panel at the top of the screen on a phone). The filter field (from FILTER_FROM albums) and "New album…" stay on top, so neither scrolls away in a long list. `checked` ticks the albums that already hold the photo. */
+/** Menu to pick an album (or a tag, see `noun`) (a panel at the top of the screen on a phone). The filter field (from FILTER_FROM albums) and "New album…" stay on top, so neither scrolls away in a long list. `checked` ticks the albums that already hold the photo. */
 export const AlbumPickerMenu = ({
     anchor,
     albums,
@@ -16,6 +16,7 @@ export const AlbumPickerMenu = ({
     onPick,
     onNew,
     onClose,
+    noun = "album",
 }: {
     anchor: HTMLElement | null;
     albums: Album[] | undefined;
@@ -23,6 +24,8 @@ export const AlbumPickerMenu = ({
     onPick: (album: Album) => void;
     onNew: () => void;
     onClose: () => void;
+    /** What the list holds, for the labels; tags use the same menu. */
+    noun?: string;
 }) => {
     const portalContainer = usePortalContainerRef();
     const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
@@ -39,7 +42,7 @@ export const AlbumPickerMenu = ({
                             inputRef={input}
                             size="small"
                             fullWidth
-                            placeholder="Filter albums"
+                            placeholder={`Filter ${noun}s`}
                             value={filter}
                             onChange={(e) => setFilter(e.target.value)}
                             onKeyDown={(e) => e.stopPropagation()} // the menu would otherwise take typed letters as jump-to-item
@@ -50,7 +53,7 @@ export const AlbumPickerMenu = ({
                     <ListItemIcon sx={{ color: "inherit", minWidth: 32 }}>
                         <AddIcon fontSize="small" />
                     </ListItemIcon>
-                    New album…
+                    New {noun}…
                 </MenuItem>
                 <Divider />
             </Box>
