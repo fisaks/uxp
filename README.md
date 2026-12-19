@@ -41,7 +41,7 @@ Short summaries; each app has its own documentation for details.
 - **UHN** (home automation): a master service talking to edge services over MQTT. The edge is a Go program that lives in its own repository, [fisaks/uhn](https://github.com/fisaks/uhn). A *blueprint* describes resources, rules, views, scenes, locations and schedules; rules are TypeScript and run in a sandboxed runtime. Supports IHC controllers, Modbus devices (RTU over serial, and TCP), Zigbee devices (through Zigbee2MQTT), Mi-Light lamps and electricity price data, with a command palette and voice commands in the UI. See [`docs/uhn`](docs/uhn/blueprint-authoring-guide.md).
 - **AUD** (music): a simple central house sound system: one amplifier feeding the rooms through passive speaker selectors, with in-wall volume controls (passive attenuators) in each room. It plays the music library and audiobooks on a Raspberry Pi into an amplifier, plays Spotify on the same output, controls the amplifier including its FM tuner, and follows what is cast to a Chromecast. Playlists, history and search, and audiobooks can be played in the browser. See [`docs/aud`](docs/aud/index.md).
 - **VID** (video): home videos, films, TV series and children's films, played in the browser, in a separate player tab or on Chromecasts, alone or in groups. Queues and playlists, upload from a phone, a Windows agent ([disc-rip-agent](https://github.com/fisaks/disc-rip-agent), written in Go) that rips discs, TMDB metadata, subtitles, audio track choice, and resume with next episode. See [`docs/vid`](docs/vid/index.md).
-- **PIC** (photos): a photo library with a timeline by day and a full-screen viewer. Photos are read from a folder into MySQL (date from EXIF, file name or file time), with thumbnails and previews made on demand. See [`docs/pic`](docs/pic/index.md).
+- **PIC** (photos): a shared house photo library. Photos are read from a folder into MySQL (date from EXIF, file name or file time), with thumbnails and previews made on demand, and shown on a timeline by day with a scrub bar and a full-screen viewer with swipe and zoom. Favorites (per user), captions, tags, albums, non-destructive rotate, a 30-day Trash and search (Meilisearch, with OR and minus). The files themselves are never changed. See [`docs/pic`](docs/pic/index.md).
 - **H2C** (House2Care): a digital "talon kirja", the house documentation required by Finnish law for detached houses. Work in progress and not usable yet.
 - **Demo**: a small sample remote app that shows the contract.
 
@@ -62,6 +62,7 @@ flowchart TB
         UHN["UHN master"]
         AUD["AUD BFF"]
         VID["VID BFF"]
+        PIC["PIC BFF"]
         Other["H2C, Demo, ..."]
     end
 
@@ -79,13 +80,13 @@ flowchart TB
     end
 
     Browser --> Pub
-    Remote --> UHN & AUD & VID & Other
+    Remote --> UHN & AUD & VID & PIC & Other
 
     BFF --> DB
-    UHN & AUD & VID & Other --> DB
+    UHN & AUD & VID & PIC & Other --> DB
     UHN <--> MQTT
     Edge <--> MQTT
-    AUD --> Meili
+    AUD & PIC --> Meili
     AUD -.-> Pi
     VID <-.-> Rip
     Apps -.->|logs| Loki
@@ -153,6 +154,8 @@ A **TypeScript** monorepo (pnpm) with these packages:
 **AUD (music)**: `aud-ui`, `aud-bff`, `aud-common`
 
 **VID (video)**: `vid-ui`, `vid-bff`, `vid-common`
+
+**PIC (photos)**: `pic-ui`, `pic-bff`, `pic-common`
 
 **H2C (house documentation)**: `h2c-ui`, `h2c-bff`, `h2c-common`
 
