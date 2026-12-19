@@ -22,6 +22,7 @@ import {
     MenuItem,
     TextField,
     Typography,
+    useMediaQuery,
 } from "@mui/material";
 import { RedEyeStrength, TimelineDay, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
@@ -31,6 +32,7 @@ import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { Slideshow } from "../slideshow/Slideshow";
 import { useTimelineSlideshow } from "../slideshow/useTimelineSlideshow";
 import { useRotate } from "../selection/useRotate";
+import { ADJUST_PANEL_HEIGHT, AdjustPanel } from "./AdjustPanel";
 import { useRedEye } from "./useRedEye";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { HelpDialog } from "../../common/HelpDialog";
@@ -522,6 +524,7 @@ const TOUCH_HELP = [
     "Drag a zoomed photo to move it",
     "Tap the photo: show or hide the buttons",
     "More > Fix red eye: zoom in, then tap the red in each eye",
+    "More > Adjust: brightness, contrast, warmth and sharpness sliders",
 ];
 const DESKTOP_HELP = [
     "← →: previous or next photo (move the photo while zoomed)",
@@ -533,9 +536,10 @@ const DESKTOP_HELP = [
     "f: favorite, t: tags, a: albums",
     ", and .: rotate left and right",
     "r: fix red eye (zoom in, click the red of each eye, Ctrl+Z takes back the last fix, r or Esc to leave)",
+    "e: adjust brightness, contrast, warmth and sharpness (Auto lifts a dark photo, Reset takes it away, e or Esc to leave)",
     "l: show in the timeline, s: slideshow from here, o: open the original, h: this help, Ctrl+D: move to the Trash",
     "Slideshow keys: Space play or pause, ← → previous or next, S shuffle, R repeat, C caption and date, E effect, 1 2 3 seconds per photo, Esc close",
-    "Esc: close (or leave Fix red eye)",
+    "Esc: close (or leave Fix red eye or Adjust)",
 ];
 
 const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
@@ -697,6 +701,7 @@ const ViewerFrame = ({
         setRedEyeStrength(0);
         setRedEyeSize(0);
         setRedEyeMode(on);
+        if (on) setAdjustMode(false);
     };
     const redEyeUndo = () => {
         if (!photo || redEyeBusy.current || !info?.redEyeCount) return;
@@ -737,6 +742,23 @@ const ViewerFrame = ({
     const tagKey = useRef<() => void>();
     const albumKey = useRef<() => void>();
     const deleteKey = useRef<() => void>();
+    // Adjust mode: the sliders panel. `adjustPreview` is the throwaway image of the sliders while they differ from what is saved.
+    const [adjustMode, setAdjustMode] = useState(false);
+    const [adjustPreview, setAdjustPreview] = useState<string | undefined>();
+    // With a mouse the panel just covers the foot of the photo; on a touch screen the photo moves up above it.
+    const hasMouse = useMediaQuery("(hover: hover) and (pointer: fine)");
+    const adjustModeRef = useRef(false);
+    adjustModeRef.current = adjustMode;
+    useEffect(() => {
+        setAdjustMode(false);
+    }, [photo?.id]);
+    useEffect(() => {
+        if (!adjustMode) setAdjustPreview(undefined);
+    }, [adjustMode]);
+    const startAdjust = (on: boolean) => {
+        if (on) setRedEyeMode(false);
+        setAdjustMode(on);
+    };
     // Letter keys, never with Ctrl, Cmd or Alt (Ctrl+R is the browser's reload) and not while a menu is open. The edit keys are off in the Trash.
     const hotkeyRef = useRef((e: KeyboardEvent) => undefined as void);
     hotkeyRef.current = (e) => {
@@ -762,6 +784,7 @@ const ViewerFrame = ({
             navigate(`/?locate=${photo.id}`);
         } else if (key === "s") onSlideshow?.();
         else if (key === "r") startRedEye(!redEyeMode);
+        else if (key === "e") startAdjust(!adjustMode);
     };
 
     const closeRef = useRef(close);
@@ -774,6 +797,7 @@ const ViewerFrame = ({
             if (e.key === "Escape") {
                 // Red-eye mode first: Esc leaves it, the next one closes the viewer.
                 if (redEyeModeRef.current) setRedEyeMode(false);
+                else if (adjustModeRef.current) setAdjustMode(false);
                 else if (!e.defaultPrevented) closeRef.current();
                 return;
             }
@@ -833,6 +857,8 @@ const ViewerFrame = ({
                     // Showing the bars goes through the activity count, so the hide timer starts over.
                     // A finger down counts as activity and shows the bars, so the tap goes by how they were before it.
                     onPick={redEyeMode ? pickRedEye : undefined}
+                    previewOverride={adjustMode ? adjustPreview : undefined}
+                    bottomInset={adjustMode && !hasMouse ? ADJUST_PANEL_HEIGHT : 0}
                     onTap={() => (chromeBeforeTouch.current ? setChrome(false) : setActivity((a) => a + 1))}
                     onActivity={() => {
                         chromeBeforeTouch.current = chrome;
@@ -905,6 +931,16 @@ const ViewerFrame = ({
                                 }}
                             >
                                 Fix red eye (R)
+                            </MenuItem>
+                        )}
+                        {photo && !inTrash && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    startAdjust(true);
+                                }}
+                            >
+                                Adjust (E)
                             </MenuItem>
                         )}
                         {photo && !inTrash && !!info?.redEyeCount && (
@@ -1070,6 +1106,9 @@ const ViewerFrame = ({
                             Done (R)
                         </Button>
                     </Box>
+                )}
+                {photo && adjustMode && (
+                    <AdjustPanel key={photo.id} photoId={photo.id} saved={info?.adjust ?? null} onPreview={setAdjustPreview} onDone={() => setAdjustMode(false)} />
                 )}
                 {photo && showInfo && (
                     <InfoPanel

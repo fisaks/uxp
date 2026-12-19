@@ -49,7 +49,7 @@ photo again.
   the field or one of the most used tags, remove with the x, a tag opens its page), favorite, albums, date and where
   it came from, camera, size, turn, file and path.
 - The bar at the top (back, heart, album, Delete, ⋯) fades after a few seconds; a tap on the photo brings it back.
-  The ⋯ menu has the information, Rotate left and right, Show in timeline, a link to the original and the keys. Esc
+  The ⋯ menu has the information, Rotate left and right, Fix red eye, Adjust, Show in timeline, a link to the original and the keys. Esc
   closes the viewer.
 - Show in timeline closes the viewer and opens the Photos page scrolled to the photo, whose tile pulses a few seconds
   (the address holds `?locate=<id>` only while it scrolls).

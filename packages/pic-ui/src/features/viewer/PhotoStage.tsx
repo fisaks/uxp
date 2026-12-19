@@ -41,6 +41,10 @@ type Props = {
     onActivity: () => void;
     /** When set, a tap on the photo picks a spot (fractions of the shown photo) instead of showing the bars, and there is no double-tap zoom. */
     onPick?: (x: number, y: number) => void;
+    /** An image shown instead of the current photo's preview (a throwaway look while the Adjust sliders move); the original does not load on top of it. */
+    previewOverride?: string;
+    /** Pixels kept free at the bottom (a panel over the photo): the photo is shown, centred and zoomed, in the rest. */
+    bottomInset?: number;
 };
 
 type Pointer = { x: number; y: number };
@@ -64,7 +68,7 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
  * The photo area of the viewer. The photo follows the finger or mouse while dragging sideways (the neighbours wait off screen),
  * pinch, wheel and double tap zoom, a zoomed photo is panned by dragging. Own pointer code, no library.
  */
-export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity, onPick }, ref) => {
+export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity, onPick, previewOverride, bottomInset = 0 }, ref) => {
     const stageRef = useRef<HTMLDivElement>(null);
     const photoImgRef = useRef<HTMLImageElement>(null);
     const [scale, setScale] = useState(1);
@@ -347,7 +351,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
     return (
         <Box
             ref={stageRef}
-            sx={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", cursor: onPick ? "crosshair" : scale > 1 ? "grab" : "default" }}
+            sx={{ position: "absolute", inset: 0, bottom: bottomInset, overflow: "hidden", touchAction: "none", cursor: onPick ? "crosshair" : scale > 1 ? "grab" : "default" }}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -373,8 +377,8 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                             transition: animate ? "transform 0.2s" : "none",
                         }}
                     >
-                        <img ref={photoImgRef} key={photo.id} src={previewUrl(photo)} alt="" draggable={false} style={imgStyle} />
-                        {scale > ORIGINAL_SCALE && (
+                        <img ref={photoImgRef} key={photo.id} src={previewOverride ?? previewUrl(photo)} alt="" draggable={false} style={imgStyle} />
+                        {scale > ORIGINAL_SCALE && !previewOverride && (
                             // The original loads on top of the preview; it stays hidden until it is there (and for formats a browser cannot show).
                             <img
                                 src={apiUrl(`photos/${photo.id}/image/full?v=${photo.sha256}`)}

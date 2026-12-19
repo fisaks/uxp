@@ -47,6 +47,58 @@ The thumbnails, previews and the zoom image are made with the turn applied, and 
 the turned ones. The image URLs carry the turn in `v` (see [the library](./library.md#thumbnails-and-previews)), so the
 browser fetches the new images at once. "Open the original" shows the file as it is stored.
 
+## Red eye
+
+A flash can turn a pupil red. In the viewer (More > Fix red eye, or the R key) a tap on an eye fixes it. Like a turn, it only
+changes how the photo is shown: the fixes are kept as a JSON list `redEye` in the database, the file is not touched, and a
+scan keeps them.
+
+- `POST /api/photos/:id/redeye` `{ x, y, r?, strength? }` adds one fix. `x` and `y` are the tap as fractions of the photo as
+  shown. The server finds the red area nearest to the tap (not further than 3 % of the long side, so red skin around the eye is
+  not taken along) and keeps it as a circle. When nothing red is there the answer is UNPROCESSABLE with reason `NO_RED_EYE`.
+- With `r` (a fraction of the long side) the circle is the size the user chose and nothing is searched: everything warm in it
+  is darkened, for a pupil that is not clearly red. The size control only shows with a mouse, where the pointer shows where
+  the circle lands; on a touch screen it is always Auto.
+- `strength` is -2 (very gentle) to 2 (strongest), 0 is normal. A stronger fix also takes pinker pixels and a bigger margin
+  around the red area.
+- `DELETE /api/photos/:id/redeye/last` takes back the last fix (Undo, Ctrl+Z, repeatable) and `DELETE /api/photos/:id/redeye`
+  takes back all of them (More > Remove red-eye fixes). Unlike Adjust, this history is kept by the server.
+
+A fix is stored in the photo as the EXIF orientation shows it (before the turn the user gave), so a later turn does not move
+it. The red is taken out in proportion to how red a pixel is, towards neutral, with a feathered edge; a white catch-light
+stays. The images are made with the fixes applied and cached under a name that carries a hash of them, like the adjustment;
+the cached images of a look the photo left are deleted. Zoom in before tapping for a better hit.
+
+## Adjust
+
+Brightness, contrast, warmth and sharpness of a photo (viewer: More > Adjust, or the E key). Like a turn, it only changes
+how the photo is shown: the settings are kept as `adjust` in the database (a JSON object with the ones that are not 0), the
+file is not touched, and a scan keeps them.
+
+| Setting | Range | What it does |
+|---|---|---|
+| `brightness` | -100 to 100 | A gamma curve: lifts the shadows most and leaves the brightest tones alone, so a white tablecloth stays white. |
+| `contrast` | -100 to 100 | Around the middle tone. |
+| `warmth` | -100 to 100 | More red and less blue (or the opposite), up to 25 %. A strong colour cast is only eased, not removed. |
+| `sharpness` | 0 to 100 | Mild sharpening at the size the image is seen at. Helps a slightly soft photo; a blurred one only gets halos. |
+
+- `PUT /api/photos/:id/adjust` sets them; an empty body takes the adjustment away.
+- `GET /api/photos/:id/adjust/auto` suggests settings and saves nothing. Auto only suggests a brightness that brings a
+  dark (or bright) photo to a normal average.
+- `GET /api/photos/:id/adjust/preview?brightness=..` is a 1200 px image of settings that are not saved, for while a
+  slider moves. It is made on each request and not cached.
+
+The images are made once with the adjustment (and the red-eye fixes) applied on the photo's own colours, then turned and
+cut to size, and cached under a name that carries a hash of the settings; the URLs carry it in `v`, so the browser
+fetches the new images at once. Brightness, contrast and warmth are one lookup table per colour channel and one pass over
+the pixels, about 0.3 to 0.7 s more on the first view of a photo. At most three photos are decoded at a time. The full-size
+image is only the stored file when the photo has no turn, no red-eye fix and no adjustment. When the settings change, the
+cached images of the old ones are deleted.
+
+In the viewer the panel previews the sliders while they move and saves when they are let go. Auto, Undo (Ctrl+Z, kept in
+the browser while the panel is open), Reset and Hold: before (the photo without the adjustment, at the same size) are
+there too. On a touch screen the buttons are icons and the photo moves up above the panel.
+
 ## Trash
 
 Delete in the app only moves a photo to the Trash (a soft delete: `deletedAt` is set). A photo that is in an album, has a tag or is

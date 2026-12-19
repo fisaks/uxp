@@ -17,6 +17,7 @@ import {
     SetFavoritesRequest,
     UntagPhotosRequest,
     PhotoIdsRequest,
+    AdjustSettings,
     RedEyeRequest,
     RotatePhotosRequest,
     SetPhotoDateRequest,
@@ -145,6 +146,15 @@ export const timelineApi = picApi.injectEndpoints({
             query: ({ id, all }) => ({ url: apiUrl(`photos/${id}/redeye${all ? "" : "/last"}`), method: "DELETE" }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
         }),
+        // The brightness, contrast, warmth and sharpness of the photo; {} takes them away.
+        setAdjust: builder.mutation<void, { id: number; settings: AdjustSettings }>({
+            query: ({ id, settings }) => ({ url: apiUrl(`photos/${id}/adjust`), method: "PUT", data: settings }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
+        }),
+        // A mutation, not a query: the suggestion is wanted fresh each time and cached under nothing.
+        suggestAdjust: builder.mutation<AdjustSettings, number>({
+            query: (id) => ({ url: apiUrl(`photos/${id}/adjust/auto`) }),
+        }),
         restorePhotos: builder.mutation<void, PhotoIdsRequest>({
             query: (data) => ({ url: apiUrl("trash/restore"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
@@ -199,5 +209,7 @@ export const {
     useRotatePhotosMutation,
     useAddRedEyeMutation,
     useRemoveRedEyeMutation,
+    useSetAdjustMutation,
+    useSuggestAdjustMutation,
     usePurgePhotosMutation,
 } = timelineApi;

@@ -18,6 +18,7 @@ export type PhotoInfo = {
     rotation: number;
     /** How many red-eye fixes the photo has. */
     redEyeCount: number;
+    adjust: AdjustSettings | null;
     /** Bytes of the original. */
     size: number;
     mimeType: string;
@@ -51,6 +52,12 @@ export type SetFavoritesRequest = { photoIds: number[]; favorite: boolean };
 
 /** An empty text clears the caption. */
 export type SetCaptionRequest = { caption: string };
+
+/**
+ * How the user adjusted the look of a photo. Every value is a whole number and a missing one is 0 (no change); the file is never changed.
+ * brightness lifts (+) or lowers (-) the tones, the shadows most; contrast, warmth (+ warmer, - cooler) and sharpness (0 to 100, for a slightly soft photo).
+ */
+export type AdjustSettings = { brightness?: number; contrast?: number; warmth?: number; sharpness?: number };
 
 /** Why a request for a photo cannot be done (`params.reason` of the error). */
 export type PhotoRefusal = "NO_RED_EYE";

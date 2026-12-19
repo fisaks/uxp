@@ -1,4 +1,4 @@
-import { PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
+import { AdjustSettings, PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
 import { In, IsNull, Not } from "typeorm";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
@@ -13,7 +13,8 @@ import { shownSize, toTimelinePhoto } from "./photo-view";
 import { tagService } from "./tag.service";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
-import { pruneDerived, sweepDerived } from "./derived-images";
+import { pruneDerived, render, sweepDerived } from "./derived-images";
+import { normalizeAdjust, suggestAdjust } from "./adjust";
 import { findRedEye } from "./red-eye";
 
 class PhotoService {
@@ -40,6 +41,7 @@ class PhotoService {
             ...shownSize(photo),
             rotation: photo.rotation,
             redEyeCount: photo.redEye?.length ?? 0,
+            adjust: photo.adjust,
             size: photo.size,
             mimeType: photo.mimeType,
             caption: photo.caption,
@@ -99,7 +101,7 @@ class PhotoService {
     private async pruneLeftLooks(shas: string[]): Promise<void> {
         for (const sha256 of shas) {
             try {
-                const same = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true }, where: { sha256 }, withDeleted: true });
+                const same = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true, adjust: true }, where: { sha256 }, withDeleted: true });
                 await pruneDerived(sha256, same);
             } catch (error) {
                 AppLogger.warn(undefined, { message: "[Cache] Could not remove images of an old look", error });
@@ -110,7 +112,7 @@ class PhotoService {
     /** Deletes cached images no photo uses (also from before this clean-up existed or after a crash). */
     async sweepCache(): Promise<void> {
         await runBackgroundTask(AppDataSource, async () => {
-            const photos = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true }, withDeleted: true });
+            const photos = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true, adjust: true }, withDeleted: true });
             const { files, bytes } = await sweepDerived(photos);
             if (files) AppLogger.info(undefined, { message: `[Cache] Swept ${files} unused images (${(bytes / 1048576).toFixed(1)} MB)` });
         });
@@ -146,6 +148,27 @@ class PhotoService {
         const left = all ? [] : (photo.redEye ?? []).slice(0, -1);
         await photoRepo().update({ id: photo.id }, { redEye: left.length ? left : null });
         await this.pruneLeftLooks([photo.sha256]);
+    }
+
+    /** Sets the adjustment (an empty one takes it away). Only the setting changes; the images are made when asked for. */
+    async setAdjust(id: number, settings: AdjustSettings): Promise<void> {
+        const { photo } = await this.findPhoto(id);
+        await photoRepo().update({ id: photo.id }, { adjust: normalizeAdjust(settings) });
+        await this.pruneLeftLooks([photo.sha256]);
+    }
+
+    /** What Auto suggests for the photo (not saved). */
+    async suggestAdjust(id: number): Promise<AdjustSettings> {
+        const { file } = await this.findPhoto(id);
+        const { data, info } = await sharp(file, { failOn: "none" }).autoOrient().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        return suggestAdjust({ data, width: info.width, height: info.height, channels: info.channels }) ?? {};
+    }
+
+    /** A small image with settings that are not saved, for while a slider is dragged. Not cached. */
+    async previewAdjust(id: number, settings: AdjustSettings): Promise<Buffer> {
+        const { photo, file } = await this.findPhoto(id);
+        const image = await render(file, { rotation: photo.rotation, redEye: photo.redEye, adjust: normalizeAdjust(settings) }, 1200);
+        return image.webp({ quality: 75 }).toBuffer();
     }
 
     /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */

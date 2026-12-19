@@ -1,4 +1,4 @@
-import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RedEyeRequest, RedEyeSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AdjustSchema, AdjustPreviewSchema, AdjustSettings, AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RedEyeRequest, RedEyeSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -15,13 +15,35 @@ export class PhotoController {
     async getImage(req: FastifyRequest<{ Params: PhotoImageParams }>, reply: FastifyReply) {
         const { photo, file } = await photoService.findPhoto(req.params.id, true); // the Trash page shows trashed photos too
         reply.header("Cache-Control", `private, max-age=${ONE_YEAR_SECONDS}, immutable`);
-        if (req.params.size === "full" && !photo.rotation && !photo.redEye?.length) {
+        if (req.params.size === "full" && !photo.rotation && !photo.redEye?.length && !photo.adjust) {
             reply.header("Content-Type", photo.mimeType);
             return reply.send(createReadStream(file));
         }
         const image = await ensureDerived(file, photo.sha256, req.params.size, photo);
         reply.header("Content-Type", req.params.size === "full" ? "image/jpeg" : "image/webp");
         return reply.send(createReadStream(image));
+    }
+
+    /** Sets the brightness, contrast, warmth and sharpness of the photo (an empty body takes them away); the file is not changed. */
+    @Route("put", "/photos/:id/adjust", { authenticate: true, schema: AdjustSchema })
+    @UseQueryRunner()
+    async setAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Body: AdjustSettings }>): Promise<void> {
+        await photoService.setAdjust(req.params.id, req.body);
+    }
+
+    /** What Auto would set for the photo; nothing is saved. */
+    @Route("get", "/photos/:id/adjust/auto", { authenticate: true, schema: PhotoIdParamsSchema })
+    @UseQueryRunner()
+    async suggestAdjust(req: FastifyRequest<{ Params: PhotoIdParams }>): Promise<AdjustSettings> {
+        return photoService.suggestAdjust(req.params.id);
+    }
+
+    /** A small image with the settings in the query, to see them while a slider moves; nothing is saved or cached. */
+    @Route("get", "/photos/:id/adjust/preview", { authenticate: true, schema: AdjustPreviewSchema })
+    @UseQueryRunner()
+    async previewAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Querystring: AdjustSettings }>, reply: FastifyReply) {
+        reply.header("Cache-Control", "no-store").header("Content-Type", "image/webp");
+        return reply.send(await photoService.previewAdjust(req.params.id, req.query));
     }
 
     @Route("get", "/photos/:id/info", { authenticate: true, schema: PhotoIdParamsSchema })
