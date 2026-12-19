@@ -1,6 +1,6 @@
 import { PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
 import { In, IsNull, Not } from "typeorm";
-import { AppErrorV2 } from "@uxp/bff-common";
+import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
 import sharp from "sharp";
@@ -11,7 +11,9 @@ import { albumService } from "./album.service";
 import { updatePhotos } from "./photo-search";
 import { shownSize, toTimelinePhoto } from "./photo-view";
 import { tagService } from "./tag.service";
+import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
+import { pruneDerived, sweepDerived } from "./derived-images";
 import { findRedEye } from "./red-eye";
 
 class PhotoService {
@@ -89,6 +91,29 @@ class PhotoService {
             .set({ rotation: () => "MOD(CAST(rotation AS SIGNED) + :angle + 360, 360)" })
             .where("id IN (:...photoIds)", { photoIds, angle })
             .execute();
+        const photos = await photoRepo().find({ select: { sha256: true }, where: { id: In(photoIds) } });
+        await this.pruneLeftLooks([...new Set(photos.map((p) => p.sha256))]);
+    }
+
+    /** Removes the cached images of the looks the photos with these contents have left (the new look is made when asked for). A failure only leaves files for the sweep. */
+    private async pruneLeftLooks(shas: string[]): Promise<void> {
+        for (const sha256 of shas) {
+            try {
+                const same = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true }, where: { sha256 }, withDeleted: true });
+                await pruneDerived(sha256, same);
+            } catch (error) {
+                AppLogger.warn(undefined, { message: "[Cache] Could not remove images of an old look", error });
+            }
+        }
+    }
+
+    /** Deletes cached images no photo uses (also from before this clean-up existed or after a crash). */
+    async sweepCache(): Promise<void> {
+        await runBackgroundTask(AppDataSource, async () => {
+            const photos = await photoRepo().find({ select: { sha256: true, rotation: true, redEye: true }, withDeleted: true });
+            const { files, bytes } = await sweepDerived(photos);
+            if (files) AppLogger.info(undefined, { message: `[Cache] Swept ${files} unused images (${(bytes / 1048576).toFixed(1)} MB)` });
+        });
     }
 
     /** A tap in the photo as shown, as a place in the photo as the EXIF orientation shows it (what a red-eye fix is stored in), so a later turn does not move the fix. */
@@ -112,6 +137,7 @@ class PhotoService {
         }
         if (!spot) throw new AppErrorV2({ code: ErrorCodes.UNPROCESSABLE, message: "There is no red eye at that spot", params: { reason: "NO_RED_EYE" satisfies PhotoRefusal } });
         await photoRepo().update({ id: photo.id }, { redEye: [...(photo.redEye ?? []), spot] });
+        await this.pruneLeftLooks([photo.sha256]);
     }
 
     /** Takes back the last red-eye fix (`all` false) or all of them. */
@@ -119,6 +145,7 @@ class PhotoService {
         const { photo } = await this.findPhoto(id);
         const left = all ? [] : (photo.redEye ?? []).slice(0, -1);
         await photoRepo().update({ id: photo.id }, { redEye: left.length ? left : null });
+        await this.pruneLeftLooks([photo.sha256]);
     }
 
     /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */

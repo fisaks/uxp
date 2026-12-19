@@ -24,12 +24,62 @@ export function lookSuffix({ rotation, redEye }: ImageLook): string {
 
 /** Named after the content hash and the look, so a changed file or a new fix gives a new image and two photos with the same content and look share one. */
 export function derivedPath(sha256: string, size: PhotoImageSize, look: ImageLook): string {
-    return path.join(picConfig.cacheDir, size, sha256.slice(0, 2), `${sha256}${lookSuffix(look)}.${size === "full" ? "jpg" : "webp"}`);
+    return path.join(picConfig.cacheDir, size, sha256.slice(0, 2), derivedName(sha256, size, look));
+}
+
+const derivedName = (sha256: string, size: PhotoImageSize, look: ImageLook): string => `${sha256}${lookSuffix(look)}.${size === "full" ? "jpg" : "webp"}`;
+
+/** The file names (all sizes) that photos with these looks use: what must stay in the cache. */
+function namesInUse(photos: Array<{ sha256: string } & ImageLook>): Set<string> {
+    const names = new Set<string>();
+    for (const p of photos) for (const size of SIZES) names.add(derivedName(p.sha256, size, p));
+    return names;
+}
+
+const SIZES = ["thumb", "preview", "full"] as const;
+/** A file younger than this may be an image being made right now. */
+const YOUNG_MS = 60 * 1000;
+
+/**
+ * Deletes the cached images of this content that no photo with the content uses any more (a look the photo left: a turn, a red-eye fix
+ * taken back). `photos` are ALL photos with this sha256, also those in the Trash.
+ */
+export async function pruneDerived(sha256: string, photos: Array<{ sha256: string } & ImageLook>): Promise<void> {
+    const keep = namesInUse(photos);
+    for (const size of SIZES) {
+        const folder = path.dirname(derivedPath(sha256, size, { rotation: 0, redEye: null }));
+        const names = await readdir(folder).catch(() => [] as string[]);
+        for (const name of names) if (name.startsWith(sha256) && !keep.has(name)) await unlink(path.join(folder, name)).catch(() => undefined);
+    }
+}
+
+/** Deletes every cached image (and leftover temp file) that no photo uses and that is older than a minute. Returns how many files and bytes went. */
+export async function sweepDerived(photos: Array<{ sha256: string } & ImageLook>): Promise<{ files: number; bytes: number }> {
+    const keep = namesInUse(photos);
+    const result = { files: 0, bytes: 0 };
+    const limit = Date.now() - YOUNG_MS;
+    for (const size of SIZES) {
+        const root = path.join(picConfig.cacheDir, size);
+        for (const sub of await readdir(root).catch(() => [] as string[])) {
+            const folder = path.join(root, sub);
+            for (const name of await readdir(folder).catch(() => [] as string[])) {
+                if (keep.has(name)) continue;
+                const file = path.join(folder, name);
+                const info = await stat(file).catch(() => undefined);
+                if (!info?.isFile() || info.mtimeMs > limit) continue;
+                if (await unlink(file).then(() => true, () => false)) {
+                    result.files++;
+                    result.bytes += info.size;
+                }
+            }
+        }
+    }
+    return result;
 }
 
 /** Deletes every cached image of this content, whatever look it was made with. */
 export async function deleteDerived(sha256: string): Promise<void> {
-    for (const size of ["thumb", "preview", "full"] as const) {
+    for (const size of SIZES) {
         const folder = path.dirname(derivedPath(sha256, size, { rotation: 0, redEye: null }));
         const names = await readdir(folder).catch(() => [] as string[]);
         for (const name of names) if (name.startsWith(sha256)) await unlink(path.join(folder, name)).catch(() => undefined);

@@ -7,6 +7,7 @@ import path from "path";
 import { castSlideshowService } from "./cast/cast-slideshow.service";
 import { AppDataSource } from "./db/typeorm.config";
 import { photoSearch } from "./library/photo-search";
+import { photoService } from "./library/photo.service";
 import { trashService } from "./library/trash.service";
 import { PicServerWebSocketManager } from "./ws/PicServerWebSocketManager";
 
@@ -42,6 +43,10 @@ connectDatabase(AppDataSource)
         console.log(`Database connected to ${process.env.MYSQL_PIC_DATABASE} at ${process.env.DATABASE_HOST}:${process.env.DATABASE_PORT}`);
         void photoSearch.start().then(() => photoSearch.reindex());
         trashService.startDailyPurge();
+        // Unused cached images: a minute after the start (a render in flight is safe, young files are skipped) and then every day.
+        const sweep = () => photoService.sweepCache().catch((error) => AppLogger.error(undefined, { message: "[Cache] The sweep failed", error }));
+        setTimeout(sweep, 90 * 1000).unref();
+        setInterval(sweep, 24 * 60 * 60 * 1000).unref();
         castSlideshowService.start();
         fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
             if (err) throw err;
