@@ -60,7 +60,7 @@ export class CastController {
         return castSlideshowService.command(req.params.deviceId, "stop");
     }
 
-    /** The 1600 px preview for a Chromecast, which has no cookie: allowed by a signature made for this photo. */
+    /** The preview (up to 3840 px) for a Chromecast, which has no cookie: allowed by a signature made for this photo. */
     @Route("get", "/cast/image/:id", { authenticate: false, schema: CastImageSchema })
     @UseQueryRunner()
     async image(req: FastifyRequest<{ Params: CastImageParams; Querystring: CastImageQuery }>, reply: FastifyReply) {

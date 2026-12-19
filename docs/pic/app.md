@@ -7,7 +7,7 @@
 | Photos | the timeline, see [the library](./library.md#timeline) |
 | Search | [search](./search.md) |
 | Albums, Favorites, Tags | the sets described in [Organising](./organising.md), each opening onto a photo grid |
-| Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan button under them |
+| Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan and "Make all thumbnails" buttons under them |
 
 On a wide screen the tabs are a rail at the left, on a phone a bar at the bottom. Every page that lists photos uses the
 same grid.
@@ -44,7 +44,7 @@ photo again.
 - The photo follows the finger or the mouse when dragged; a drag past a fifth of the width, or a flick, goes to the
   next or previous photo (across day borders). The arrow buttons and keys slide the same way.
 - Pinch, the wheel, double tap (or click) and `+`, `-`, `0` (fit) and `1` (actual size) zoom, up to 6 times. Zoomed in,
-  the arrows and drag move the photo. Above a small zoom the full-size image replaces the 1600 px preview.
+  the arrows and drag move the photo. Above a small zoom the full-size image replaces the preview.
 - `i` or the information button opens the panel (a column at the right, a sheet on a phone): caption, tags (add with
   the field or one of the most used tags, remove with the x, a tag opens its page), favorite, albums, date and where
   it came from, camera, size, turn, file and path.

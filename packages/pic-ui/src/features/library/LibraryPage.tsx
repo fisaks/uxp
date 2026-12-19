@@ -4,6 +4,7 @@ import { Box, ButtonBase, Paper, Typography } from "@mui/material";
 import React, { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useGetStatusQuery } from "../status/status.api";
+import { PrefetchLibrary } from "./PrefetchLibrary";
 import { ScanLibrary } from "./ScanLibrary";
 
 type TileProps = {
@@ -68,6 +69,9 @@ export const LibraryPage = () => {
             </Box>
             <Box sx={{ mt: 2, px: { xs: 1, sm: 0 } }}>
                 <ScanLibrary />
+            </Box>
+            <Box sx={{ mt: 1, px: { xs: 1, sm: 0 } }}>
+                <PrefetchLibrary />
             </Box>
         </Box>
     );

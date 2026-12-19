@@ -62,12 +62,12 @@ Made with sharp, as WebP (the full size as JPEG), first by EXIF orientation and 
 | Size | Fits inside | Used for |
 |---|---|---|
 | `thumb` | 400 px | the grids |
-| `preview` | 1600 px | the viewer |
+| `preview` | 3840 px (a smaller photo is not enlarged) | the viewer, the slideshow and the Chromecast |
 | `full` | not resized | zoom in the viewer. An unturned photo sends the original file; a turned one a JPEG made once and kept |
 
 The file is `<PIC_CACHE_DIR>/<size>/<first 2 hex of hash>/<sha256>.webp`, with `_r90`, `_r180` or `_r270` before the
-extension for a turned photo. They are made when first asked for; `POST /api/library/prefetch` (state with `GET`) makes
-all thumbnails and previews in the background. `GET /api/photos/:id/image/:size?v=<version>` answers with
+extension for a turned photo. They are made when first asked for (a preview is big, so only on demand); `POST /api/library/prefetch` (state with `GET`; the button "Make all thumbnails" on the Library page) makes
+all thumbnails in the background. `GET /api/photos/:id/image/:size?v=<version>` answers with
 `Cache-Control: private, max-age=1y, immutable`. The `v` parameter is what keeps the browser cache correct: it is the
 file hash, followed by `-r90` and so on for a turned photo, so turning a photo gives it new URLs. The server does not
 read `v`; it only has to be there. The file as stored is `GET /api/photos/:id/original`.

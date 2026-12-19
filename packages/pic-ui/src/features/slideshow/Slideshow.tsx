@@ -8,6 +8,8 @@ import SkipPreviousIcon from "@mui/icons-material/SkipPrevious";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CastIcon from "@mui/icons-material/Cast";
 import CastConnectedIcon from "@mui/icons-material/CastConnected";
+import FullscreenIcon from "@mui/icons-material/Fullscreen";
+import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
 import SubtitlesOutlinedIcon from "@mui/icons-material/SubtitlesOutlined";
 import { Box, Dialog, Menu, MenuItem, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { CastSlideshowState, TimelinePhoto } from "@pic/common";
@@ -83,7 +85,7 @@ type Props = {
     attach?: CastSlideshowState;
 };
 
-/** Full screen slideshow of a list of photos: plays the 1600 px previews one after the other with a cross fade. */
+/** Full screen slideshow of a list of photos: plays the previews (up to 3840 px) one after the other with a cross fade. */
 export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
     const portalContainer = usePortalContainerRef();
     const [settings, change] = useSlideshowSettings();
@@ -151,6 +153,21 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
             .then(() => setCastDeviceId(deviceId))
             .catch((e) => setCastError(mapApiErrorsToMessageString(e, CAST_ERRORS)));
     };
+    // The browser itself in full screen (like F11). Only allowed from a click or key, so the show asks for it when it starts from one.
+    const [browserFull, setBrowserFull] = useState(!!document.fullscreenElement);
+    function toggleFullscreen() {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+        else document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+    useEffect(() => {
+        const onChange = () => setBrowserFull(!!document.fullscreenElement);
+        document.addEventListener("fullscreenchange", onChange);
+        if (!attach && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => undefined);
+        return () => {
+            document.removeEventListener("fullscreenchange", onChange);
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+        };
+    }, []);
     // Closing the page leaves the show on the device: the bar at the bottom of every page controls it.
     const close = onClose;
 
@@ -237,8 +254,8 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
         setPos(0);
     };
     const menuOpen = !!effectAnchor;
-    const keys = useRef({ next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen });
-    keys.current = { next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen };
+    const keys = useRef({ next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen });
+    keys.current = { next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen, toggleFullscreen };
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const k = keys.current;
@@ -249,6 +266,7 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
                 ArrowRight: k.next,
                 ArrowLeft: k.previous,
                 s: k.toggleShuffle,
+                f: k.toggleFullscreen,
                 r: () => k.change({ loop: !k.settings.loop }),
                 c: () => k.change({ captions: !k.settings.captions }),
                 e: () => k.change({ effect: EFFECTS[(EFFECTS.findIndex((f) => f.id === k.settings.effect) + 1) % EFFECTS.length].id }),
@@ -361,6 +379,20 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
                         <TooltipIconButton tooltip="Next (→)" tooltipPortal={portalContainer} sx={white} onClick={next}>
                             <SkipNextIcon />
                         </TooltipIconButton>
+                        <TooltipIconButton tooltip={browserFull ? "Leave full screen (F)" : "Full screen (F)"} tooltipPortal={portalContainer} sx={white} onClick={toggleFullscreen}>
+                            {browserFull ? <FullscreenExitIcon /> : <FullscreenIcon />}
+                        </TooltipIconButton>
+                        <TooltipIconButton
+                            tooltip="Cast to a Chromecast"
+                            tooltipPortal={portalContainer}
+                            sx={white}
+                            onClick={(e) => {
+                                void loadDevices();
+                                setCastAnchor(e.currentTarget);
+                            }}
+                        >
+                            {casting ? <CastConnectedIcon color="primary" /> : <CastIcon />}
+                        </TooltipIconButton>
                     </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 } }}>
                         <ToggleButtonGroup
@@ -391,17 +423,6 @@ export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
                         </TooltipIconButton>
                         <TooltipIconButton tooltip="Caption and date (C)" tooltipPortal={portalContainer} sx={white} onClick={() => change({ captions: !settings.captions })}>
                             <SubtitlesOutlinedIcon color={settings.captions ? "primary" : "inherit"} />
-                        </TooltipIconButton>
-                        <TooltipIconButton
-                            tooltip="Cast to a Chromecast"
-                            tooltipPortal={portalContainer}
-                            sx={white}
-                            onClick={(e) => {
-                                void loadDevices();
-                                setCastAnchor(e.currentTarget);
-                            }}
-                        >
-                            {casting ? <CastConnectedIcon color="primary" /> : <CastIcon />}
                         </TooltipIconButton>
                     </Box>
                     <Menu anchorEl={castAnchor} open={!!castAnchor} onClose={() => setCastAnchor(null)} container={portalContainer.current}>

@@ -5,10 +5,10 @@ import { apiUrl } from "../../api/pic-urls";
 
 const MAX_SCALE = 6;
 const DOUBLE_TAP_SCALE = 2.5;
-/** Above this zoom the original replaces the 1600 px preview. */
+/** Above this zoom the original replaces the preview. */
 const ORIGINAL_SCALE = 1.5;
 const SLIDE_MS = 250;
-const PREVIEW_PX = 1600;
+const PREVIEW_PX = 3840;
 const TAP_PX = 10;
 const TAP_MS = 500;
 const DOUBLE_TAP_MS = 300;

@@ -8,10 +8,10 @@ It is started from the **Slideshow** entry in the ⋯ menu of a grid (an album, 
 selection bar (the selected photos), the ⋯ menu of a tile on the Albums and Tags pages (all the photos of that album or tag), from the viewer (**Slideshow from here**: the rest of that day, then it loops to the
 day's first photo) and from the small play icon after a day's date on the timeline.
 
-- It is full screen and plays the 1600 px previews. The next two photos load in the background and the timer starts
+- It fills the window, and asks the browser for real full screen (like F11) when it starts from a click; it leaves full screen when it closes. It plays the previews (up to 3840 px). The next two photos load in the background and the timer starts
   when the photo on screen has loaded. The screen is kept on while it plays, where the browser allows it.
 - Buttons and keys: previous (←), next (→), play and pause (Space), 3, 5 or 10 seconds per photo (1, 2, 3), effect
-  (E: fade, slide, Ken Burns, none), shuffle (S), repeat (R), caption and date over the photo (C), Esc closes. Reduced
+  (E: fade, slide, Ken Burns, none), shuffle (S), repeat (R), caption and date over the photo (C), browser full screen on and off (F), Esc closes. Reduced
   motion in the device settings turns the effects off.
 - The choices are kept in the browser (`pic.slideshow`).
 

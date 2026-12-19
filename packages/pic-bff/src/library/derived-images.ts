@@ -4,8 +4,8 @@ import path from "path";
 import sharp from "sharp";
 import { picConfig } from "../pic.config";
 
-/** Longest side in pixels. 1600 is enough for a phone, a TV and a Chromecast; the original is only fetched on zoom. */
-const LONG_SIDE: Record<PhotoImageSize, number | undefined> = { thumb: 400, preview: 1600, full: undefined };
+/** Longest side in pixels. 3840 fills a 4K screen or projector; a smaller original is not enlarged. The original is only fetched on zoom. */
+const LONG_SIDE: Record<PhotoImageSize, number | undefined> = { thumb: 400, preview: 3840, full: undefined };
 const QUALITY: Record<PhotoImageSize, number> = { thumb: 70, preview: 80, full: 92 };
 
 const running = new Map<string, Promise<string>>();

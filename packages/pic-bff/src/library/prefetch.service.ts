@@ -8,7 +8,7 @@ import { ensureDerived } from "./derived-images";
 
 const PARALLEL = 3;
 
-/** Makes the thumbnails and previews of every photo ahead of time, so the first scroll through the timeline does not wait for them. */
+/** Makes the thumbnails of every photo ahead of time, so the first scroll through the timeline does not wait for them. */
 class PrefetchService {
     private state: PrefetchState = { running: false, total: 0, done: 0, failed: 0 };
 
@@ -38,7 +38,6 @@ class PrefetchService {
                 try {
                     const file = path.join(root, photo.relPath);
                     await ensureDerived(file, photo.sha256, "thumb", photo.rotation);
-                    await ensureDerived(file, photo.sha256, "preview", photo.rotation);
                 } catch (error) {
                     this.state.failed++;
                     AppLogger.warn(undefined, { message: `No thumbnail for ${photo.relPath}`, error });
