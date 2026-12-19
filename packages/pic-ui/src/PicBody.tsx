@@ -5,6 +5,7 @@ import { WebSocketConfig } from "./WebSocketConfig";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AlbumPage } from "./features/albums/AlbumPage";
 import { AlbumsPage } from "./features/albums/AlbumsPage";
+import { CastBar } from "./features/cast/CastBar";
 import { FavoritesPage } from "./features/favorites/FavoritesPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { LibraryPage } from "./features/library/LibraryPage";
@@ -47,6 +48,7 @@ export const PicBody = () => (
                         <Route path="*" element={<Navigate to="/" replace={true} />} />
                     </Routes>
                 </PicShell>
+                <CastBar />
             </UndoProvider>
         </AppBodyContent>
     </WebSocketConfig>

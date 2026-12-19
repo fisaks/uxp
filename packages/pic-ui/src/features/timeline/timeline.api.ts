@@ -166,6 +166,8 @@ export const {
     useSetCaptionMutation,
     useGetTagsQuery,
     useGetTaggedPhotosQuery,
+    useLazyGetTaggedPhotosQuery,
+    useLazyGetAlbumQuery,
     useAddTagMutation,
     useAddTagToPhotosMutation,
     useUntagPhotosMutation,

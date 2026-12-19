@@ -1,5 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useCastOffset } from "../cast/useCastOffset";
 
 export const SCRUB_GUTTER = 32;
 /** Bottom edge of the UXP app bar plus the sticky page header (px, phone / from `sm`); a jump target must land below it. */
@@ -26,6 +27,7 @@ type Props = {
 /** Thin bar along the right edge: the thumb shows the place in the whole library, a year tick marks where each year starts; drag or tap to jump. */
 export const ScrubBar = forwardRef<ScrubBarHandle, Props>(({ rowCount, yearStarts, labelFor, onJump, raised }, ref) => {
     const trackRef = useRef<HTMLDivElement>(null);
+    const castOffset = useCastOffset();
     const [height, setHeight] = useState(0);
     const [row, setRow] = useState(0);
     const [dragRow, setDragRow] = useState<number | null>(null);
@@ -78,7 +80,7 @@ export const ScrubBar = forwardRef<ScrubBarHandle, Props>(({ rowCount, yearStart
                 right: 0,
                 width: SCRUB_GUTTER,
                 top: STICKY_TOP,
-                bottom: raised ? { xs: 150, sm: 90 } : { xs: "calc(64px + env(safe-area-inset-bottom))", sm: 8 },
+                bottom: raised ? { xs: 150 + castOffset, sm: 90 + castOffset } : { xs: `calc(64px + ${castOffset}px + env(safe-area-inset-bottom))`, sm: 8 + castOffset },
                 zIndex: 1,
                 touchAction: "none",
                 userSelect: "none",

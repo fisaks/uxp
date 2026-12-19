@@ -4,6 +4,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, lokiLogin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify from "fastify";
 import path from "path";
+import { castSlideshowService } from "./cast/cast-slideshow.service";
 import { AppDataSource } from "./db/typeorm.config";
 import { photoSearch } from "./library/photo-search";
 import { trashService } from "./library/trash.service";
@@ -30,6 +31,7 @@ registerLocalWebSocketHandlers({
 });
 
 onShutdown(async () => {
+    castSlideshowService.stopAll();
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
 });
 
@@ -40,6 +42,7 @@ connectDatabase(AppDataSource)
         console.log(`Database connected to ${process.env.MYSQL_PIC_DATABASE} at ${process.env.DATABASE_HOST}:${process.env.DATABASE_PORT}`);
         void photoSearch.start().then(() => photoSearch.reindex());
         trashService.startDailyPurge();
+        castSlideshowService.start();
         fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
             if (err) throw err;
             console.log(`PIC BFF is running at address ${address}`);

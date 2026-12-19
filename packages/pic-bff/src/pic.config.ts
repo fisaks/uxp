@@ -13,5 +13,7 @@ export const picConfig = {
     trashWarnCount: Number(process.env.PIC_TRASH_WARN_COUNT ?? 50),
     trashWarnBytes: Number(process.env.PIC_TRASH_WARN_MB ?? 500) * 1024 ** 2,
     /** Time zone of the camera clocks: EXIF times have no zone, so this is the zone they are read in. */
+    /** How a Chromecast reaches this server: its address on the network, with the port. Without it casting is off. */
+    publicBaseUrl: process.env.PIC_PUBLIC_BASE_URL?.replace(/\/+$/, "") || undefined,
     timezone: process.env.PIC_TIMEZONE || "Europe/Helsinki",
 };

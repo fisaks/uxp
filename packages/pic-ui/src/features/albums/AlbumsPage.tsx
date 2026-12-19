@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../../api/pic-urls";
 import { ItemMenuButton } from "../../common/ItemMenu";
-import { useCreateAlbumMutation, useGetAlbumsQuery } from "../timeline/timeline.api";
+import { useListSlideshow } from "../slideshow/useListSlideshow";
+import { useCreateAlbumMutation, useGetAlbumsQuery, useLazyGetAlbumQuery } from "../timeline/timeline.api";
 import { useAlbumActions } from "./useAlbumActions";
 
 /** Every album as a tile with its cover. The field filters them by name; a name that no album has can be made into a new one. */
@@ -12,6 +13,8 @@ export const AlbumsPage = () => {
     const { data, isLoading, isError } = useGetAlbumsQuery();
     const [createAlbum] = useCreateAlbumMutation();
     const { entries, dialogs } = useAlbumActions();
+    const [loadAlbum] = useLazyGetAlbumQuery();
+    const slideshow = useListSlideshow(async (id) => (await loadAlbum(id, true).unwrap()).photos);
     const [text, setText] = useState("");
     const name = text.trim();
     const needle = name.toLowerCase();
@@ -79,7 +82,7 @@ export const AlbumsPage = () => {
                         </CardActionArea>
                         <Box sx={{ position: "absolute", top: 4, right: 4 }}>
                             <ItemMenuButton
-                                items={entries(a)}
+                                items={[slideshow.entry(a.id), ...entries(a)]}
                                 label={`Menu for ${a.name}`}
                                 size="small"
                                 sx={{ color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
@@ -89,6 +92,7 @@ export const AlbumsPage = () => {
                 ))}
             </Box>
             {dialogs}
+            {slideshow.element}
         </Box>
     );
 };

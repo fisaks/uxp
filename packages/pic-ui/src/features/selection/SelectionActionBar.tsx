@@ -24,6 +24,7 @@ import { useMoveToTrash } from "./useMoveToTrash";
 import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
+import { useCastOffset } from "../cast/useCastOffset";
 
 /** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `md` up. */
 export const BarAction = ({
@@ -106,6 +107,7 @@ export const SelectionActionBar = ({
     onToggleAll?: () => void;
 }) => {
     const { data: albums } = useGetAlbumNamesQuery();
+    const castOffset = useCastOffset();
     const { data: favorites } = useGetFavoritesQuery();
     const showUndo = useUndo();
     const dismissUndo = useDismissUndo();
@@ -170,7 +172,7 @@ export const SelectionActionBar = ({
                     // Floating pill, centred; on a phone it sits above the tab bar.
                     left: "50%",
                     transform: "translateX(-50%)",
-                    bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: "calc(16px + env(safe-area-inset-bottom))" },
+                    bottom: { xs: `calc(72px + ${castOffset}px + env(safe-area-inset-bottom))`, md: `calc(16px + ${castOffset}px + env(safe-area-inset-bottom))` },
                     gap: { xs: 0, md: 1 },
                     px: { xs: 1.5, md: 2 },
                     py: { xs: 0.5, sm: 1 },

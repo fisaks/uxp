@@ -1,5 +1,6 @@
 import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
+import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest, CastStartRequest } from "./types/cast.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
 import { PhotoIdsRequest, RotatePhotosRequest } from "./types/trash.type";
@@ -225,3 +226,53 @@ export const PhotoIdsSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<PhotoIdsRequest, undefined, undefined>;
+
+export const CastStartSchema = {
+    body: {
+        type: "object",
+        properties: {
+            deviceIds: { type: "array", items: { type: "string", minLength: 1, maxLength: 64 }, minItems: 1, maxItems: 10, uniqueItems: true },
+            photoIds: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 5000 },
+            start: { type: "integer", minimum: 0 },
+            intervalSec: { type: "integer", minimum: 2, maximum: 120 },
+            loop: { type: "boolean" },
+        },
+        required: ["deviceIds", "photoIds", "start", "intervalSec", "loop"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<CastStartRequest, undefined, undefined>;
+
+export const CastDeviceParamsSchema: SchemaValidate<undefined, undefined, CastDeviceParams> = {
+    params: {
+        type: "object",
+        properties: { deviceId: { type: "string", minLength: 1, maxLength: 64 } },
+        required: ["deviceId"],
+        additionalProperties: false,
+    },
+};
+
+/** The signed link a Chromecast fetches a photo with: it has no cookie. */
+export const CastImageSchema: SchemaValidate<undefined, CastImageQuery, CastImageParams> = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 } },
+        required: ["id"],
+        additionalProperties: false,
+    },
+    querystring: {
+        type: "object",
+        properties: { exp: { type: "integer" }, sig: { type: "string", maxLength: 128 } },
+        required: ["exp", "sig"],
+        additionalProperties: false,
+    },
+};
+
+export const CastSettingsSchema = {
+    params: CastDeviceParamsSchema.params,
+    body: {
+        type: "object",
+        properties: { intervalSec: { type: "integer", minimum: 2, maximum: 120 }, loop: { type: "boolean" } },
+        required: ["intervalSec", "loop"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<CastSettingsRequest, undefined, CastDeviceParams>;

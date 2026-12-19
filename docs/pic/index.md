@@ -14,6 +14,7 @@ These are internal notes on how it works and how it is set up. Field-level behav
 - [Organising](./organising.md): favorites, captions, tags, albums, rotate and the Trash
 - [Search](./search.md): what is searched, the query syntax (words, phrases, OR, minus), suggestions
 - [The app](./app.md): the pages, the photo grid and selection, the viewer
+- [Slideshow and casting](./slideshow.md): the browser slideshow, casting to a Chromecast, the cast bar
 
 ---
 

@@ -1,5 +1,6 @@
 import { Box, Button, Snackbar } from "@mui/material";
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCastOffset } from "../features/cast/useCastOffset";
 
 const HIDE_MS = 6000;
 const TICK_MS = 50;
@@ -19,6 +20,7 @@ export const useUndo = () => useContext(UndoContext);
 /** Mounted once for the app, so the snackbar survives leaving the page that did the action. */
 export const UndoProvider = ({ children }: { children: ReactNode }) => {
     const [current, setCurrent] = useState<Undo | null>(null);
+    const castOffset = useCastOffset();
     const [open, setOpen] = useState(false);
     // One clock drives both the bar and the closing, so they cannot disagree. Hovering pauses it.
     const [remaining, setRemaining] = useState(HIDE_MS);
@@ -81,7 +83,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                             position: "relative",
                             overflow: "hidden",
                         },
-                        bottom: { xs: "calc(72px + env(safe-area-inset-bottom))", md: 24 },
+                        bottom: { xs: `calc(72px + ${castOffset}px + env(safe-area-inset-bottom))`, md: 24 + castOffset },
                     }}
                     action={
                         <Button

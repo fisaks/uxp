@@ -34,6 +34,7 @@ Start with the overview, then jump to the area relevant to your task.
 - [Remote app runtime](./remote-app-runtime.md)
 - [Resource proxying](./resource-proxying.md)
 - [Websocket proxying](./websocket-proxying.md)
+- [REST or WebSocket](./rest-or-websocket.md)
 - [Styling model](./styling-model.md)
 - [UXP Browser Contract](./uxp-browser-contract.md)
 - [Notification and platform health](./notification-and-health.md)

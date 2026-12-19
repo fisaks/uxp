@@ -3,13 +3,16 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../../api/pic-urls";
 import { ItemMenuButton } from "../../common/ItemMenu";
-import { useGetTagsQuery } from "../timeline/timeline.api";
+import { useListSlideshow } from "../slideshow/useListSlideshow";
+import { useGetTagsQuery, useLazyGetTaggedPhotosQuery } from "../timeline/timeline.api";
 import { useTagActions } from "./useTagActions";
 
 /** Every tag in use as a tile (the field filters them by name) with a cover photo and the photo count; a tile opens the photos that carry the tag, its ⋯ menu renames, merges or deletes it. */
 export const TagsPage = () => {
     const { data, isLoading, isError } = useGetTagsQuery();
     const { entries, dialogs } = useTagActions();
+    const [loadTagged] = useLazyGetTaggedPhotosQuery();
+    const slideshow = useListSlideshow(async (id) => (await loadTagged(id, true).unwrap()).photos);
     const [text, setText] = useState("");
     const needle = text.trim().toLowerCase();
     const shown = data?.filter((t) => t.name.toLowerCase().includes(needle));
@@ -48,7 +51,7 @@ export const TagsPage = () => {
                         </CardActionArea>
                         <Box sx={{ position: "absolute", top: 4, right: 4 }}>
                             <ItemMenuButton
-                                items={entries(t)}
+                                items={[slideshow.entry(t.id), ...entries(t)]}
                                 label={`Menu for ${t.name}`}
                                 size="small"
                                 sx={{ color: "common.white", bgcolor: "rgba(0,0,0,0.5)", "&:hover": { bgcolor: "rgba(0,0,0,0.7)" } }}
@@ -58,6 +61,7 @@ export const TagsPage = () => {
                 ))}
             </Box>
             {dialogs}
+            {slideshow.element}
         </Box>
     );
 };

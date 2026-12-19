@@ -9,3 +9,4 @@ export * from "./types/ws.type";
 export * from "./types/album.type";
 export * from "./types/search.type";
 export * from "./types/trash.type";
+export * from "./types/cast.type";

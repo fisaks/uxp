@@ -43,10 +43,11 @@ export const layerAnimation = (effect: SlideEffect, role: "incoming" | "outgoing
         const keys = role === "incoming" ? (direction > 0 ? inFromRight : inFromLeft) : direction > 0 ? outToLeft : outToRight;
         return { animation: `${keys} ${SLIDE_MS}ms ease-out both`, animationPlayState: run };
     }
-    // Ken Burns: the leaving photo is held where its zoom ended.
-    if (role === "outgoing") return { animation: `${zoom} 1ms linear both` };
+    // Ken Burns: the leaving photo is held where its zoom ended. A fixed transform, not a 1 ms animation: a new element draws its first
+    // frame at the start of an animation (scale 1) before the end state applies, which showed as a flash at every change.
+    if (role === "outgoing") return { animation: "none", transform: `scale(${ZOOM}) translate(var(--kb-x), var(--kb-y))` };
     return {
-        animation: `${fadeIn} ${FADE_MS}ms ease-in both, ${zoom} ${seconds + 1}s linear both`,
+        animation: `${fadeIn} ${FADE_MS}ms ease-in both, ${zoom} ${seconds}s linear both`,
         animationPlayState: `${run}, ${loaded && playing ? "running" : "paused"}`,
     };
 };

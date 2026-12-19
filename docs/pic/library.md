@@ -9,6 +9,7 @@
 | `PIC_MEDIA_ROOT` | no | The folder that holds the photos. Without it the library is empty. |
 | `PIC_TIMEZONE` | no | The time zone of the camera clocks, an IANA name. Default `Europe/Helsinki`. |
 | `PIC_CACHE_DIR` | no | Where thumbnails and previews are kept. They can always be made again, so losing the folder costs only time. Without it a folder in the temporary directory is used. |
+| `PIC_PUBLIC_BASE_URL` | no | How a Chromecast reaches the BFF, with the port (`http://pic.example:3061`). Without it casting is off. See [Slideshow and casting](./slideshow.md). |
 | `PIC_TRASH_RETENTION_DAYS` | no | Days a photo stays in the Trash. Default 30, 0 keeps them for ever. See [Organising](./organising.md#trash). |
 | `PIC_TRASH_WARN_COUNT`, `PIC_TRASH_WARN_MB` | no | The health check warns when the Trash holds more photos (default 50) or megabytes (default 500) than this. |
 | `MEILI_URL` | no | Meilisearch, for [search](./search.md). Without it the search is off and the rest works. |

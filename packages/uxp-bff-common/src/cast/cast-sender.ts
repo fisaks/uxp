@@ -15,6 +15,7 @@ const DEFAULT_MEDIA_RECEIVER = "CC1AD845";
 const HEARTBEAT_INTERVAL_MS = 5000;
 // No answer to the pings for this long means the connection is dead, as when the device loses power.
 const HEARTBEAT_TIMEOUT_MS = 15000;
+const STATUS_POLL_MS = 5000;
 // From the first connection attempt until the receiver app runs, and from a load until it answers.
 const CONNECT_TIMEOUT_MS = 20000;
 const LOAD_TIMEOUT_MS = 20000;
@@ -121,6 +122,13 @@ export class CastSender {
         heartbeat.on("message", (data) => {
             if (data?.type === "PONG") {
                 this.lastPong = Date.now();
+            } else if (data?.type === "PING") {
+                // The device checks that we are alive too, and drops the connection of a sender that does not answer.
+                try {
+                    heartbeat.send({ type: "PONG" });
+                } catch {
+                    // The connection is going away; the close is reported on its own.
+                }
             }
         });
         receiver.on("message", (data) => {
@@ -135,7 +143,9 @@ export class CastSender {
                     return;
                 }
                 this.send(heartbeat, { type: "PING" });
-            }, HEARTBEAT_INTERVAL_MS)
+            }, HEARTBEAT_INTERVAL_MS),
+            // A connection that only sits idle between loads is easy for the device to let go of: asking for the status keeps it busy.
+            setInterval(() => this.media && this.send(this.media, { type: "GET_STATUS" }), STATUS_POLL_MS)
         );
         this.send(receiver, { type: "LAUNCH", appId: DEFAULT_MEDIA_RECEIVER });
     }

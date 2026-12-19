@@ -6,17 +6,27 @@ import ShuffleIcon from "@mui/icons-material/Shuffle";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
 import SkipPreviousIcon from "@mui/icons-material/SkipPrevious";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CastIcon from "@mui/icons-material/Cast";
+import CastConnectedIcon from "@mui/icons-material/CastConnected";
 import SubtitlesOutlinedIcon from "@mui/icons-material/SubtitlesOutlined";
 import { Box, Dialog, Menu, MenuItem, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import { TimelinePhoto } from "@pic/common";
-import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
+import { CastSlideshowState, TimelinePhoto } from "@pic/common";
+import { ErrorCodeMessageMap, mapApiErrorsToMessageString, TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCastCommandMutation, useCastSettingsMutation, useLazyGetCastDevicesQuery, useStartCastMutation } from "../cast/cast.api";
+import { selectCastShows } from "../cast/castSelectors";
+import { useAppSelector } from "../../hooks";
 import { useGetPhotoInfoQuery } from "../timeline/timeline.api";
 import { previewUrl } from "../viewer/PhotoStage";
 import { EFFECTS, kenBurnsVars, layerAnimation } from "./slideEffects";
-import { INTERVALS, useSlideshowSettings } from "./useSlideshowSettings";
+import { INTERVALS, SlideshowSettings, useSlideshowSettings } from "./useSlideshowSettings";
 
 const CONTROLS_HIDE_MS = 3500;
+const CAST_ERRORS: ErrorCodeMessageMap = {
+    SERVICE_NOT_CONFIGURED: "Casting is not set up on the server (PIC_PUBLIC_BASE_URL).",
+    UNREACHABLE: (params) => `Could not reach ${params?.device ?? "the Chromecast"}.`,
+    NOT_FOUND: "The Chromecast is gone or the slideshow has ended.",
+};
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const shuffled = (list: number[]) => {
@@ -69,20 +79,31 @@ type Props = {
     /** Where in `photos` it starts. */
     startIndex: number;
     onClose: () => void;
+    /** Takes over a show that already runs on a device: `photos` are in its play order, and the page follows it. */
+    attach?: CastSlideshowState;
 };
 
 /** Full screen slideshow of a list of photos: plays the 1600 px previews one after the other with a cross fade. */
-export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
+export const Slideshow = ({ photos, startIndex, onClose, attach }: Props) => {
     const portalContainer = usePortalContainerRef();
     const [settings, change] = useSlideshowSettings();
-    const [order, setOrder] = useState(() => playOrder(photos.length, startIndex, settings.shuffle));
-    const [pos, setPos] = useState(0);
+    const [order, setOrder] = useState(() => (attach ? range(0, photos.length) : playOrder(photos.length, startIndex, settings.shuffle)));
+    const [pos, setPos] = useState(attach ? Math.min(attach.pos, photos.length - 1) : 0);
     const [playing, setPlaying] = useState(true);
     const [ended, setEnded] = useState(false);
     const [loadedId, setLoadedId] = useState<number>();
     const [controls, setControls] = useState(true);
     const [activity, setActivity] = useState(0);
     const [effectAnchor, setEffectAnchor] = useState<HTMLElement | null>(null);
+    const [castAnchor, setCastAnchor] = useState<HTMLElement | null>(null);
+    const [castDeviceId, setCastDeviceId] = useState<string | undefined>(attach?.deviceId);
+    const [castError, setCastError] = useState<string>();
+    const [loadDevices, devices] = useLazyGetCastDevicesQuery();
+    const [startCast] = useStartCastMutation();
+    const [castCommand] = useCastCommandMutation();
+    const [castSettings] = useCastSettingsMutation();
+    const castShow = useAppSelector(selectCastShows).find((show) => show.deviceId === castDeviceId);
+    const casting = !!castShow && !castShow.error;
     const direction = useRef<1 | -1>(1); // which way the last step went, for the slide
 
     const photo: TimelinePhoto | undefined = photos[order[pos]];
@@ -93,36 +114,79 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
         shown.current = photo;
     }
 
+    // The device runs the show: this page follows it, and the buttons go to the device.
+    const castPos = castShow?.pos;
+    useEffect(() => {
+        if (casting && castPos !== undefined) setPos(castPos);
+    }, [casting, castPos]);
+    // A show that is gone (stopped from here, or the device left): the page goes on by itself, with the reason if there was one.
+    useEffect(() => {
+        if (castDeviceId && !castShow) setCastDeviceId(undefined);
+        else if (castShow?.error) {
+            setCastError(`Casting to ${castShow.deviceName} ended: ${castShow.error}`);
+            setCastDeviceId(undefined);
+        }
+    }, [castDeviceId, castShow]);
+    const sendCast = useCallback(
+        (action: "play" | "pause" | "next" | "previous" | "stop") => {
+            if (castDeviceId) void castCommand({ deviceId: castDeviceId, action }).unwrap().catch((e) => setCastError(mapApiErrorsToMessageString(e, CAST_ERRORS)));
+        },
+        [castDeviceId, castCommand]
+    );
+    // A show taken over has its own interval and repeat: the page shows those.
+    useEffect(() => {
+        if (attach) change({ interval: attach.intervalSec as SlideshowSettings["interval"], loop: attach.loop });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    // Interval and repeat changed while casting go to the device.
+    useEffect(() => {
+        if (casting && castDeviceId) void castSettings({ deviceId: castDeviceId, intervalSec: settings.interval, loop: settings.loop });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [settings.interval, settings.loop]);
+    const startCasting = (deviceId: string) => {
+        setCastAnchor(null);
+        setCastError(undefined);
+        void startCast({ deviceIds: [deviceId], photoIds: order.map((i) => photos[i].id), start: pos, intervalSec: settings.interval, loop: settings.loop })
+            .unwrap()
+            .then(() => setCastDeviceId(deviceId))
+            .catch((e) => setCastError(mapApiErrorsToMessageString(e, CAST_ERRORS)));
+    };
+    // Closing the page leaves the show on the device: the bar at the bottom of every page controls it.
+    const close = onClose;
+
     const atEnd = pos + 1 >= order.length;
     const next = useCallback(() => {
+        if (casting) return sendCast("next");
         direction.current = 1;
         if (!atEnd) return setPos(pos + 1);
         if (settings.loop) return setPos(0);
         setPlaying(false);
         setEnded(true);
-    }, [atEnd, pos, settings.loop]);
+    }, [casting, sendCast, atEnd, pos, settings.loop]);
     const previous = useCallback(() => {
+        if (casting) return sendCast("previous");
         direction.current = -1;
         setEnded(false);
         if (pos > 0) setPos(pos - 1);
         else if (settings.loop) setPos(order.length - 1);
-    }, [pos, order.length, settings.loop]);
+    }, [casting, sendCast, pos, order.length, settings.loop]);
     const togglePlay = useCallback(() => {
+        if (casting) return sendCast(castShow?.playing ? "pause" : "play");
         if (ended) {
             setEnded(false);
             setPos(0);
         }
         setPlaying((p) => !p);
-    }, [ended]);
+    }, [casting, sendCast, castShow?.playing, ended]);
 
     // The timer starts once the photo on screen has loaded, so a slow picture is not skipped. It goes by the photo's id: a preloaded
     // picture can finish loading before any effect of the new photo has run, and a flag that was reset then would never come back.
     const loaded = !!photo && loadedId === photo.id;
     useEffect(() => {
-        if (!playing || !loaded) return;
+        if (!playing || !loaded || casting) return;
         const timer = window.setTimeout(next, settings.interval * 1000);
         return () => window.clearTimeout(timer);
-    }, [playing, loaded, next, settings.interval]);
+    }, [playing, loaded, casting, next, settings.interval]);
     // The next two pictures load in the background.
     useEffect(() => {
         [1, 2].forEach((n) => {
@@ -165,6 +229,7 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
 
     // The viewer under the slideshow listens to the keys too: this one is heard first (capture) and keeps them to itself.
     const toggleShuffle = () => {
+        if (casting) return; // the device has its order
         const shuffle = !settings.shuffle;
         change({ shuffle });
         // The photo on screen stays, the rest is ordered again.
@@ -172,8 +237,8 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
         setPos(0);
     };
     const menuOpen = !!effectAnchor;
-    const keys = useRef({ next, previous, togglePlay, onClose, toggleShuffle, change, settings, menuOpen });
-    keys.current = { next, previous, togglePlay, onClose, toggleShuffle, change, settings, menuOpen };
+    const keys = useRef({ next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen });
+    keys.current = { next, previous, togglePlay, onClose: close, toggleShuffle, change, settings, menuOpen };
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const k = keys.current;
@@ -213,7 +278,7 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
             disableEnforceFocus
             disableEscapeKeyDown
             container={portalContainer.current}
-            onClose={onClose}
+            onClose={close}
             PaperProps={{ sx: { bgcolor: "common.black", overflow: "hidden" } }}
         >
             <Box
@@ -254,10 +319,15 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
                     sx={{ position: "absolute", top: 0, left: 0, right: 0, display: "flex", alignItems: "center", p: 1, background: "linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0))", ...fade }}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <TooltipIconButton tooltip="Close (Esc)" tooltipPortal={portalContainer} sx={white} onClick={onClose}>
+                    <TooltipIconButton tooltip="Close (Esc)" tooltipPortal={portalContainer} sx={white} onClick={close}>
                         <CloseIcon />
                     </TooltipIconButton>
                     <Box sx={{ flex: 1 }} />
+                    {(castError || casting) && (
+                        <Typography variant="body2" sx={{ ...white, mr: 2 }}>
+                            {castError ?? `Casting to ${castShow?.deviceName}`}
+                        </Typography>
+                    )}
                     <Typography variant="body2" sx={white}>
                         {pos + 1} / {order.length}
                     </Typography>
@@ -285,8 +355,8 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
                         <TooltipIconButton tooltip="Previous (←)" tooltipPortal={portalContainer} sx={white} onClick={previous}>
                             <SkipPreviousIcon />
                         </TooltipIconButton>
-                        <TooltipIconButton tooltip={playing ? "Pause (Space)" : "Play (Space)"} tooltipPortal={portalContainer} sx={white} onClick={togglePlay}>
-                            {playing ? <PauseIcon fontSize="large" /> : <PlayArrowIcon fontSize="large" />}
+                        <TooltipIconButton tooltip={(casting ? castShow?.playing : playing) ? "Pause (Space)" : "Play (Space)"} tooltipPortal={portalContainer} sx={white} onClick={togglePlay}>
+                            {(casting ? castShow?.playing : playing) ? <PauseIcon fontSize="large" /> : <PlayArrowIcon fontSize="large" />}
                         </TooltipIconButton>
                         <TooltipIconButton tooltip="Next (→)" tooltipPortal={portalContainer} sx={white} onClick={next}>
                             <SkipNextIcon />
@@ -301,7 +371,11 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
                             aria-label="Seconds per photo"
                         >
                             {INTERVALS.map((s, i) => (
-                                <ToggleButton key={s} value={s} title={`${s} seconds per photo (${i + 1})`} sx={{ ...white, px: { xs: 1, sm: 1.5 } }}>
+                                <ToggleButton key={s} value={s} title={`${s} seconds per photo (${i + 1})`} sx={{
+                                        ...white,
+                                        px: { xs: 1, sm: 1.5 },
+                                        "&.Mui-selected, &.Mui-selected:hover": { bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700 },
+                                    }}>
                                     {s} s
                                 </ToggleButton>
                             ))}
@@ -309,7 +383,7 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
                         <TooltipIconButton tooltip="Effect (E)" tooltipPortal={portalContainer} sx={white} onClick={(e) => setEffectAnchor(e.currentTarget)}>
                             <AutoAwesomeIcon color={settings.effect === "none" ? "inherit" : "primary"} />
                         </TooltipIconButton>
-                        <TooltipIconButton tooltip="Shuffle (S)" tooltipPortal={portalContainer} sx={white} onClick={toggleShuffle}>
+                        <TooltipIconButton tooltip={casting ? "Shuffle is set when the cast starts" : "Shuffle (S)"} tooltipPortal={portalContainer} sx={{ ...white, opacity: casting ? 0.4 : 1 }} onClick={toggleShuffle}>
                             <ShuffleIcon color={settings.shuffle ? "primary" : "inherit"} />
                         </TooltipIconButton>
                         <TooltipIconButton tooltip="Start again at the end (R)" tooltipPortal={portalContainer} sx={white} onClick={() => change({ loop: !settings.loop })}>
@@ -318,7 +392,38 @@ export const Slideshow = ({ photos, startIndex, onClose }: Props) => {
                         <TooltipIconButton tooltip="Caption and date (C)" tooltipPortal={portalContainer} sx={white} onClick={() => change({ captions: !settings.captions })}>
                             <SubtitlesOutlinedIcon color={settings.captions ? "primary" : "inherit"} />
                         </TooltipIconButton>
+                        <TooltipIconButton
+                            tooltip="Cast to a Chromecast"
+                            tooltipPortal={portalContainer}
+                            sx={white}
+                            onClick={(e) => {
+                                void loadDevices();
+                                setCastAnchor(e.currentTarget);
+                            }}
+                        >
+                            {casting ? <CastConnectedIcon color="primary" /> : <CastIcon />}
+                        </TooltipIconButton>
                     </Box>
+                    <Menu anchorEl={castAnchor} open={!!castAnchor} onClose={() => setCastAnchor(null)} container={portalContainer.current}>
+                        {casting && (
+                            <MenuItem
+                                onClick={() => {
+                                    setCastAnchor(null);
+                                    sendCast("stop");
+                                }}
+                            >
+                                Stop casting
+                            </MenuItem>
+                        )}
+                        {devices.isFetching && <MenuItem disabled>Looking for Chromecasts…</MenuItem>}
+                        {!devices.isFetching && devices.data && !devices.data.configured && <MenuItem disabled>Casting is not set up on the server</MenuItem>}
+                        {!devices.isFetching && devices.data?.configured && devices.data.devices.length === 0 && <MenuItem disabled>No Chromecast found</MenuItem>}
+                        {devices.data?.devices.map((d) => (
+                            <MenuItem key={d.id} selected={d.id === castDeviceId} onClick={() => startCasting(d.id)}>
+                                {d.name}
+                            </MenuItem>
+                        ))}
+                    </Menu>
                     <Menu anchorEl={effectAnchor} open={!!effectAnchor} onClose={() => setEffectAnchor(null)} container={portalContainer.current}>
                         {EFFECTS.map((f) => (
                             <MenuItem
