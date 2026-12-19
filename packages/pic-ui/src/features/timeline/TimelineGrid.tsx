@@ -1,10 +1,13 @@
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import { Alert, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { useAppDispatch } from "../../hooks";
 import { timelineApi, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
+import { Slideshow } from "../slideshow/Slideshow";
+import { useTimelineSlideshow } from "../slideshow/useTimelineSlideshow";
 import { PhotoTile } from "../selection/PhotoTile";
 import { HighlightChip } from "../highlight/HighlightChip";
 import { HighlightDialog } from "../highlight/HighlightDialog";
@@ -70,7 +73,7 @@ const TileRow = ({
 };
 
 /** Day title; while selecting, a button takes the whole day in or out of the selection. */
-const DayHeader = ({ date, count, selection }: { date: string; count: number; selection: Selection }) => {
+const DayHeader = ({ date, count, selection, onPlay }: { date: string; count: number; selection: Selection; onPlay: () => void }) => {
     const { data } = useGetTimelineDayQuery(date, { skip: !selection.active });
     const allSelected = !!data?.length && data.every((p) => selection.ids.has(p.id));
     return (
@@ -78,6 +81,15 @@ const DayHeader = ({ date, count, selection }: { date: string; count: number; se
             <Typography variant="subtitle2">
                 {dayTitle(date)} · {count}
             </Typography>
+            {/* Small on purpose: it sits in the line of the label and must not make the row taller. */}
+            <IconButton
+                aria-label="Play this day as a slideshow"
+                title="Play this day as a slideshow"
+                onClick={onPlay}
+                sx={{ p: 0, width: 20, height: 20, alignSelf: "flex-end", mb: "1px", color: "text.secondary" }}
+            >
+                <PlayArrowIcon sx={{ fontSize: 16 }} />
+            </IconButton>
             {selection.active && data && (
                 <Button
                     size="small"
@@ -181,6 +193,28 @@ export const TimelineGrid = () => {
         const [x, y] = [Math.min(a, b), Math.max(a, b)];
         return x < 0 || y < 0 ? [to] : ids.slice(x, y + 1);
     });
+
+    // The selected photos, oldest first, as a slideshow: their days are read (the tiles that were shown know their day).
+    const slideshow = useTimelineSlideshow();
+    const playSelection = async () => {
+        // Photos picked with "Select day" or a range may not have had their tiles shown: those are asked for their day.
+        const dates = new Set<string>();
+        await Promise.all(
+            Array.from(selection.ids).map(async (id) => {
+                let date = dayOf.current.get(id);
+                if (!date) {
+                    const request = dispatch(timelineApi.endpoints.getPhotoInfo.initiate(id));
+                    date = await request.unwrap().then((info) => info.day).catch(() => undefined).finally(() => request.unsubscribe());
+                }
+                if (date) dates.add(date);
+            })
+        );
+        // Oldest day first, as the story happened (the grid has the newest on top).
+        const ordered = (days ?? []).map((d) => d.date).filter((d) => dates.has(d)).reverse();
+        const lists = await slideshow.fetchDays(ordered);
+        const photos = lists.flat().filter((p) => selection.ids.has(p.id));
+        if (photos.length) slideshow.startWithPhotos(photos);
+    };
 
     useEffect(() => {
         if (!selection.active) return;
@@ -296,7 +330,7 @@ export const TimelineGrid = () => {
                         }}
                         itemContent={(_, row) =>
                             row.kind === "header" ? (
-                                <DayHeader date={row.date} count={row.count} selection={selection} />
+                                <DayHeader date={row.date} count={row.count} selection={selection} onPlay={() => void slideshow.startFromDay(row.date, 0)} />
                             ) : row.kind === "pack" ? (
                                 <Box sx={{ display: "flex", gap: `${GROUP_GAP}px`, pt: 0.5 }}>
                                     {row.groups.map((g) => (
@@ -329,9 +363,16 @@ export const TimelineGrid = () => {
                 raised={selection.active}
                 onJump={scrollToRow}
             />
-            {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
+            {selection.active && <SelectionActionBar
+                    photoIds={Array.from(selection.ids)}
+                    onDone={selection.clear}
+                    extras={{ more: [{ label: "Slideshow", disabled: !selection.ids.size, onClick: () => void playSelection() }] }}
+                />}
             <HighlightSubscriptions />
             {highlightOpen && <HighlightDialog onClose={() => setHighlightOpen(false)} />}
+            {slideshow.playing && (
+                <Slideshow photos={slideshow.playing.photos} startIndex={slideshow.playing.startIndex} onClose={slideshow.close} />
+            )}
             {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={closeViewer} />}
         </Box>
     );

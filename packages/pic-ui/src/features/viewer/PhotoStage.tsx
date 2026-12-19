@@ -16,7 +16,7 @@ const SWIPE_START_PX = 8;
 const SWIPE_FRACTION = 0.2;
 const FLICK_PX_PER_MS = 0.5;
 
-const previewUrl = (photo: TimelinePhoto) => apiUrl(`photos/${photo.id}/image/preview?v=${photo.sha256}`);
+export const previewUrl = (photo: TimelinePhoto) => apiUrl(`photos/${photo.id}/image/preview?v=${photo.sha256}`);
 
 export type PhotoStageHandle = {
     /** Slide to the next (1) or previous (-1) photo with the same animation as a swipe. */

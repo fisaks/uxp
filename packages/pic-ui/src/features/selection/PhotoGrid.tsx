@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import { PageHeader, PageHeaderProps } from "../../common/PageHeader";
+import { Slideshow } from "../slideshow/Slideshow";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
 import { PhotoTile } from "./PhotoTile";
 import { BarExtras, SelectionActionBar } from "./SelectionActionBar";
@@ -33,6 +34,8 @@ export const PhotoGrid = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const [viewing, setViewing] = useState<number | null>(null);
+    const [slideshow, setSlideshow] = useState<TimelinePhoto[] | null>(null);
+    const closeSlideshow = useCallback(() => setSlideshow(null), []);
     const closeViewer = useCallback(() => setViewing(null), []);
     // The URL names the open photo (`?photo=`): coming back to this page (Back, reload, a link) opens it again.
     const [params] = useSearchParams();
@@ -78,9 +81,16 @@ export const PhotoGrid = ({
     const done = selection.clear;
     const allSelected = photos.length > 0 && ids.length === photos.length;
 
+    const barExtras = (): BarExtras => {
+        const extras = extraActions?.(ids, done);
+        const play = { label: "Slideshow", disabled: !ids.length, onClick: () => setSlideshow(photos.filter((p) => selection.ids.has(p.id))) };
+        return { ...extras, more: [...(extras?.more ?? []), play] };
+    };
+    const menu = photos.length ? [{ label: "Slideshow", onClick: () => setSlideshow(photos) }, ...(header?.menu ?? [])] : header?.menu;
+
     return (
         <Box ref={containerRef}>
-            <PageHeader {...header} selection={photos.length ? { active: selection.active, onStart: selection.start } : undefined} />
+            <PageHeader {...header} menu={menu} selection={photos.length ? { active: selection.active, onStart: selection.start } : undefined} />
             {width > 0 && (
                 <Virtuoso
                     useWindowScroll
@@ -108,7 +118,7 @@ export const PhotoGrid = ({
                 <SelectionActionBar
                     photoIds={ids}
                     onDone={done}
-                    extras={extraActions?.(ids, done)}
+                    extras={barExtras()}
                     allSelected={allSelected}
                     onToggleAll={() =>
                         selection.setMany(
@@ -118,6 +128,7 @@ export const PhotoGrid = ({
                     }
                 />
             )}
+            {slideshow && <Slideshow photos={slideshow} startIndex={0} onClose={closeSlideshow} />}
             {viewing !== null && (
                 <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} />
             )}

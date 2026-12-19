@@ -26,6 +26,8 @@ import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
+import { Slideshow } from "../slideshow/Slideshow";
+import { useTimelineSlideshow } from "../slideshow/useTimelineSlideshow";
 import { useRotate } from "../selection/useRotate";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { HelpDialog } from "../../common/HelpDialog";
@@ -436,15 +438,22 @@ export const PhotoViewer = ({ position, days, onChange, onClose }: Props) => {
         onClose();
     }, [current, photo, dayIndex, afterDate, afterDay, beforeDate, beforeDay, position.date, onChange, onClose]);
 
+    const slideshow = useTimelineSlideshow();
     return (
-        <ViewerFrame
-            photo={photo}
-            next={next?.photo}
-            previous={previous?.photo}
-            onNext={next && (() => onChange(next.position))}
-            onPrevious={previous && (() => onChange(previous.position))}
-            onClose={onClose}
-        />
+        <>
+            <ViewerFrame
+                photo={photo}
+                next={next?.photo}
+                previous={previous?.photo}
+                onNext={next && (() => onChange(next.position))}
+                onPrevious={previous && (() => onChange(previous.position))}
+                onClose={onClose}
+                onSlideshow={() => void slideshow.startFromDay(position.date, position.index)}
+            />
+            {slideshow.playing && (
+                <Slideshow photos={slideshow.playing.photos} startIndex={slideshow.playing.startIndex} onClose={slideshow.close} />
+            )}
+        </>
     );
 };
 
@@ -468,16 +477,21 @@ export const ListPhotoViewer = ({
         if (photos.length) onChange(photos.length - 1);
         else onClose();
     }, [index, photos.length, onChange, onClose]);
+    const [slideshowFrom, setSlideshowFrom] = useState<number | null>(null);
     return (
-        <ViewerFrame
-            inTrash={inTrash}
-            photo={photos[index]}
-            next={photos[index + 1]}
-            previous={photos[index - 1]}
-            onNext={index + 1 < photos.length ? () => onChange(index + 1) : undefined}
-            onPrevious={index > 0 ? () => onChange(index - 1) : undefined}
-            onClose={onClose}
-        />
+        <>
+            <ViewerFrame
+                inTrash={inTrash}
+                photo={photos[index]}
+                next={photos[index + 1]}
+                previous={photos[index - 1]}
+                onNext={index + 1 < photos.length ? () => onChange(index + 1) : undefined}
+                onPrevious={index > 0 ? () => onChange(index - 1) : undefined}
+                onClose={onClose}
+                onSlideshow={() => setSlideshowFrom(index)}
+            />
+            {slideshowFrom !== null && <Slideshow photos={photos} startIndex={slideshowFrom} onClose={() => setSlideshowFrom(null)} />}
+        </>
     );
 };
 
@@ -496,6 +510,7 @@ const DESKTOP_HELP = [
     "↑ ↓: move a zoomed photo",
     "Mouse wheel or double-click: zoom, drag to move or swipe",
     "i: show or hide the information",
+    "Slideshow keys: Space play or pause, ← → previous or next, S shuffle, R repeat, C caption and date, E effect, 1 2 3 seconds per photo, Esc close",
     "Esc: close",
 ];
 
@@ -597,6 +612,7 @@ const ViewerFrame = ({
     onPrevious,
     onClose,
     inTrash,
+    onSlideshow,
 }: {
     photo?: TimelinePhoto;
     next?: TimelinePhoto;
@@ -606,6 +622,8 @@ const ViewerFrame = ({
     onClose: () => void;
     /** A photo in the Trash: no favorite, album or delete. */
     inTrash?: boolean;
+    /** Starts a slideshow at this photo (menu entry "Slideshow from here"). */
+    onSlideshow?: () => void;
 }) => {
     const portalContainer = usePortalContainerRef();
     // The open panel is in the URL (`?info=1`) so it comes back with the photo, also after a visit to a tag page.
@@ -784,6 +802,16 @@ const ViewerFrame = ({
                                 }}
                             >
                                 Show in timeline
+                            </MenuItem>
+                        )}
+                        {photo && onSlideshow && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    onSlideshow();
+                                }}
+                            >
+                                Slideshow from here
                             </MenuItem>
                         )}
                         {photo && (
