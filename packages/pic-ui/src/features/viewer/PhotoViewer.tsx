@@ -679,6 +679,17 @@ const ViewerFrame = ({
                                 Rotate right
                             </MenuItem>,
                         ]}
+                        {photo && !inTrash && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    leave();
+                                    navigate(`/?locate=${photo.id}`);
+                                }}
+                            >
+                                Show in timeline
+                            </MenuItem>
+                        )}
                         {photo && (
                             <MenuItem
                                 component="a"

@@ -1,8 +1,14 @@
 import { Box } from "@mui/material";
+import { keyframes } from "@mui/material/styles";
 import React, { useRef } from "react";
 import { apiUrl } from "../../api/pic-urls";
 import { HighlightRing } from "../highlight/HighlightRing";
 import { Selection } from "./useSelection";
+
+const pulse = keyframes`
+    0%, 100% { opacity: 0; }
+    50% { opacity: 1; }
+`;
 
 const LONG_PRESS_MS = 450;
 const MOVE_LIMIT = 10;
@@ -17,6 +23,7 @@ export const PhotoTile = ({
     selection,
     onOpen,
     highlight,
+    flash,
 }: {
     photo?: { id: number; sha256: string };
     size: number;
@@ -24,6 +31,8 @@ export const PhotoTile = ({
     onOpen: () => void;
     /** Colors of the highlighted tags and albums the photo is in: drawn as a border. */
     highlight?: string[];
+    /** Pulses an outline for a moment: "this is the photo you asked for". */
+    flash?: boolean;
 }) => {
     const press = useRef<{ timer: number; x: number; y: number } | null>(null);
     const longPressed = useRef(false);
@@ -96,6 +105,18 @@ export const PhotoTile = ({
                 />
             )}
             {!!highlight?.length && <HighlightRing colors={highlight} />}
+            {flash && (
+                <Box
+                    sx={{
+                        position: "absolute",
+                        inset: 0,
+                        pointerEvents: "none",
+                        boxShadow: "inset 0 0 0 4px #fff, inset 0 0 0 7px #000",
+                        animation: `${pulse} 0.9s ease-in-out 3`,
+                        opacity: 0,
+                    }}
+                />
+            )}
             {photo && (
                 <Box
                     className="pic-check"

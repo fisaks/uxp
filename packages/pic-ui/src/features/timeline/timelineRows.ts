@@ -64,3 +64,10 @@ export function rowIndexForDate(rows: TimelineRow[], date: string): number {
     const index = rows.findIndex((row) => lastDate(row) <= date);
     return index < 0 ? 0 : index;
 }
+
+/** Index of the row that shows photo number `index` (oldest first) of day `date`, for scrolling to it; -1 when no row does. */
+export function rowIndexForPhoto(rows: TimelineRow[], date: string, index: number): number {
+    return rows.findIndex((row) =>
+        row.kind === "tiles" ? row.date === date && index >= row.from && index < row.to : row.kind === "pack" && row.groups.some((g) => g.date === date)
+    );
+}

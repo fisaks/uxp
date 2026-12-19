@@ -18,7 +18,7 @@ import { Selection, useSelection } from "../selection/useSelection";
 import { useCompactList } from "./useCompactList";
 import { MonthPicker } from "./MonthPicker";
 import { SCRUB_GUTTER, ScrubBar, ScrubBarHandle, STICKY_TOP } from "./ScrubBar";
-import { buildRows, GROUP_GAP, monthStartIndexes, rowIndexForDate, TimelineRow } from "./timelineRows";
+import { buildRows, GROUP_GAP, monthStartIndexes, rowIndexForDate, rowIndexForPhoto, TimelineRow } from "./timelineRows";
 
 const GAP = 2;
 const MIN_TILE = 120;
@@ -37,12 +37,15 @@ const TileRow = ({
     selection,
     dayOf,
     highlights,
+    flashId,
 }: {
     row: Extract<TimelineRow, { kind: "tiles" }>;
     tile: number;
     /** Filled with photo id -> day for every tile that shows, so a range can find the days between two photos. */
     dayOf: Map<number, string>;
     highlights: ReadonlyMap<number, string[]>;
+    /** The photo to flash (from "Show in timeline"). */
+    flashId?: number;
     onOpen: (position: ViewerPosition) => void;
     selection: Selection;
 }) => {
@@ -58,6 +61,7 @@ const TileRow = ({
                     size={tile}
                     selection={selection}
                     highlight={photos?.[i] && highlights.get(photos[i].id)}
+                    flash={!!flashId && photos?.[i]?.id === flashId}
                     onOpen={() => onOpen({ date: row.date, index: row.from + i })}
                 />
             ))}
@@ -136,7 +140,7 @@ export const TimelineGrid = () => {
     const [viewing, setViewing] = useState<ViewerPosition | null>(null);
     const closeViewer = useCallback(() => setViewing(null), []);
     // The URL names the open photo (`?photo=`): coming back to the page (Back, reload, a link) opens it again, so find its day and place.
-    const [params] = useSearchParams();
+    const [params, setParams] = useSearchParams();
     const photoParam = Number(params.get("photo")) || undefined;
     const restoring = viewing === null && photoParam !== undefined;
     const { data: restoreInfo } = useGetPhotoInfoQuery(photoParam ?? 0, { skip: !restoring });
@@ -146,6 +150,11 @@ export const TimelineGrid = () => {
         const index = restoreDay.findIndex((p) => p.id === photoParam);
         if (index >= 0) setViewing({ date: restoreInfo.day, index });
     }, [restoring, restoreInfo, restoreDay, photoParam]);
+    // "Show in timeline" (`?locate=<id>`): scroll to the photo, flash it, and take the parameter out of the URL again.
+    const locateId = Number(params.get("locate")) || undefined;
+    const { data: locateInfo } = useGetPhotoInfoQuery(locateId ?? 0, { skip: !locateId });
+    const { data: locateDay } = useGetTimelineDayQuery(locateInfo?.day ?? "", { skip: !locateInfo });
+    const [flashId, setFlashId] = useState<number>();
     const dispatch = useAppDispatch();
     const highlights = useHighlightLookup();
     const highlightActive = useAppSelector(selectHighlightActive);
@@ -225,6 +234,30 @@ export const TimelineGrid = () => {
         if (index !== undefined) scrollToRow(index);
     };
 
+    const locateRow = locateId && locateInfo && locateDay ? rowIndexForPhoto(rows, locateInfo.day, locateDay.findIndex((p) => p.id === locateId)) : -1;
+    const locateDone = useRef<number>();
+    useEffect(() => {
+        if (!locateId || locateRow < 0 || width === 0 || locateDone.current === locateId) return;
+        locateDone.current = locateId;
+        // The list has only just been laid out (the page was opened for this), and rows still being measured move the target: scroll after it
+        // has settled, and once more after the first scroll has loaded the tiles around the photo.
+        const scroll = () => virtuosoRef.current?.scrollToIndex({ index: locateRow, align: "center" });
+        window.setTimeout(scroll, 150);
+        window.setTimeout(() => {
+            scroll();
+            setFlashId(locateId);
+        }, 600);
+        setParams(
+            (p) => {
+                p.delete("locate");
+                return p;
+            },
+            { replace: true }
+        );
+        // No cleanup: removing the parameter changes `locateId`, which would cancel these timers at once.
+        window.setTimeout(() => setFlashId(undefined), 4500);
+    }, [locateId, locateRow, width, setParams]);
+
     if (isLoading) return <CircularProgress sx={{ m: 2 }} />;
     if (isError) return <Alert severity="error">The photos could not be loaded</Alert>;
     if (!days?.length) return <Alert severity="info">There are no photos yet. Start a scan of the library first.</Alert>;
@@ -276,12 +309,13 @@ export const TimelineGrid = () => {
                                                 selection={selection}
                                                 dayOf={dayOf.current}
                                                 highlights={highlights}
+                                                flashId={flashId}
                                             />
                                         </Box>
                                     ))}
                                 </Box>
                             ) : (
-                                <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} highlights={highlights} />
+                                <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} highlights={highlights} flashId={flashId} />
                             )
                         }
                     />
