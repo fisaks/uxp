@@ -22,6 +22,19 @@ same grid.
 - Actions run at once and show a snackbar with Undo for a few seconds. Nothing asks "are you sure"; Trash and Undo
   take the place of it.
 
+## Highlight
+
+On the Photos page the ⋯ menu has **Highlight…**. The dialog lists the albums and tags (with a filter field); tick the
+ones to mark and each gets a color, which a click on its swatch changes. Photos that are in a marked album or tag get a
+border in its color in the grid. A photo in several marked sets gets one border split in equal slices, one color per set.
+
+- The marks stay on until they are switched off, also after a reload; they are kept in the browser. While any is on, the
+  header shows a chip with the colors: a click opens the dialog, its cross switches all marks off.
+- The ⋯ menu of an album or tag, on its page and on its tile in the Albums and Tags lists, has the switch **Highlight in
+  timeline** for that one set.
+- A deleted album or tag drops out of the marks by itself. Tagging a photo or adding it to an album updates the borders.
+- Only the Photos page draws the borders.
+
 ## Viewer
 
 The open photo is in the address: `?photo=<id>`, and `?info=1` while the information panel is open. Opening adds one
@@ -36,7 +49,10 @@ photo again.
   the field or one of the most used tags, remove with the x, a tag opens its page), favorite, albums, date and where
   it came from, camera, size, turn, file and path.
 - The bar at the top (back, heart, album, Delete, ⋯) fades after a few seconds; a tap on the photo brings it back.
-  The ⋯ menu has the information, Rotate left and right, a link to the original and the keys. Esc closes the viewer.
+  The ⋯ menu has the information, Rotate left and right, Show in timeline, a link to the original and the keys. Esc
+  closes the viewer.
+- Show in timeline closes the viewer and opens the Photos page scrolled to the photo, whose tile pulses a few seconds
+  (the address holds `?locate=<id>` only while it scrolls).
 - Photos in the Trash open in the same viewer without the editing buttons.
 
 ## Dates by hand

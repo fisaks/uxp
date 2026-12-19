@@ -36,6 +36,7 @@ const GRID_HELP = {
         "While selecting, tap photos to add or remove them",
         "The tick button at the top also starts selecting",
         "The number at the left of the bar cancels the selection",
+        "Photos page, ⋯ menu: Highlight… marks albums and tags with colored borders",
     ],
     desktop: [
         "Click a photo: open it",
@@ -43,6 +44,7 @@ const GRID_HELP = {
         "Shift-click: select everything between the last photo you picked and this one",
         "The tick button at the top also starts selecting",
         "Esc: cancel the selection",
+        "Photos page, ⋯ menu: Highlight… marks albums and tags with colored borders",
     ],
 };
 
