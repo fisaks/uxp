@@ -8,7 +8,9 @@ import { applyAdjust, sharpenOptions } from "./adjust";
 import { applyRedEye } from "./red-eye";
 
 /** Longest side in pixels. 3840 fills a 4K screen or projector; a smaller original is not enlarged. The original is only fetched on zoom. */
-const LONG_SIDE: Record<PhotoImageSize, number | undefined> = { thumb: 400, preview: 3840, full: undefined };
+/** The longest side of a cached preview. */
+export const PREVIEW_LONG_SIDE = 3840;
+const LONG_SIDE: Record<PhotoImageSize, number | undefined> = { thumb: 400, preview: PREVIEW_LONG_SIDE, full: undefined };
 const QUALITY: Record<PhotoImageSize, number> = { thumb: 70, preview: 80, full: 92 };
 
 /** At most this many photos are decoded to raw pixels at once. */
@@ -68,7 +70,8 @@ export async function pruneDerived(sha256: string, photos: Array<{ sha256: strin
     for (const size of SIZES) {
         const folder = path.dirname(derivedPath(sha256, size, NO_LOOK));
         const names = await readdir(folder).catch(() => [] as string[]);
-        for (const name of names) if (name.startsWith(sha256) && !keep.has(name)) await unlink(path.join(folder, name)).catch(() => undefined);
+        // A .tmp is an image being made right now (renamed when ready); the sweep removes the ones left behind.
+        for (const name of names) if (name.startsWith(sha256) && !name.endsWith(".tmp") && !keep.has(name)) await unlink(path.join(folder, name)).catch(() => undefined);
     }
 }
 
@@ -128,12 +131,17 @@ export function ensureDerived(original: string, sha256: string, size: PhotoImage
 export async function render(original: string, { rotation, redEye, adjust }: ImageLook, long: number | undefined): Promise<Sharp> {
     // First the EXIF orientation, then the red-eye fixes (placed in the oriented photo) and the adjustment on the original colours, then the turn the user gave.
     let image = sharp(original, { failOn: "none" }).autoOrient();
+    // Cut down first: the red-eye spots are fractions and the adjustment is per pixel, so they give the same look on fewer pixels (a 50 MP photo decoded to raw is 150 MB).
+    if (long) image = image.resize({ width: long, height: long, fit: "inside", withoutEnlargement: true });
+    // The long side of the image as it is decoded below (already cut down), which it always is when there is an adjustment (the only time it sharpens).
+    let photoLong = 0;
     if (redEye?.length || adjust) {
         // A decoded photo is 12 to 64 MB: only a few at a time.
         await rawSlots.acquire();
         try {
             const { data, info } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true });
             const pixels = { data, width: info.width, height: info.height, channels: info.channels };
+            photoLong = Math.max(info.width, info.height);
             if (redEye?.length) applyRedEye(pixels, redEye);
             if (adjust) applyAdjust(pixels, adjust);
             image = sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
@@ -142,9 +150,9 @@ export async function render(original: string, { rotation, redEye, adjust }: Ima
         }
     }
     image = image.rotate(rotation);
-    if (long) image = image.resize({ width: long, height: long, fit: "inside", withoutEnlargement: true });
-    // Sharpening comes last, at the size the image is seen at.
-    return adjust?.sharpness ? image.sharpen(sharpenOptions(adjust.sharpness)) : image;
+    // Sharpening comes last, on the image at its final size (never enlarged, so at most the photo's own size).
+    const sharpen = adjust?.sharpness ? sharpenOptions(adjust.sharpness, photoLong) : null;
+    return sharpen ? image.sharpen(sharpen) : image;
 }
 
 async function make(original: string, target: string, size: PhotoImageSize, look: ImageLook): Promise<string> {

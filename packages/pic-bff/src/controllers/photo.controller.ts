@@ -1,4 +1,4 @@
-import { AdjustSchema, AdjustPreviewSchema, AdjustSettings, AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RedEyeRequest, RedEyeSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AdjustResult, AdjustSchema, AdjustPreviewSchema, AdjustSettings, AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RedEyeRequest, RedEyeSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -27,8 +27,8 @@ export class PhotoController {
     /** Sets the brightness, contrast, warmth and sharpness of the photo (an empty body takes them away); the file is not changed. */
     @Route("put", "/photos/:id/adjust", { authenticate: true, schema: AdjustSchema })
     @UseQueryRunner()
-    async setAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Body: AdjustSettings }>): Promise<void> {
-        await photoService.setAdjust(req.params.id, req.body);
+    async setAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Body: AdjustSettings }>): Promise<AdjustResult> {
+        return photoService.setAdjust(req.params.id, req.body);
     }
 
     /** What Auto would set for the photo; nothing is saved. */
@@ -41,9 +41,9 @@ export class PhotoController {
     /** A small image with the settings in the query, to see them while a slider moves; nothing is saved or cached. */
     @Route("get", "/photos/:id/adjust/preview", { authenticate: true, schema: AdjustPreviewSchema })
     @UseQueryRunner()
-    async previewAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Querystring: AdjustSettings }>, reply: FastifyReply) {
+    async previewAdjust(req: FastifyRequest<{ Params: PhotoIdParams; Querystring: AdjustSettings & { big?: boolean } }>, reply: FastifyReply) {
         reply.header("Cache-Control", "no-store").header("Content-Type", "image/webp");
-        return reply.send(await photoService.previewAdjust(req.params.id, req.query));
+        return reply.send(await photoService.previewAdjust(req.params.id, req.query, req.query.big));
     }
 
     @Route("get", "/photos/:id/info", { authenticate: true, schema: PhotoIdParamsSchema })

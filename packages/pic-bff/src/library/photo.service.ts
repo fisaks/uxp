@@ -1,4 +1,4 @@
-import { AdjustSettings, PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
+import { AdjustResult, AdjustSettings, PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
 import { In, IsNull, Not } from "typeorm";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
@@ -9,11 +9,11 @@ import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { albumPhotoRepo, favoriteRepo, photoRepo, photoTagRepo } from "../db/repositories";
 import { albumService } from "./album.service";
 import { updatePhotos } from "./photo-search";
-import { shownSize, toTimelinePhoto } from "./photo-view";
+import { imageVersion, shownSize, toTimelinePhoto } from "./photo-view";
 import { tagService } from "./tag.service";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
-import { pruneDerived, render, sweepDerived } from "./derived-images";
+import { PREVIEW_LONG_SIDE, pruneDerived, render, sweepDerived } from "./derived-images";
 import { normalizeAdjust, suggestAdjust } from "./adjust";
 import { findRedEye } from "./red-eye";
 
@@ -131,11 +131,17 @@ class PhotoService {
         const { photo, file } = await this.findPhoto(id);
         const at = this.toOriented(photo.rotation, tap.x, tap.y);
         let spot: RedEyeSpot | null;
+        let size = { width: 1, height: 1 };
         if (tap.r) {
             spot = { ...at, r: tap.r, ...(tap.strength ? { s: tap.strength } : {}), m: true };
         } else {
             const { data, info } = await sharp(file, { failOn: "none" }).autoOrient().removeAlpha().raw().toBuffer({ resolveWithObject: true });
+            size = { width: info.width, height: info.height };
             spot = findRedEye({ data, width: info.width, height: info.height, channels: info.channels }, at.x, at.y, tap.strength);
+            // A second tap on the same eye (a double tap) finds the same red area: it is already fixed, so not one more fix to take back.
+            const long = Math.max(size.width, size.height);
+            const same = spot && photo.redEye?.some((old) => !old.m && !spot!.m && (old.s ?? 0) === (spot!.s ?? 0) && Math.hypot((old.x - spot!.x) * size.width, (old.y - spot!.y) * size.height) < Math.max(old.r, spot!.r) * long * 0.5);
+            if (same) return;
         }
         if (!spot) throw new AppErrorV2({ code: ErrorCodes.UNPROCESSABLE, message: "There is no red eye at that spot", params: { reason: "NO_RED_EYE" satisfies PhotoRefusal } });
         await photoRepo().update({ id: photo.id }, { redEye: [...(photo.redEye ?? []), spot] });
@@ -151,10 +157,12 @@ class PhotoService {
     }
 
     /** Sets the adjustment (an empty one takes it away). Only the setting changes; the images are made when asked for. */
-    async setAdjust(id: number, settings: AdjustSettings): Promise<void> {
+    async setAdjust(id: number, settings: AdjustSettings): Promise<AdjustResult> {
         const { photo } = await this.findPhoto(id);
-        await photoRepo().update({ id: photo.id }, { adjust: normalizeAdjust(settings) });
+        const adjust = normalizeAdjust(settings);
+        await photoRepo().update({ id: photo.id }, { adjust });
         await this.pruneLeftLooks([photo.sha256]);
+        return { version: imageVersion({ ...photo, adjust }) };
     }
 
     /** What Auto suggests for the photo (not saved). */
@@ -165,10 +173,10 @@ class PhotoService {
     }
 
     /** A small image with settings that are not saved, for while a slider is dragged. Not cached. */
-    async previewAdjust(id: number, settings: AdjustSettings): Promise<Buffer> {
+    async previewAdjust(id: number, settings: AdjustSettings, big = false): Promise<Buffer> {
         const { photo, file } = await this.findPhoto(id);
-        const image = await render(file, { rotation: photo.rotation, redEye: photo.redEye, adjust: normalizeAdjust(settings) }, 1200);
-        return image.webp({ quality: 75 }).toBuffer();
+        const image = await render(file, { rotation: photo.rotation, redEye: photo.redEye, adjust: normalizeAdjust(settings) }, big ? PREVIEW_LONG_SIDE : 1200);
+        return image.webp({ quality: big ? 80 : 75 }).toBuffer();
     }
 
     /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */

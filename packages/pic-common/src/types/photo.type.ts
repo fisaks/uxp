@@ -59,6 +59,9 @@ export type SetCaptionRequest = { caption: string };
  */
 export type AdjustSettings = { brightness?: number; contrast?: number; warmth?: number; sharpness?: number };
 
+/** Answer of a saved adjustment: the photo's new image version (`?v=` of its images), so the viewer can show the real image at once. */
+export type AdjustResult = { version: string };
+
 /** Why a request for a photo cannot be done (`params.reason` of the error). */
 export type PhotoRefusal = "NO_RED_EYE";
 

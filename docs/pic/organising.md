@@ -80,7 +80,7 @@ file is not touched, and a scan keeps them.
 | `brightness` | -100 to 100 | A gamma curve: lifts the shadows most and leaves the brightest tones alone, so a white tablecloth stays white. |
 | `contrast` | -100 to 100 | Around the middle tone. |
 | `warmth` | -100 to 100 | More red and less blue (or the opposite), up to 25 %. A strong colour cast is only eased, not removed. |
-| `sharpness` | 0 to 100 | Mild sharpening at the size the image is seen at. Helps a slightly soft photo; a blurred one only gets halos. |
+| `sharpness` | 0 to 100 | Sharpening; the radius grows with the value and is a share of the photo (0.8 to 1.5 px on a 2272 px image), so every size looks alike and a large photo still shows it fitted to the screen. Judge it at 100% (key 1). Helps a slightly soft photo; a blurred one only gets halos. |
 
 - `PUT /api/photos/:id/adjust` sets them; an empty body takes the adjustment away.
 - `GET /api/photos/:id/adjust/auto` suggests settings and saves nothing. Auto only suggests a brightness that brings a

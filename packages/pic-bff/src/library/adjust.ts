@@ -53,10 +53,26 @@ export function applyAdjust({ data, width, height, channels }: Pixels, settings:
     }
 }
 
-/** The sharpen settings for sharpness 1..100 (sharp's `sharpen`): mild, for a slightly soft photo; a blurred one only gets halos. */
-export const sharpenOptions = (sharpness: number) => ({ sigma: 0.8, m1: 0.2 + 1.3 * (sharpness / 100), m2: 0.3 + 1.7 * (sharpness / 100) });
+/** The long side the sharpen radius is set for; other sizes get the same radius as a share of the photo. */
+const SHARPEN_REFERENCE_LONG = 2272;
 
-/** What Auto suggests: the brightness that brings the average tone of a dark or bright photo to a normal level. The others are left to the user. */
+/**
+ * The sharpen settings for sharpness 1..100 (sharp's `sharpen`) on an image with this long side: for a slightly soft photo; a blurred one
+ * only gets halos. The radius grows with the slider (0.8 to 1.5 px on a 2272 px image) and with the image, so the drag preview, the
+ * preview and the full size look alike, and a large photo (where softness spans more pixels) still shows it fitted to the screen.
+ * Null when the radius comes out under 0.5 px: raising it would sharpen a small image (a thumbnail) far more than its share, and
+ * shrinking already makes it look sharp.
+ */
+export const sharpenOptions = (sharpness: number, long: number) => {
+    const s = sharpness / 100;
+    const sigma = (0.8 + 0.7 * s) * (long / SHARPEN_REFERENCE_LONG);
+    return sigma < 0.5 ? null : { sigma: Math.min(4, sigma), m1: 0.2 + 1.3 * s, m2: 0.3 + 1.7 * s };
+};
+
+/** Average tone (0..1) under which Auto thinks a photo is too dark. */
+const DARK_BELOW = 0.3;
+
+/** What Auto suggests: the brightness that brings the average tone of a dark photo to a normal level; null when it looks fine. The others are left to the user. */
 export function suggestAdjust({ data, width, height, channels }: Pixels): AdjustSettings | null {
     let sum = 0;
     let count = 0;
@@ -67,7 +83,9 @@ export function suggestAdjust({ data, width, height, channels }: Pixels): Adjust
         count++;
     }
     const mean = Math.max(sum / count, 1) / 255;
-    // Mean through the gamma lands on 0.42 (the average of a well-exposed photo, a little dark); a gamma of 1.0 leaves it alone.
-    const gamma = Math.log(0.42) / Math.log(Math.min(mean, 0.99));
-    return normalizeAdjust({ brightness: Math.min(100, Math.max(-60, brightnessOf(gamma))) });
+    // Only a dark photo is lifted. Bright ones (snow, beach) are often right as they are, and a photo near the middle is fine.
+    if (mean >= DARK_BELOW) return null;
+    // Mean through the gamma lands on 0.42 (the average of a well-exposed photo, a little dark).
+    const gamma = Math.log(0.42) / Math.log(mean);
+    return normalizeAdjust({ brightness: Math.min(100, brightnessOf(gamma)) });
 }

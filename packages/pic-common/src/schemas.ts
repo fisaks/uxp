@@ -234,8 +234,9 @@ export const AdjustSchema = {
 /** The settings as a query, for a throwaway preview while a slider is dragged. */
 export const AdjustPreviewSchema = {
     params: PhotoIdParamsSchema.params,
-    querystring: { type: "object", properties: adjustProperties, additionalProperties: false },
-} as unknown as SchemaValidate<undefined, AdjustSettings, PhotoIdParams>;
+    // `big`: at the size of the real preview instead of the small one (for the before image, to compare with the real preview).
+    querystring: { type: "object", properties: { ...adjustProperties, big: { type: "boolean" } }, additionalProperties: false },
+} as unknown as SchemaValidate<undefined, AdjustSettings & { big?: boolean }, PhotoIdParams>;
 
 /** Body of rotate: the photos and the turn. */
 export const RotatePhotosSchema = {

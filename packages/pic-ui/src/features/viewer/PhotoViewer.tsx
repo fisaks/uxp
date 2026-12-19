@@ -755,6 +755,28 @@ const ViewerFrame = ({
     useEffect(() => {
         if (!adjustMode) setAdjustPreview(undefined);
     }, [adjustMode]);
+    // After a save the throwaway image gives way to the real one (full quality, zoomable), under the image version the save answered:
+    // the timeline may not have reloaded yet. It is dropped when the photo's own version catches up, or changes to one no save here gave
+    // (a turn); the reload after an earlier save (an older version of ours) does not drop the newer one.
+    const [adjustVersion, setAdjustVersion] = useState<string | undefined>();
+    const savedVersions = useRef(new Set<string>());
+    useEffect(() => {
+        savedVersions.current.clear();
+        setAdjustVersion(undefined);
+    }, [photo?.id]);
+    useEffect(() => {
+        if (photo && (photo.sha256 === adjustVersion || !savedVersions.current.has(photo.sha256))) setAdjustVersion(undefined);
+        // Only a change of the photo's version decides it, not a new save.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [photo?.sha256]);
+    const onAdjustSaved = (version: string | undefined) => {
+        if (version) {
+            savedVersions.current.add(version);
+            setAdjustVersion(version);
+        }
+        setAdjustPreview(undefined);
+    };
+    const stagePhoto = photo && adjustVersion ? { ...photo, sha256: adjustVersion } : photo;
     const startAdjust = (on: boolean) => {
         if (on) setRedEyeMode(false);
         setAdjustMode(on);
@@ -849,7 +871,7 @@ const ViewerFrame = ({
             >
                 <PhotoStage
                     ref={stageRef}
-                    photo={photo}
+                    photo={stagePhoto}
                     next={next}
                     previous={previous}
                     onNext={onNext}
@@ -1108,7 +1130,7 @@ const ViewerFrame = ({
                     </Box>
                 )}
                 {photo && adjustMode && (
-                    <AdjustPanel key={photo.id} photoId={photo.id} saved={info?.adjust ?? null} onPreview={setAdjustPreview} onDone={() => setAdjustMode(false)} />
+                    <AdjustPanel key={photo.id} photoId={photo.id} saved={info?.adjust ?? null} onPreview={setAdjustPreview} onSaved={onAdjustSaved} onDone={() => setAdjustMode(false)} />
                 )}
                 {photo && showInfo && (
                     <InfoPanel

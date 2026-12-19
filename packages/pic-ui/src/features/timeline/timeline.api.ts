@@ -17,6 +17,7 @@ import {
     SetFavoritesRequest,
     UntagPhotosRequest,
     PhotoIdsRequest,
+    AdjustResult,
     AdjustSettings,
     RedEyeRequest,
     RotatePhotosRequest,
@@ -147,7 +148,7 @@ export const timelineApi = picApi.injectEndpoints({
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
         }),
         // The brightness, contrast, warmth and sharpness of the photo; {} takes them away.
-        setAdjust: builder.mutation<void, { id: number; settings: AdjustSettings }>({
+        setAdjust: builder.mutation<AdjustResult, { id: number; settings: AdjustSettings }>({
             query: ({ id, settings }) => ({ url: apiUrl(`photos/${id}/adjust`), method: "PUT", data: settings }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
         }),

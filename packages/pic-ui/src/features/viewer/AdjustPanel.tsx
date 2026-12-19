@@ -49,16 +49,24 @@ type Props = {
     saved: AdjustSettings | null;
     /** The image of the settings as they are now, or undefined while they are as saved. */
     onPreview: (url: string | undefined) => void;
+    /**
+     * Everything is saved and no preview is waiting: the viewer shows the real image of the saved settings instead of the throwaway one.
+     * `version` is the photo's image version the last save answered (undefined when nothing was saved: the photo's own version holds).
+     */
+    onSaved: (version: string | undefined) => void;
     onDone: () => void;
 };
 
-const previewUrl = (photoId: number, s: AdjustSettings) => {
+const previewUrl = (photoId: number, s: AdjustSettings, big = false) => {
     const query = new URLSearchParams(Object.entries(s).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
+    if (big) query.set("big", "true");
     return apiUrl(`photos/${photoId}/adjust/preview?${query}`);
 };
 
+const sameSettings = (a: AdjustSettings, b: AdjustSettings) => SLIDERS.every(({ key }) => (a[key] ?? 0) === (b[key] ?? 0));
+
 /** The Adjust panel at the bottom of the viewer: sliders show a preview while they move and are saved when let go. The file is not changed. */
-export const AdjustPanel = ({ photoId, saved, onPreview, onDone }: Props) => {
+export const AdjustPanel = ({ photoId, saved, onPreview, onSaved, onDone }: Props) => {
     const [settings, setSettings] = useState<AdjustSettings>(saved ?? {});
     const [save] = useSetAdjustMutation();
     const [suggest, { isLoading: suggesting }] = useSuggestAdjustMutation();
@@ -68,44 +76,98 @@ export const AdjustPanel = ({ photoId, saved, onPreview, onDone }: Props) => {
 
     useEffect(() => () => clearTimeout(timer.current), []);
 
+    // Saves not finished yet, and whether a preview is waiting for its delay.
+    const saving = useRef(0);
+    const previewWaiting = useRef(false);
+    // The viewer is to be moved to the real image once all is saved. A pause in a drag is not that: nothing is saved until the slider is let go.
+    const unsettled = useRef(false);
+    // The last save failed: the sliders are ahead of what is saved, so the throwaway image (of the sliders) stays.
+    const failed = useRef(false);
+    // The image version the last save answered.
+    const version = useRef<string>();
+    const settleIfIdle = () => {
+        // Also not while the sliders differ from what is saved (a save that ends while the next slider is being dragged).
+        if (unsettled.current && !saving.current && !previewWaiting.current && !failed.current && sameSettings(latest.current, savedNow.current)) {
+            unsettled.current = false;
+            onSaved(version.current);
+        }
+    };
+    // The sliders as they are now, for Auto, which answers later: what was moved while it was asking must stay.
+    const latest = useRef<AdjustSettings>(saved ?? {});
     const show = (next: AdjustSettings) => {
+        latest.current = next;
         setSettings(next);
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => onPreview(previewUrl(photoId, next)), PREVIEW_DELAY_MS);
+        previewWaiting.current = true;
+        timer.current = setTimeout(() => {
+            previewWaiting.current = false;
+            onPreview(previewUrl(photoId, next));
+            settleIfIdle();
+        }, PREVIEW_DELAY_MS);
     };
     // What the settings were before each change that was saved; Undo goes back one step.
     const [history, setHistory] = useState<AdjustSettings[]>([]);
     // The settings as last saved (the sliders are ahead of them while dragging).
     const savedNow = useRef<AdjustSettings>(saved ?? {});
+    // The saves go one at a time, in the order made: two in flight could finish the wrong way round and leave an older setting saved.
+    const queue = useRef<Promise<unknown>>(Promise.resolve());
+    const persist = (settingsToSave: AdjustSettings) => {
+        const clean = Object.fromEntries(Object.entries(settingsToSave).filter(([, v]) => v)) as AdjustSettings;
+        saving.current++;
+        unsettled.current = true;
+        queue.current = queue.current.then(() =>
+            save({ id: photoId, settings: clean })
+                .unwrap()
+                .then((result) => {
+                    version.current = result.version;
+                    failed.current = false;
+                })
+                .catch(() => {
+                    failed.current = true;
+                    setNote("Could not save.");
+                })
+                .finally(() => {
+                    saving.current--;
+                    settleIfIdle();
+                }),
+        );
+    };
     const commit = (next: AdjustSettings) => {
         setNote(null);
         const before = savedNow.current;
-        // A click on a slider that did not move it changes nothing.
-        if (SLIDERS.every(({ key }) => (before[key] ?? 0) === (next[key] ?? 0))) return;
+        // A click on a slider that did not move it (or a drag back to where it was) saves nothing, but the real image comes back.
+        if (sameSettings(before, next)) {
+            unsettled.current = true;
+            settleIfIdle();
+            return;
+        }
         // Read now: the updater runs later, when `savedNow` is already the new value.
         setHistory((h) => [...h, before]);
         savedNow.current = next;
-        const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v)) as AdjustSettings;
-        void save({ id: photoId, settings: clean })
-            .unwrap()
-            .catch(() => setNote("Could not save."));
+        persist(next);
     };
     const auto = () => {
         setNote(null);
         suggest(photoId)
             .unwrap()
             .then((suggested) => {
-                const next = { ...settings, brightness: suggested.brightness ?? 0 };
+                // Nothing suggested: the brightness the user set stays.
+                if (!suggested.brightness) return setNote("The photo looks fine as it is.");
+                const next = { ...latest.current, brightness: suggested.brightness };
                 show(next);
                 commit(next);
-                if (!suggested.brightness) setNote("The photo looks fine as it is.");
             })
             .catch(() => setNote("Auto did not work."));
     };
     // Hold to see the photo without the adjustment, at the same size as the adjusted preview; let go to get the settings back.
     const showBefore = (before: boolean) => {
         clearTimeout(timer.current);
-        onPreview(previewUrl(photoId, before ? {} : settings));
+        previewWaiting.current = false;
+        if (before) return onPreview(previewUrl(photoId, {}, true));
+        // Letting go: the real image of the saved settings, or (a save still going, or failed) the throwaway one of the sliders until it is.
+        unsettled.current = true;
+        if (saving.current || failed.current) onPreview(previewUrl(photoId, settings));
+        settleIfIdle();
     };
     const undo = () => {
         const previous = history[history.length - 1];
@@ -113,10 +175,7 @@ export const AdjustPanel = ({ photoId, saved, onPreview, onDone }: Props) => {
         setHistory((h) => h.slice(0, -1));
         savedNow.current = previous;
         show(previous);
-        const clean = Object.fromEntries(Object.entries(previous).filter(([, v]) => v)) as AdjustSettings;
-        void save({ id: photoId, settings: clean })
-            .unwrap()
-            .catch(() => setNote("Could not save."));
+        persist(previous);
     };
     // Ctrl+Z, also while a slider has the focus.
     const undoRef = useRef(undo);
