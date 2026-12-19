@@ -7,7 +7,7 @@
 | Photos | the timeline, see [the library](./library.md#timeline) |
 | Search | [search](./search.md) |
 | Albums, Favorites, Tags | the sets described in [Organising](./organising.md), each opening onto a photo grid |
-| Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan and "Make all thumbnails" buttons under them |
+| Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan and "Make all thumbnails and previews" buttons under them |
 
 On a wide screen the tabs are a rail at the left, on a phone a bar at the bottom. Every page that lists photos uses the
 same grid.

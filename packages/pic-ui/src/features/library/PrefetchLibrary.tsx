@@ -5,7 +5,7 @@ import { useGetPrefetchStateQuery, useStartPrefetchMutation } from "./library.ap
 
 const POLL_MS = 2000;
 
-/** Makes the thumbnails of every photo ahead of time, so the first scroll through the timeline does not wait for them. The state is polled while it runs. */
+/** Makes the thumbnails and previews of every photo ahead of time, so neither the timeline nor the first open of a photo waits for them. The state is polled while it runs. */
 export const PrefetchLibrary: React.FC = () => {
     const [start, { isLoading }] = useStartPrefetchMutation();
     const [polling, setPolling] = useState(false);
@@ -21,7 +21,7 @@ export const PrefetchLibrary: React.FC = () => {
                 disabled={running}
                 startIcon={running ? <CircularProgress size={18} /> : <ImageIcon />}
             >
-                {known ? `Making thumbnails... ${data.done} of ${data.total}` : running ? "Making thumbnails..." : "Make all thumbnails"}
+                {known ? `Making thumbnails and previews... ${data.done} of ${data.total}` : running ? "Making thumbnails and previews..." : "Make all thumbnails and previews"}
             </Button>
             {known && <LinearProgress variant="determinate" value={(data.done / data.total) * 100} sx={{ mt: 1 }} />}
             {!running && data && data.failed > 0 && <Alert severity="warning">{data.failed} photos could not be read.</Alert>}

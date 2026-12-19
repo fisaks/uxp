@@ -15,7 +15,7 @@ export class LibraryController {
         return scanService.getState();
     }
 
-    /** Makes the thumbnails of the whole library in the background. */
+    /** Makes the thumbnails and previews of the whole library in the background. */
     @Route("post", "/library/prefetch", { authenticate: true })
     async prefetch(): Promise<void> {
         prefetchService.start();
