@@ -1,3 +1,5 @@
+import AddIcon from "@mui/icons-material/Add";
+import RemoveIcon from "@mui/icons-material/Remove";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloseIcon from "@mui/icons-material/Close";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
@@ -21,7 +23,7 @@ import {
     TextField,
     Typography,
 } from "@mui/material";
-import { TimelineDay, TimelinePhoto } from "@pic/common";
+import { RedEyeStrength, TimelineDay, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -29,6 +31,7 @@ import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
 import { Slideshow } from "../slideshow/Slideshow";
 import { useTimelineSlideshow } from "../slideshow/useTimelineSlideshow";
 import { useRotate } from "../selection/useRotate";
+import { useRedEye } from "./useRedEye";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { HelpDialog } from "../../common/HelpDialog";
 import { useMoveToTrash } from "../selection/useMoveToTrash";
@@ -48,6 +51,11 @@ import {
     useSetCaptionMutation,
     useSetFavoriteMutation,
 } from "../timeline/timeline.api";
+
+const RED_EYE_STRENGTH_NAMES = ["Very gentle", "Gentle", "Normal", "Strong", "Strongest"];
+/** The circle sizes of the bar, as a fraction of the long side (about 4, 7, 9 and 14 px on a 2272 px photo). Auto (0) finds the red area itself. */
+const RED_EYE_SIZES = [undefined, 0.002, 0.003, 0.004, 0.006];
+const RED_EYE_SIZE_NAMES = ["Auto", "Small", "Medium", "Large", "Very large"];
 
 export type ViewerPosition = { date: string; index: number };
 
@@ -270,7 +278,7 @@ const InfoPanel = ({
 };
 
 /** Button with a menu of the albums: a tick shows where the photo is, a click adds or removes it. "New album…" on top makes a new album with the photo in it. */
-const AlbumButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolean) => void }) => {
+const AlbumButton = ({ photoId, onHold, keyRef }: { photoId: number; onHold: (open: boolean) => void; /** Set to a function that opens the menu, for the key. */ keyRef: React.MutableRefObject<(() => void) | undefined> }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     const { data: albums } = useGetAlbumNamesQuery();
     const [addPhotos] = useAddAlbumPhotosMutation();
@@ -278,6 +286,8 @@ const AlbumButton = ({ photoId, onHold }: { photoId: number; onHold: (open: bool
     const [createAlbum] = useCreateAlbumMutation();
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const buttonBox = useRef<HTMLSpanElement>(null);
+    keyRef.current = () => setAnchor(buttonBox.current);
     const [naming, setNaming] = useState(false);
     // The bars stay while the menu or the name dialog is open.
     useEffect(() => {
@@ -292,15 +302,17 @@ const AlbumButton = ({ photoId, onHold }: { photoId: number; onHold: (open: bool
     };
     return (
         <>
-            <TooltipIconButton
-                tooltip="Add to an album"
-                tooltipPortal={portalContainer}
-                sx={{ color: "common.white" }}
-                disabled={!data}
-                onClick={(e) => setAnchor(e.currentTarget)}
-            >
-                <PhotoAlbumOutlinedIcon />
-            </TooltipIconButton>
+            <span ref={buttonBox}>
+                <TooltipIconButton
+                    tooltip="Add to an album (A)"
+                    tooltipPortal={portalContainer}
+                    sx={{ color: "common.white" }}
+                    disabled={!data}
+                    onClick={(e) => setAnchor(e.currentTarget)}
+                >
+                    <PhotoAlbumOutlinedIcon />
+                </TooltipIconButton>
+            </span>
             <AlbumPickerMenu
                 anchor={anchor}
                 albums={albums}
@@ -322,7 +334,7 @@ const AlbumButton = ({ photoId, onHold }: { photoId: number; onHold: (open: bool
 };
 
 /** Button with a menu of the tags, like the album button: a tick shows the tags the photo has, a click adds or removes one. */
-const TagButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolean) => void }) => {
+const TagButton = ({ photoId, onHold, keyRef }: { photoId: number; onHold: (open: boolean) => void; /** Set to a function that opens the menu, for the key. */ keyRef: React.MutableRefObject<(() => void) | undefined> }) => {
     const { data } = useGetPhotoInfoQuery(photoId);
     const { data: tags } = useGetTagsQuery();
     const [addTag] = useAddTagMutation();
@@ -330,6 +342,8 @@ const TagButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolea
     const showUndo = useUndo();
     const portalContainer = usePortalContainerRef();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const buttonBox = useRef<HTMLSpanElement>(null);
+    keyRef.current = () => setAnchor(buttonBox.current);
     const [naming, setNaming] = useState(false);
     // The bars stay while the menu or the name dialog is open.
     useEffect(() => {
@@ -339,15 +353,17 @@ const TagButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolea
     const hasTag = (id: number) => !!data?.tags.some((t) => t.id === id);
     return (
         <>
-            <TooltipIconButton
-                tooltip="Tags"
-                tooltipPortal={portalContainer}
-                sx={{ color: "common.white" }}
-                disabled={!data}
-                onClick={(e) => setAnchor(e.currentTarget)}
-            >
-                <LocalOfferOutlinedIcon />
-            </TooltipIconButton>
+            <span ref={buttonBox}>
+                <TooltipIconButton
+                    tooltip="Tags (T)"
+                    tooltipPortal={portalContainer}
+                    sx={{ color: "common.white" }}
+                    disabled={!data}
+                    onClick={(e) => setAnchor(e.currentTarget)}
+                >
+                    <LocalOfferOutlinedIcon />
+                </TooltipIconButton>
+            </span>
             <AlbumPickerMenu
                 noun="tag"
                 anchor={anchor}
@@ -383,13 +399,16 @@ const TagButton = ({ photoId, onHold }: { photoId: number; onHold: (open: boolea
     );
 };
 
-const FavoriteButton = ({ photoId }: { photoId: number }) => {
+const FavoriteButton = ({ photoId, keyRef }: { photoId: number; keyRef: React.MutableRefObject<(() => void) | undefined> }) => {
     const portalContainer = usePortalContainerRef();
     const { data } = useGetPhotoInfoQuery(photoId);
     const [setFavorite] = useSetFavoriteMutation();
+    keyRef.current = () => {
+        if (data) void setFavorite({ id: photoId, favorite: !data.favorite });
+    };
     return (
         <TooltipIconButton
-            tooltip="Favorite"
+            tooltip="Favorite (F)"
             tooltipPortal={portalContainer}
             sx={{ color: "common.white" }}
             disabled={!data}
@@ -502,6 +521,7 @@ const TOUCH_HELP = [
     "Pinch, or double-tap: zoom in and out",
     "Drag a zoomed photo to move it",
     "Tap the photo: show or hide the buttons",
+    "More > Fix red eye: zoom in, then tap the red in each eye",
 ];
 const DESKTOP_HELP = [
     "← →: previous or next photo (move the photo while zoomed)",
@@ -510,8 +530,12 @@ const DESKTOP_HELP = [
     "↑ ↓: move a zoomed photo",
     "Mouse wheel or double-click: zoom, drag to move or swipe",
     "i: show or hide the information",
+    "f: favorite, t: tags, a: albums",
+    ", and .: rotate left and right",
+    "r: fix red eye (zoom in, click the red of each eye, Ctrl+Z takes back the last fix, r or Esc to leave)",
+    "l: show in the timeline, s: slideshow from here, o: open the original, h: this help, Ctrl+D: move to the Trash",
     "Slideshow keys: Space play or pause, ← → previous or next, S shuffle, R repeat, C caption and date, E effect, 1 2 3 seconds per photo, Esc close",
-    "Esc: close",
+    "Esc: close (or leave Fix red eye)",
 ];
 
 const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
@@ -519,13 +543,14 @@ const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
 );
 
 /** Delete: the photo goes to the Trash (after a question when it is in an album, has a tag or is a favorite), Undo (same snackbar as the grids) brings it back. */
-const DeleteButton = ({ photoId }: { photoId: number }) => {
+const DeleteButton = ({ photoId, keyRef }: { photoId: number; keyRef: React.MutableRefObject<(() => void) | undefined> }) => {
     const portalContainer = usePortalContainerRef();
     const { moveToTrash, dialog } = useMoveToTrash();
+    keyRef.current = () => void moveToTrash([photoId]);
     return (
         <>
             <TooltipIconButton
-                tooltip="Move to the Trash"
+                tooltip="Move to the Trash (Ctrl+D)"
                 tooltipPortal={portalContainer}
                 sx={{ color: "error.main" }}
                 onClick={() => void moveToTrash([photoId])}
@@ -650,6 +675,47 @@ const ViewerFrame = ({
     const { close, leave } = useViewerRoute(photo?.id, onClose);
     const rotate = useRotate();
     const navigate = useNavigate();
+    const { data: info } = useGetPhotoInfoQuery(photo?.id ?? 0, { skip: !photo });
+    // Red-eye mode: a tap on the photo fixes the eye there. `redEyeNote` is what the bar says instead of the hint, after a miss.
+    const { fix: fixRedEye, undoLast: undoRedEye, removeAll: removeRedEyes } = useRedEye();
+    const [redEyeMode, setRedEyeMode] = useState(false);
+    const [redEyeNote, setRedEyeNote] = useState<string | null>(null);
+    // Every start of the mode, and every photo, begins at normal.
+    const [redEyeStrength, setRedEyeStrength] = useState<RedEyeStrength>(0);
+    const [redEyeSize, setRedEyeSize] = useState(0);
+    const redEyeBusy = useRef(false);
+    const redEyeModeRef = useRef(false);
+    redEyeModeRef.current = redEyeMode;
+    useEffect(() => {
+        setRedEyeMode(false);
+        setRedEyeNote(null);
+        setRedEyeStrength(0);
+        setRedEyeSize(0);
+    }, [photo?.id]);
+    const startRedEye = (on: boolean) => {
+        setRedEyeNote(null);
+        setRedEyeStrength(0);
+        setRedEyeSize(0);
+        setRedEyeMode(on);
+    };
+    const redEyeUndo = () => {
+        if (!photo || redEyeBusy.current || !info?.redEyeCount) return;
+        redEyeBusy.current = true;
+        setRedEyeNote(null);
+        void undoRedEye(photo.id)
+            .catch(() => setRedEyeNote("Could not take it back."))
+            .finally(() => (redEyeBusy.current = false));
+    };
+    const redEyeUndoRef = useRef(redEyeUndo);
+    redEyeUndoRef.current = redEyeUndo;
+    const pickRedEye = (x: number, y: number) => {
+        if (!photo || redEyeBusy.current) return;
+        redEyeBusy.current = true;
+        setRedEyeNote(null);
+        void fixRedEye(photo.id, x, y, redEyeStrength, RED_EYE_SIZES[redEyeSize])
+            .then(setRedEyeNote)
+            .finally(() => (redEyeBusy.current = false));
+    };
 
     // The bars fade after a few seconds without a move or tap; they stay while a menu is open. A tap on the photo toggles them.
     const [activity, setActivity] = useState(0);
@@ -666,6 +732,37 @@ const ViewerFrame = ({
     // The key handler below is set up once; this keeps it calling the latest toggle.
     const toggleInfoRef = useRef(() => undefined as void);
     toggleInfoRef.current = () => setShowInfo((v) => !v);
+    // The buttons that open a picker or toggle something hand their action to these, for the keys.
+    const favoriteKey = useRef<() => void>();
+    const tagKey = useRef<() => void>();
+    const albumKey = useRef<() => void>();
+    const deleteKey = useRef<() => void>();
+    // Letter keys, never with Ctrl, Cmd or Alt (Ctrl+R is the browser's reload) and not while a menu is open. The edit keys are off in the Trash.
+    const hotkeyRef = useRef((e: KeyboardEvent) => undefined as void);
+    hotkeyRef.current = (e) => {
+        // Ctrl+D (Cmd+D) moves the photo to the Trash, with the usual question and Undo. The browser would bookmark the page.
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "d") {
+            e.preventDefault();
+            if (photo && !inTrash && !menuAnchor && !pickerOpen) deleteKey.current?.();
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey || menuAnchor || pickerOpen) return;
+        const key = e.key.toLowerCase();
+        if (key === "?" || key === "h") return setShowHelp(true);
+        if (!photo) return;
+        if (key === "o") return void window.open(apiUrl(`photos/${photo.id}/original`), "_blank");
+        if (inTrash) return;
+        if (key === "f") favoriteKey.current?.();
+        else if (key === "t") tagKey.current?.();
+        else if (key === "a") albumKey.current?.();
+        else if (key === ",") void rotate([photo.id], -90);
+        else if (key === ".") void rotate([photo.id], 90);
+        else if (key === "l") {
+            leave();
+            navigate(`/?locate=${photo.id}`);
+        } else if (key === "s") onSlideshow?.();
+        else if (key === "r") startRedEye(!redEyeMode);
+    };
 
     const closeRef = useRef(close);
     closeRef.current = close;
@@ -675,7 +772,9 @@ const ViewerFrame = ({
             // Esc is taken here, not by the dialog: the dialog only hears it while the focus is inside it, and the focus can be elsewhere
             // (after a click on the page behind, or when the element that had it is gone). A menu or popup that uses Esc stops it first.
             if (e.key === "Escape") {
-                if (!e.defaultPrevented) closeRef.current();
+                // Red-eye mode first: Esc leaves it, the next one closes the viewer.
+                if (redEyeModeRef.current) setRedEyeMode(false);
+                else if (!e.defaultPrevented) closeRef.current();
                 return;
             }
             // Arrow keys move the cursor while the caption is being typed.
@@ -692,6 +791,10 @@ const ViewerFrame = ({
             else if (e.key === "0") stage?.zoomReset("fit");
             else if (e.key === "1") stage?.zoomReset("actual");
             else if (e.key === "i" || e.key === "I") toggleInfoRef.current();
+            else if ((e.key === "z" || e.key === "Z") && (e.ctrlKey || e.metaKey) && redEyeModeRef.current) {
+                e.preventDefault();
+                redEyeUndoRef.current();
+            } else hotkeyRef.current(e);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
@@ -729,6 +832,7 @@ const ViewerFrame = ({
                     onPrevious={onPrevious}
                     // Showing the bars goes through the activity count, so the hide timer starts over.
                     // A finger down counts as activity and shows the bars, so the tap goes by how they were before it.
+                    onPick={redEyeMode ? pickRedEye : undefined}
                     onTap={() => (chromeBeforeTouch.current ? setChrome(false) : setActivity((a) => a + 1))}
                     onActivity={() => {
                         chromeBeforeTouch.current = chrome;
@@ -752,10 +856,10 @@ const ViewerFrame = ({
                         <ArrowBackIcon />
                     </TooltipIconButton>
                     <Box sx={{ flex: 1 }} />
-                    {photo && !inTrash && <FavoriteButton photoId={photo.id} />}
-                    {photo && !inTrash && <TagButton photoId={photo.id} onHold={setPickerOpen} />}
-                    {photo && !inTrash && <AlbumButton photoId={photo.id} onHold={setPickerOpen} />}
-                    {photo && !inTrash && <DeleteButton photoId={photo.id} />}
+                    {photo && !inTrash && <FavoriteButton photoId={photo.id} keyRef={favoriteKey} />}
+                    {photo && !inTrash && <TagButton photoId={photo.id} onHold={setPickerOpen} keyRef={tagKey} />}
+                    {photo && !inTrash && <AlbumButton photoId={photo.id} onHold={setPickerOpen} keyRef={albumKey} />}
+                    {photo && !inTrash && <DeleteButton photoId={photo.id} keyRef={deleteKey} />}
                     <TooltipIconButton
                         tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
                         tooltipPortal={portalContainer}
@@ -781,7 +885,7 @@ const ViewerFrame = ({
                                     void rotate([photo.id], -90);
                                 }}
                             >
-                                Rotate left
+                                Rotate left (,)
                             </MenuItem>,
                             <MenuItem
                                 key="right"
@@ -790,9 +894,29 @@ const ViewerFrame = ({
                                     void rotate([photo.id], 90);
                                 }}
                             >
-                                Rotate right
+                                Rotate right (.)
                             </MenuItem>,
                         ]}
+                        {photo && !inTrash && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    startRedEye(true);
+                                }}
+                            >
+                                Fix red eye (R)
+                            </MenuItem>
+                        )}
+                        {photo && !inTrash && !!info?.redEyeCount && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    void removeRedEyes(photo.id);
+                                }}
+                            >
+                                Remove red-eye fixes
+                            </MenuItem>
+                        )}
                         {photo && !inTrash && (
                             <MenuItem
                                 onClick={() => {
@@ -801,7 +925,7 @@ const ViewerFrame = ({
                                     navigate(`/?locate=${photo.id}`);
                                 }}
                             >
-                                Show in timeline
+                                Show in timeline (L)
                             </MenuItem>
                         )}
                         {photo && onSlideshow && (
@@ -811,7 +935,7 @@ const ViewerFrame = ({
                                     onSlideshow();
                                 }}
                             >
-                                Slideshow from here
+                                Slideshow from here (S)
                             </MenuItem>
                         )}
                         {photo && (
@@ -821,7 +945,7 @@ const ViewerFrame = ({
                                 target="_blank"
                                 onClick={() => setMenuAnchor(null)}
                             >
-                                Open the original
+                                Open the original (O)
                             </MenuItem>
                         )}
                         <MenuItem
@@ -830,7 +954,7 @@ const ViewerFrame = ({
                                 setMenuAnchor(null);
                             }}
                         >
-                            How to use
+                            How to use (H)
                         </MenuItem>
                     </Menu>
                 </Box>
@@ -863,6 +987,89 @@ const ViewerFrame = ({
                                 </TooltipIconButton>
                             </Box>
                         )
+                )}
+                {redEyeMode && (
+                    <Box
+                        sx={{
+                            position: "absolute",
+                            bottom: 24,
+                            left: "50%",
+                            transform: "translateX(-50%)",
+                            maxWidth: "92%",
+                            flexWrap: "wrap",
+                            justifyContent: "center",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 1.5,
+                            px: 2,
+                            py: 1,
+                            borderRadius: 2,
+                            bgcolor: "rgba(0,0,0,0.75)",
+                            color: redEyeNote ? "warning.light" : "common.white",
+                        }}
+                    >
+                        <Typography variant="body2">
+                            {redEyeNote ?? `Tap a red eye. Zoom in first for a better hit.${info?.redEyeCount ? ` (${info.redEyeCount} fixed)` : ""}`}
+                        </Typography>
+                        {/* How strongly the next tap fixes: a stronger fix takes pinker pixels and a bigger margin. */}
+                        <Box sx={{ display: "flex", alignItems: "center" }}>
+                            <TooltipIconButton
+                                tooltip="Gentler"
+                                tooltipPortal={portalContainer}
+                                size="small"
+                                sx={{ color: "common.white" }}
+                                disabled={redEyeStrength <= -2}
+                                onClick={() => setRedEyeStrength((s) => Math.max(-2, s - 1) as RedEyeStrength)}
+                            >
+                                <RemoveIcon fontSize="small" />
+                            </TooltipIconButton>
+                            <Typography variant="body2" sx={{ minWidth: 130, textAlign: "center" }}>
+                                Strength: {RED_EYE_STRENGTH_NAMES[redEyeStrength + 2]}
+                            </Typography>
+                            <TooltipIconButton
+                                tooltip="Stronger"
+                                tooltipPortal={portalContainer}
+                                size="small"
+                                sx={{ color: "common.white" }}
+                                disabled={redEyeStrength >= 2}
+                                onClick={() => setRedEyeStrength((s) => Math.min(2, s + 1) as RedEyeStrength)}
+                            >
+                                <AddIcon fontSize="small" />
+                            </TooltipIconButton>
+                        </Box>
+                        {/* The size of the circle: only with a mouse, where the pointer shows where it lands; on a touch screen it is always Auto. */}
+                        <Box sx={{ display: "none", "@media (hover: hover) and (pointer: fine)": { display: "flex" }, alignItems: "center" }}>
+                            <TooltipIconButton
+                                tooltip="Smaller circle"
+                                tooltipPortal={portalContainer}
+                                size="small"
+                                sx={{ color: "common.white" }}
+                                disabled={redEyeSize <= 0}
+                                onClick={() => setRedEyeSize((s) => Math.max(0, s - 1))}
+                            >
+                                <RemoveIcon fontSize="small" />
+                            </TooltipIconButton>
+                            <Typography variant="body2" sx={{ minWidth: 110, textAlign: "center" }}>
+                                Size: {RED_EYE_SIZE_NAMES[redEyeSize]}
+                            </Typography>
+                            <TooltipIconButton
+                                tooltip="Bigger circle (Auto finds the red itself; a size darkens everything warm in a circle of that size, for a pupil that is not clearly red)"
+                                tooltipPortal={portalContainer}
+                                size="small"
+                                sx={{ color: "common.white" }}
+                                disabled={redEyeSize >= RED_EYE_SIZES.length - 1}
+                                onClick={() => setRedEyeSize((s) => Math.min(RED_EYE_SIZES.length - 1, s + 1))}
+                            >
+                                <AddIcon fontSize="small" />
+                            </TooltipIconButton>
+                        </Box>
+                        <Button size="small" disabled={!info?.redEyeCount} onClick={redEyeUndo}>
+                            Undo
+                        </Button>
+                        <Button size="small" onClick={() => setRedEyeMode(false)}>
+                            Done (R)
+                        </Button>
+                    </Box>
                 )}
                 {photo && showInfo && (
                     <InfoPanel

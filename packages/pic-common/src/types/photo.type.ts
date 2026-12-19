@@ -16,6 +16,8 @@ export type PhotoInfo = {
     height: number | null;
     /** Degrees clockwise (0, 90, 180, 270) the user turned the photo; the sizes above include it. */
     rotation: number;
+    /** How many red-eye fixes the photo has. */
+    redEyeCount: number;
     /** Bytes of the original. */
     size: number;
     mimeType: string;
@@ -49,3 +51,29 @@ export type SetFavoritesRequest = { photoIds: number[]; favorite: boolean };
 
 /** An empty text clears the caption. */
 export type SetCaptionRequest = { caption: string };
+
+/** Why a request for a photo cannot be done (`params.reason` of the error). */
+export type PhotoRefusal = "NO_RED_EYE";
+
+/**
+ * One red-eye fix, in the photo as the EXIF orientation shows it (before the turn the user gave), so a turn does not move it.
+ * x and y are fractions of the width and height, r is a fraction of the long side.
+ */
+export type RedEyeSpot = {
+    x: number;
+    y: number;
+    r: number;
+    /** How strong the fix is, see RedEyeStrength; missing = 0 (normal). */
+    s?: number;
+    /** A circle of the size the user chose (not one found from the red): everything warm inside it is darkened, for an eye whose pupil is not clearly red. */
+    m?: true;
+};
+
+/** How strongly a red eye is fixed: -2 (very gentle) to 2 (strongest), 0 is normal. A stronger fix also takes pinker pixels and a bigger margin. */
+export type RedEyeStrength = -2 | -1 | 0 | 1 | 2;
+
+/**
+ * A tap on a red eye, in the photo as shown (x and y are fractions of the shown width and height). The server finds the red area around
+ * the tap and its size. With `r` (a fraction of the long side) the circle is the size the user chose and there is no search.
+ */
+export type RedEyeRequest = { x: number; y: number; r?: number; strength?: RedEyeStrength };

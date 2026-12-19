@@ -38,6 +38,7 @@ export const ErrorMessages: Record<ErrorCode, string> = {
     SERVICE_NOT_CONFIGURED:"Service is not configured",
     ALREADY_EXISTS: "That already exists.",
     CONFLICT: "That cannot be done in the current state.",
-    UNREACHABLE: "The device or service could not be reached."
+    UNREACHABLE: "The device or service could not be reached.",
+    UNPROCESSABLE: "That cannot be done with what was sent."
     // Add more error mappings as needed
 };

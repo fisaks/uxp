@@ -74,7 +74,7 @@ export class CastController {
             throw new AppErrorV2({ code: ErrorCodes.FORBIDDEN, message: "The link is not valid or has expired" });
         }
         const { photo, file } = await photoService.findPhoto(id);
-        const image = await ensureDerived(file, photo.sha256, "preview", photo.rotation);
+        const image = await ensureDerived(file, photo.sha256, "preview", photo);
         reply.header("Content-Type", "image/webp");
         reply.header("Cache-Control", "private, max-age=3600");
         return reply.send(createReadStream(image));

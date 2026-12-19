@@ -1,8 +1,9 @@
-import { PhotoInfo, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
+import { PhotoInfo, PhotoRefusal, RedEyeRequest, RedEyeSpot, TimelinePhoto, TrashContent, TrashImpact } from "@pic/common";
 import { In, IsNull, Not } from "typeorm";
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
+import sharp from "sharp";
 import { FavoriteEntity } from "../db/entities/FavoriteEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { albumPhotoRepo, favoriteRepo, photoRepo, photoTagRepo } from "../db/repositories";
@@ -11,6 +12,7 @@ import { updatePhotos } from "./photo-search";
 import { shownSize, toTimelinePhoto } from "./photo-view";
 import { tagService } from "./tag.service";
 import { picConfig } from "../pic.config";
+import { findRedEye } from "./red-eye";
 
 class PhotoService {
     /** The photo and where its file lies; throws NOT_FOUND when there is no such photo or no library folder. A photo in the Trash is found only with `inTrash`. */
@@ -35,6 +37,7 @@ class PhotoService {
             cameraModel: photo.cameraModel,
             ...shownSize(photo),
             rotation: photo.rotation,
+            redEyeCount: photo.redEye?.length ?? 0,
             size: photo.size,
             mimeType: photo.mimeType,
             caption: photo.caption,
@@ -86,6 +89,36 @@ class PhotoService {
             .set({ rotation: () => "MOD(CAST(rotation AS SIGNED) + :angle + 360, 360)" })
             .where("id IN (:...photoIds)", { photoIds, angle })
             .execute();
+    }
+
+    /** A tap in the photo as shown, as a place in the photo as the EXIF orientation shows it (what a red-eye fix is stored in), so a later turn does not move the fix. */
+    private toOriented(rotation: number, x: number, y: number): { x: number; y: number } {
+        if (rotation === 90) return { x: y, y: 1 - x };
+        if (rotation === 180) return { x: 1 - x, y: 1 - y };
+        if (rotation === 270) return { x: 1 - y, y: x };
+        return { x, y };
+    }
+
+    /** Fixes the red eye at a tap: finds the red area (or takes the radius given), and keeps it as one more fix. The file is not changed. Throws UNPROCESSABLE (reason NO_RED_EYE) when there is nothing red at the tap. */
+    async addRedEye(id: number, tap: RedEyeRequest): Promise<void> {
+        const { photo, file } = await this.findPhoto(id);
+        const at = this.toOriented(photo.rotation, tap.x, tap.y);
+        let spot: RedEyeSpot | null;
+        if (tap.r) {
+            spot = { ...at, r: tap.r, ...(tap.strength ? { s: tap.strength } : {}), m: true };
+        } else {
+            const { data, info } = await sharp(file, { failOn: "none" }).autoOrient().removeAlpha().raw().toBuffer({ resolveWithObject: true });
+            spot = findRedEye({ data, width: info.width, height: info.height, channels: info.channels }, at.x, at.y, tap.strength);
+        }
+        if (!spot) throw new AppErrorV2({ code: ErrorCodes.UNPROCESSABLE, message: "There is no red eye at that spot", params: { reason: "NO_RED_EYE" satisfies PhotoRefusal } });
+        await photoRepo().update({ id: photo.id }, { redEye: [...(photo.redEye ?? []), spot] });
+    }
+
+    /** Takes back the last red-eye fix (`all` false) or all of them. */
+    async removeRedEye(id: number, all: boolean): Promise<void> {
+        const { photo } = await this.findPhoto(id);
+        const left = all ? [] : (photo.redEye ?? []).slice(0, -1);
+        await photoRepo().update({ id: photo.id }, { redEye: left.length ? left : null });
     }
 
     /** Moves photos to the Trash: they leave the timeline, search, tags, albums and favorites, but nothing is deleted. Photos already there keep their date. */

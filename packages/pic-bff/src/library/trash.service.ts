@@ -8,7 +8,7 @@ import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { photoRepo } from "../db/repositories";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
-import { derivedPath, ROTATIONS } from "./derived-images";
+import { deleteDerived } from "./derived-images";
 import { DateTime } from "luxon";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,7 +69,7 @@ class TrashService {
     private async deleteCached(photo: PhotoEntity, purging: number[]): Promise<void> {
         const shared = await photoRepo().count({ where: { sha256: photo.sha256, id: Not(In(purging)) }, withDeleted: true });
         if (shared) return;
-        for (const size of ["thumb", "preview", "full"] as const) for (const turn of ROTATIONS) await unlink(derivedPath(photo.sha256, size, turn)).catch(ignoreMissing);
+        await deleteDerived(photo.sha256);
     }
 
     /**

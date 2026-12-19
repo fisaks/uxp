@@ -17,6 +17,7 @@ import {
     SetFavoritesRequest,
     UntagPhotosRequest,
     PhotoIdsRequest,
+    RedEyeRequest,
     RotatePhotosRequest,
     SetPhotoDateRequest,
     TrashContent,
@@ -135,6 +136,15 @@ export const timelineApi = picApi.injectEndpoints({
             query: (data) => ({ url: apiUrl("photos/rotate"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
         }),
+        addRedEye: builder.mutation<void, { id: number } & RedEyeRequest>({
+            query: ({ id, ...data }) => ({ url: apiUrl(`photos/${id}/redeye`), method: "POST", data }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
+        }),
+        // Undo of the last fix, or all of them.
+        removeRedEye: builder.mutation<void, { id: number; all: boolean }>({
+            query: ({ id, all }) => ({ url: apiUrl(`photos/${id}/redeye${all ? "" : "/last"}`), method: "DELETE" }),
+            invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo"],
+        }),
         restorePhotos: builder.mutation<void, PhotoIdsRequest>({
             query: (data) => ({ url: apiUrl("trash/restore"), method: "POST", data }),
             invalidatesTags: ["Timeline", "Guessed", "Favorites", "Tags", "Albums", "PhotoInfo", "Trash"],
@@ -187,5 +197,7 @@ export const {
     useGetTrashImpactMutation,
     useRestorePhotosMutation,
     useRotatePhotosMutation,
+    useAddRedEyeMutation,
+    useRemoveRedEyeMutation,
     usePurgePhotosMutation,
 } = timelineApi;

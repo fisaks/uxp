@@ -1,4 +1,4 @@
-import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
+import { AddTagRequest, AddTagSchema, AddTagToPhotosRequest, AddTagToPhotosSchema, PhotoIdParams, PhotoIdParamsSchema, PhotoImageParams, PhotoImageParamsSchema, PhotoInfo, PhotoTag, PhotoTagParams, PhotoTagParamsSchema, RedEyeRequest, RedEyeSchema, RotatePhotosRequest, RotatePhotosSchema, SetCaptionRequest, SetCaptionSchema, SetFavoriteRequest, SetFavoriteSchema } from "@pic/common";
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { createReadStream } from "fs";
@@ -15,11 +15,11 @@ export class PhotoController {
     async getImage(req: FastifyRequest<{ Params: PhotoImageParams }>, reply: FastifyReply) {
         const { photo, file } = await photoService.findPhoto(req.params.id, true); // the Trash page shows trashed photos too
         reply.header("Cache-Control", `private, max-age=${ONE_YEAR_SECONDS}, immutable`);
-        if (req.params.size === "full" && !photo.rotation) {
+        if (req.params.size === "full" && !photo.rotation && !photo.redEye?.length) {
             reply.header("Content-Type", photo.mimeType);
             return reply.send(createReadStream(file));
         }
-        const image = await ensureDerived(file, photo.sha256, req.params.size, photo.rotation);
+        const image = await ensureDerived(file, photo.sha256, req.params.size, photo);
         reply.header("Content-Type", req.params.size === "full" ? "image/jpeg" : "image/webp");
         return reply.send(createReadStream(image));
     }
@@ -41,6 +41,27 @@ export class PhotoController {
     @UseQueryRunner()
     async rotate(req: FastifyRequest<{ Body: RotatePhotosRequest }>): Promise<void> {
         await photoService.rotate(req.body.photoIds, req.body.angle);
+    }
+
+    /** Fixes the red eye at a tap in the shown photo; the file is not changed. */
+    @Route("post", "/photos/:id/redeye", { authenticate: true, schema: RedEyeSchema })
+    @UseQueryRunner()
+    async addRedEye(req: FastifyRequest<{ Params: PhotoIdParams; Body: RedEyeRequest }>): Promise<void> {
+        await photoService.addRedEye(req.params.id, req.body);
+    }
+
+    /** Takes back the last red-eye fix (undo). */
+    @Route("delete", "/photos/:id/redeye/last", { authenticate: true, schema: PhotoIdParamsSchema })
+    @UseQueryRunner()
+    async removeLastRedEye(req: FastifyRequest<{ Params: PhotoIdParams }>): Promise<void> {
+        await photoService.removeRedEye(req.params.id, false);
+    }
+
+    /** Takes back all red-eye fixes of the photo. */
+    @Route("delete", "/photos/:id/redeye", { authenticate: true, schema: PhotoIdParamsSchema })
+    @UseQueryRunner()
+    async removeRedEye(req: FastifyRequest<{ Params: PhotoIdParams }>): Promise<void> {
+        await photoService.removeRedEye(req.params.id, true);
     }
 
     @Route("put", "/photos/:id/caption", { authenticate: true, schema: SetCaptionSchema })

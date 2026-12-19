@@ -2,7 +2,7 @@ import { SchemaValidate } from "@uxp/common";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest, CastStartRequest } from "./types/cast.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
-import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
+import { AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, RedEyeRequest, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
 import { PhotoIdsRequest, RotatePhotosRequest } from "./types/trash.type";
 import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
@@ -24,7 +24,7 @@ export const PhotoImageParamsSchema: SchemaValidate<undefined, { v?: string }, P
         required: ["id", "size"],
         additionalProperties: false,
     },
-    // The file hash (64) with a turn after it, "-r270".
+    // The file hash (64) with the turn and the red-eye fixes after it, "_r270_e1a2b3c4d".
     querystring: {
         type: "object",
         properties: { v: { type: "string", maxLength: 80, nullable: true } },
@@ -201,6 +201,22 @@ export const PhotoSearchSchema: SchemaValidate<undefined, PhotoSearchQuery> = {
         additionalProperties: false,
     },
 };
+
+/** Body of red-eye: a tap on the shown photo. */
+export const RedEyeSchema = {
+    params: PhotoIdParamsSchema.params,
+    body: {
+        type: "object",
+        properties: {
+            x: { type: "number", minimum: 0, maximum: 1 },
+            y: { type: "number", minimum: 0, maximum: 1 },
+            r: { type: "number", minimum: 0.002, maximum: 0.05 },
+            strength: { type: "integer", minimum: -2, maximum: 2 },
+        },
+        required: ["x", "y"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<RedEyeRequest, undefined, PhotoIdParams>;
 
 /** Body of rotate: the photos and the turn. */
 export const RotatePhotosSchema = {

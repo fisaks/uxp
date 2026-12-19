@@ -44,6 +44,9 @@ const ERROR_STATUS: Record<ErrorCode, number> = {
     ALREADY_EXISTS: 409,
     CONFLICT: 409,
 
+    // 422: the request is well formed and valid, but its content makes it impossible to carry out. `params.reason` says why.
+    UNPROCESSABLE: 422,
+
     // 413
     FILE_TOO_LARGE: 413,
 

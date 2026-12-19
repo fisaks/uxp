@@ -39,6 +39,8 @@ type Props = {
     onTap: () => void;
     /** Any pointer activity, keeps the bars visible. */
     onActivity: () => void;
+    /** When set, a tap on the photo picks a spot (fractions of the shown photo) instead of showing the bars, and there is no double-tap zoom. */
+    onPick?: (x: number, y: number) => void;
 };
 
 type Pointer = { x: number; y: number };
@@ -62,8 +64,9 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
  * The photo area of the viewer. The photo follows the finger or mouse while dragging sideways (the neighbours wait off screen),
  * pinch, wheel and double tap zoom, a zoomed photo is panned by dragging. Own pointer code, no library.
  */
-export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity }, ref) => {
+export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity, onPick }, ref) => {
     const stageRef = useRef<HTMLDivElement>(null);
+    const photoImgRef = useRef<HTMLImageElement>(null);
     const [scale, setScale] = useState(1);
     const [tx, setTx] = useState(0);
     const [ty, setTy] = useState(0);
@@ -89,8 +92,8 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
     const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
     const tapTimer = useRef<number | undefined>(undefined);
     // The newest values for the handlers (they are created per render but the timers outlive them).
-    const live = useRef({ scale, tx, ty, onNext, onPrevious, onTap });
-    live.current = { scale, tx, ty, onNext, onPrevious, onTap };
+    const live = useRef({ scale, tx, ty, onNext, onPrevious, onTap, onPick });
+    live.current = { scale, tx, ty, onNext, onPrevious, onTap, onPick };
 
     // A new photo: back to the centre, no zoom, no animation (the neighbour that slid in is now the current one).
     useLayoutEffect(() => {
@@ -298,6 +301,14 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                 setAnimate(!reducedMotion());
                 setDragX(0);
             }
+        } else if (!g.moved && e.type === "pointerup" && dt < TAP_MS && live.current.onPick) {
+            // Where the tap is on the photo itself, whatever the zoom: the image box is the photo as shown.
+            const r = photoImgRef.current?.getBoundingClientRect();
+            if (r && r.width > 0 && r.height > 0) {
+                const x = (e.clientX - r.left) / r.width;
+                const y = (e.clientY - r.top) / r.height;
+                if (x >= 0 && x <= 1 && y >= 0 && y <= 1) live.current.onPick(x, y);
+            }
         } else if (!g.moved && e.type === "pointerup" && dt < TAP_MS) {
             const now = performance.now();
             const last = lastTap.current;
@@ -336,7 +347,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
     return (
         <Box
             ref={stageRef}
-            sx={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", cursor: scale > 1 ? "grab" : "default" }}
+            sx={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", cursor: onPick ? "crosshair" : scale > 1 ? "grab" : "default" }}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -362,7 +373,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                             transition: animate ? "transform 0.2s" : "none",
                         }}
                     >
-                        <img key={photo.id} src={previewUrl(photo)} alt="" draggable={false} style={imgStyle} />
+                        <img ref={photoImgRef} key={photo.id} src={previewUrl(photo)} alt="" draggable={false} style={imgStyle} />
                         {scale > ORIGINAL_SCALE && (
                             // The original loads on top of the preview; it stays hidden until it is there (and for formats a browser cannot show).
                             <img

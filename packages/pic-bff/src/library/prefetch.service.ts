@@ -29,7 +29,7 @@ class PrefetchService {
     private async run(): Promise<void> {
         const root = picConfig.mediaRoot;
         if (!root) throw new Error("PIC_MEDIA_ROOT is not set");
-        const photos = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { relPath: true, sha256: true, rotation: true }, order: { takenAt: "DESC" } }));
+        const photos = await runBackgroundTask(AppDataSource, () => photoRepo().find({ select: { relPath: true, sha256: true, rotation: true, redEye: true }, order: { takenAt: "DESC" } }));
         this.state.total = photos.length;
         let next = 0;
         const worker = async () => {
@@ -37,8 +37,8 @@ class PrefetchService {
                 const photo = photos[next++];
                 try {
                     const file = path.join(root, photo.relPath);
-                    await ensureDerived(file, photo.sha256, "thumb", photo.rotation);
-                    await ensureDerived(file, photo.sha256, "preview", photo.rotation);
+                    await ensureDerived(file, photo.sha256, "thumb", photo);
+                    await ensureDerived(file, photo.sha256, "preview", photo);
                 } catch (error) {
                     this.state.failed++;
                     AppLogger.warn(undefined, { message: `No thumbnail for ${photo.relPath}`, error });
