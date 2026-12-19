@@ -6,6 +6,12 @@ import { useAppDispatch } from "../../hooks";
 import { timelineApi, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
 import { PhotoTile } from "../selection/PhotoTile";
+import { HighlightChip } from "../highlight/HighlightChip";
+import { HighlightDialog } from "../highlight/HighlightDialog";
+import { HighlightSubscriptions } from "../highlight/HighlightSubscriptions";
+import { useHighlightLookup } from "../highlight/useHighlightLookup";
+import { selectHighlightActive } from "../highlight/highlightSelectors";
+import { useAppSelector } from "../../hooks";
 import { PageHeader } from "../../common/PageHeader";
 import { SelectionActionBar } from "../selection/SelectionActionBar";
 import { Selection, useSelection } from "../selection/useSelection";
@@ -30,11 +36,13 @@ const TileRow = ({
     onOpen,
     selection,
     dayOf,
+    highlights,
 }: {
     row: Extract<TimelineRow, { kind: "tiles" }>;
     tile: number;
     /** Filled with photo id -> day for every tile that shows, so a range can find the days between two photos. */
     dayOf: Map<number, string>;
+    highlights: ReadonlyMap<number, string[]>;
     onOpen: (position: ViewerPosition) => void;
     selection: Selection;
 }) => {
@@ -49,6 +57,7 @@ const TileRow = ({
                     photo={photos?.[i]}
                     size={tile}
                     selection={selection}
+                    highlight={photos?.[i] && highlights.get(photos[i].id)}
                     onOpen={() => onOpen({ date: row.date, index: row.from + i })}
                 />
             ))}
@@ -138,6 +147,9 @@ export const TimelineGrid = () => {
         if (index >= 0) setViewing({ date: restoreInfo.day, index });
     }, [restoring, restoreInfo, restoreDay, photoParam]);
     const dispatch = useAppDispatch();
+    const highlights = useHighlightLookup();
+    const highlightActive = useAppSelector(selectHighlightActive);
+    const [highlightOpen, setHighlightOpen] = useState(false);
     const dayOf = useRef(new Map<number, string>());
     // Shift-click: the photos between two clicked photos in grid order (days newest first, photos oldest first inside a day); the days in between are fetched.
     const selection = useSelection(async (from, to) => {
@@ -222,8 +234,16 @@ export const TimelineGrid = () => {
             <PageHeader
                 title="Photos"
                 selection={{ active: selection.active, onStart: selection.start }}
-                menu={[{ label: "Compact list", checked: compact, onClick: () => setCompact(!compact) }]}
-                extra={<MonthPicker months={months} current={currentMonth} onPick={jump} />}
+                menu={[
+                    { label: highlightActive ? "Highlight… (on)" : "Highlight…", onClick: () => setHighlightOpen(true) },
+                    { label: "Compact list", checked: compact, onClick: () => setCompact(!compact) },
+                ]}
+                extra={
+                    <>
+                        <HighlightChip onOpen={() => setHighlightOpen(true)} />
+                        <MonthPicker months={months} current={currentMonth} onPick={jump} />
+                    </>
+                }
             />
             <Box ref={containerRef} sx={{ mr: `${SCRUB_GUTTER}px` }}>
                 {width > 0 && (
@@ -255,12 +275,13 @@ export const TimelineGrid = () => {
                                                 onOpen={setViewing}
                                                 selection={selection}
                                                 dayOf={dayOf.current}
+                                                highlights={highlights}
                                             />
                                         </Box>
                                     ))}
                                 </Box>
                             ) : (
-                                <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} />
+                                <TileRow row={row} tile={tile} onOpen={setViewing} selection={selection} dayOf={dayOf.current} highlights={highlights} />
                             )
                         }
                     />
@@ -275,6 +296,8 @@ export const TimelineGrid = () => {
                 onJump={scrollToRow}
             />
             {selection.active && <SelectionActionBar photoIds={Array.from(selection.ids)} onDone={selection.clear} />}
+            <HighlightSubscriptions />
+            {highlightOpen && <HighlightDialog onClose={() => setHighlightOpen(false)} />}
             {viewing && <PhotoViewer position={viewing} days={days} onChange={setViewing} onClose={closeViewer} />}
         </Box>
     );

@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@uxp/ui-lib";
 import React, { useState } from "react";
 import { MenuEntry } from "../../common/ItemMenu";
 import { PromptDialog } from "../../common/PromptDialog";
+import { useHighlightEntry } from "../highlight/useHighlightEntry";
 import { useDeleteTagMutation, useGetTagsQuery, useMergeTagMutation, useRenameTagMutation } from "../timeline/timeline.api";
 
 type Dialog = { kind: "rename" | "delete"; tag: PhotoTag } | { kind: "merge"; tag: PhotoTag; target: PhotoTag };
@@ -16,6 +17,7 @@ export const useTagActions = (onGone?: () => void) => {
     const [renameTag] = useRenameTagMutation();
     const [deleteTag] = useDeleteTagMutation();
     const [mergeTag] = useMergeTagMutation();
+    const highlightEntry = useHighlightEntry("tag");
     const [dialog, setDialog] = useState<Dialog | null>(null);
     const end = () => setDialog(null);
 
@@ -31,6 +33,7 @@ export const useTagActions = (onGone?: () => void) => {
     const entries = (tag: PhotoTag): MenuEntry[] => {
         const others = tags?.filter((t) => t.id !== tag.id) ?? [];
         return [
+            highlightEntry(tag.id),
             { label: "Rename", onClick: () => setDialog({ kind: "rename", tag }) },
             {
                 label: "Merge into…",

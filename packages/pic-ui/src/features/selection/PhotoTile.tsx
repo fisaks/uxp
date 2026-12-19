@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import React, { useRef } from "react";
 import { apiUrl } from "../../api/pic-urls";
+import { HighlightRing } from "../highlight/HighlightRing";
 import { Selection } from "./useSelection";
 
 const LONG_PRESS_MS = 450;
@@ -15,11 +16,14 @@ export const PhotoTile = ({
     size,
     selection,
     onOpen,
+    highlight,
 }: {
     photo?: { id: number; sha256: string };
     size: number;
     selection: Selection;
     onOpen: () => void;
+    /** Colors of the highlighted tags and albums the photo is in: drawn as a border. */
+    highlight?: string[];
 }) => {
     const press = useRef<{ timer: number; x: number; y: number } | null>(null);
     const longPressed = useRef(false);
@@ -91,6 +95,7 @@ export const PhotoTile = ({
                     }}
                 />
             )}
+            {!!highlight?.length && <HighlightRing colors={highlight} />}
             {photo && (
                 <Box
                     className="pic-check"

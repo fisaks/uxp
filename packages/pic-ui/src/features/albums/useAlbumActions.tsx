@@ -2,6 +2,7 @@ import { ConfirmDialog } from "@uxp/ui-lib";
 import React, { useState } from "react";
 import { MenuEntry } from "../../common/ItemMenu";
 import { PromptDialog } from "../../common/PromptDialog";
+import { useHighlightEntry } from "../highlight/useHighlightEntry";
 import { useDeleteAlbumMutation, useRenameAlbumMutation } from "../timeline/timeline.api";
 
 type Album = { id: number; name: string };
@@ -10,10 +11,12 @@ type Album = { id: number; name: string };
 export const useAlbumActions = (onGone?: () => void) => {
     const [renameAlbum] = useRenameAlbumMutation();
     const [deleteAlbum] = useDeleteAlbumMutation();
+    const highlightEntry = useHighlightEntry("album");
     const [dialog, setDialog] = useState<{ kind: "rename" | "delete"; album: Album } | null>(null);
     const end = () => setDialog(null);
 
     const entries = (album: Album): MenuEntry[] => [
+        highlightEntry(album.id),
         { label: "Rename", onClick: () => setDialog({ kind: "rename", album }) },
         { label: "Delete", color: "error", onClick: () => setDialog({ kind: "delete", album }) },
     ];
