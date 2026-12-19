@@ -1,10 +1,12 @@
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import CheckIcon from "@mui/icons-material/Check";
 import CompareIcon from "@mui/icons-material/Compare";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import UndoIcon from "@mui/icons-material/Undo";
-import { Box, Button, ButtonProps, IconButton, Slider, Typography, useMediaQuery } from "@mui/material";
+import { Box, Button, ButtonProps, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Slider, Typography, useMediaQuery } from "@mui/material";
 import { AdjustSettings } from "@pic/common";
+import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
 import { useSetAdjustMutation, useSuggestAdjustMutation } from "../timeline/timeline.api";
@@ -43,6 +45,36 @@ const Action = ({ label, touchLabel, icon, touch, sx, ...rest }: { label: string
         </Button>
     );
 
+const TIPS: [string, string][] = [
+    ["Start with Auto", "If the photo looks fine, stop. Most photos need little or nothing."],
+    ["Small moves", "Good edits are barely noticeable. Past about 30 it usually looks fake. Hold: before compares with the original."],
+    ["Brightness", "Raise it for dark photos (indoors, evening). Stop when faces look natural, not when every dark corner is visible. Dark scenes are allowed to stay dark."],
+    ["Contrast", "Raise it a little if the photo looks flat or hazy (faded print, foggy day). Lower it if both shadows and bright areas are too harsh."],
+    ["Warmth", "Towards cooler if skin looks yellow or orange (indoor light); towards warmer if the photo looks blue and cold (shade, snow). Check it against something that should be white or grey."],
+    ["Sharpness", "Only for a slightly soft photo. Judge it at 100% (key 1). Bright outlines around edges mean too much."],
+    ["Undo", "Nothing here changes the file. Undo (Ctrl+Z) and Reset always get back to the original."],
+];
+
+const AdjustTips = ({ onClose }: { onClose: () => void }) => {
+    const portalContainer = usePortalContainerRef();
+    return (
+        <Dialog open onClose={onClose} container={portalContainer.current} disableEnforceFocus>
+            <DialogTitle>Adjusting a photo</DialogTitle>
+            <DialogContent>
+                {TIPS.map(([title, text]) => (
+                    <Box key={title} sx={{ mb: 1.5 }}>
+                        <Typography variant="subtitle2">{title}</Typography>
+                        <Typography variant="body2">{text}</Typography>
+                    </Box>
+                ))}
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={onClose}>Close</Button>
+            </DialogActions>
+        </Dialog>
+    );
+};
+
 type Props = {
     photoId: number;
     /** What the photo has now. */
@@ -72,6 +104,7 @@ export const AdjustPanel = ({ photoId, saved, onPreview, onSaved, onDone }: Prop
     const [suggest, { isLoading: suggesting }] = useSuggestAdjustMutation();
     const touch = !useMediaQuery("(hover: hover) and (pointer: fine)");
     const [note, setNote] = useState<string | null>(null);
+    const [tips, setTips] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>();
 
     useEffect(() => () => clearTimeout(timer.current), []);
@@ -233,6 +266,12 @@ export const AdjustPanel = ({ photoId, saved, onPreview, onSaved, onDone }: Prop
                 </Box>
             ))}
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                {/* No room for a text button on a mouse screen: the icon alone, at the left end. */}
+                {!touch && (
+                    <IconButton size="small" title="Tips" aria-label="Tips" sx={{ color: "common.white" }} onClick={() => setTips(true)}>
+                        <InfoOutlinedIcon fontSize="small" />
+                    </IconButton>
+                )}
                 {note ? (
                     <Typography variant="caption" sx={{ flex: "1 1 100%", color: "warning.light" }}>
                         {note}
@@ -256,8 +295,10 @@ export const AdjustPanel = ({ photoId, saved, onPreview, onSaved, onDone }: Prop
                 <Action label="Auto" icon={<AutoFixHighIcon />} touch={touch} disabled={suggesting} onClick={auto} />
                 <Action label="Undo" icon={<UndoIcon />} touch={touch} disabled={!history.length} onClick={undo} />
                 <Action label="Reset" icon={<RestartAltIcon />} touch={touch} disabled={!Object.values(settings).some(Boolean)} onClick={reset} />
+                {touch && <Action label="Tips" icon={<InfoOutlinedIcon />} touch onClick={() => setTips(true)} />}
                 <Action label="Done" icon={<CheckIcon />} touch={touch} onClick={onDone} />
             </Box>
+            {tips && <AdjustTips onClose={() => setTips(false)} />}
         </Box>
     );
 };

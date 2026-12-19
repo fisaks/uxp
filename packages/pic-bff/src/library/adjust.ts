@@ -72,7 +72,13 @@ export const sharpenOptions = (sharpness: number, long: number) => {
 /** Average tone (0..1) under which Auto thinks a photo is too dark. */
 const DARK_BELOW = 0.3;
 
-/** What Auto suggests: the brightness that brings the average tone of a dark photo to a normal level; null when it looks fine. The others are left to the user. */
+/** The tone Auto aims the average at: a little dark, so a dark scene (evening, indoors) still looks like one. */
+const AUTO_TARGET = 0.35;
+
+/** The most Auto lifts: more turns a dark scene grey and flat; the user can go further by hand. */
+const AUTO_MAX_BRIGHTNESS = 40;
+
+/** What Auto suggests: a lift of a dark photo towards a normal level (at most AUTO_MAX_BRIGHTNESS); null when it looks fine. The others are left to the user. */
 export function suggestAdjust({ data, width, height, channels }: Pixels): AdjustSettings | null {
     let sum = 0;
     let count = 0;
@@ -85,7 +91,6 @@ export function suggestAdjust({ data, width, height, channels }: Pixels): Adjust
     const mean = Math.max(sum / count, 1) / 255;
     // Only a dark photo is lifted. Bright ones (snow, beach) are often right as they are, and a photo near the middle is fine.
     if (mean >= DARK_BELOW) return null;
-    // Mean through the gamma lands on 0.42 (the average of a well-exposed photo, a little dark).
-    const gamma = Math.log(0.42) / Math.log(mean);
-    return normalizeAdjust({ brightness: Math.min(100, brightnessOf(gamma)) });
+    const gamma = Math.log(AUTO_TARGET) / Math.log(mean);
+    return normalizeAdjust({ brightness: Math.min(AUTO_MAX_BRIGHTNESS, brightnessOf(gamma)) });
 }

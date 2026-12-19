@@ -83,8 +83,9 @@ file is not touched, and a scan keeps them.
 | `sharpness` | 0 to 100 | Sharpening; the radius grows with the value and is a share of the photo (0.8 to 1.5 px on a 2272 px image), so every size looks alike and a large photo still shows it fitted to the screen. Judge it at 100% (key 1). Helps a slightly soft photo; a blurred one only gets halos. |
 
 - `PUT /api/photos/:id/adjust` sets them; an empty body takes the adjustment away.
-- `GET /api/photos/:id/adjust/auto` suggests settings and saves nothing. Auto only suggests a brightness that brings a
-  dark (or bright) photo to a normal average.
+- `GET /api/photos/:id/adjust/auto` suggests settings and saves nothing. Auto only suggests a brightness, and only
+  for a dark photo (average tone under 0.30): it aims at 0.35 and lifts at most +40, so a dark scene (evening, indoors) stays
+  a dark scene. A bright photo gets nothing. The Tips button in the panel has short advice on each slider.
 - `GET /api/photos/:id/adjust/preview?brightness=..` is a 1200 px image of settings that are not saved, for while a
   slider moves. It is made on each request and not cached.
 
