@@ -37,3 +37,5 @@ export * from "./services/library-search";
 export * from "./stream/byte-range";
 export * from "./stream/send-ranged-file";
 export * from "./stream/stream-signer";
+export * from "./cast/cast-discovery";
+export * from "./cast/cast-sender";
