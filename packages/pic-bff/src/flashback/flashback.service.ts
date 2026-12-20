@@ -8,8 +8,9 @@ import {
     FlashbackSong,
     FlashbackSongQuery,
     FlashbackSummary,
+    FlashbackVideoInfo,
 } from "@pic/common";
-import { AppErrorV2 } from "@uxp/bff-common";
+import { AppErrorV2, AppLogger } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { randomInt } from "crypto";
 import { In } from "typeorm";
@@ -21,6 +22,7 @@ import { toTimelinePhoto } from "../library/photo-view";
 import { fileExists, outputPath, removeOutputs } from "./flashback-files";
 import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
+import { vidClient } from "./vid/vid-client";
 
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such Flashback", params: { resource: "flashback" } });
 
@@ -59,6 +61,7 @@ class FlashbackService {
         const photos = await this.livePhotos(fb.id);
         const total = await flashbackPhotoRepo().countBy({ flashbackId: fb.id });
         const timing = computeTiming({ photoCount: photos.length, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+        const video = await this.videoInfo(fb, photos);
         return {
             id: fb.id,
             name: fb.name,
@@ -66,7 +69,8 @@ class FlashbackService {
             slotSec: fb.slotSec,
             seed: fb.seed,
             outputHeight: fb.outputHeight,
-            vidClipId: fb.vidClipId,
+            vidClipId: video?.clipId ?? null,
+            video,
             photos: photos.map(toTimelinePhoto),
             trashedCount: total - photos.length,
             songs: fb.songs,
@@ -78,6 +82,26 @@ class FlashbackService {
     /** What a render of the project would be made from now. */
     hashOf(fb: FlashbackEntity, photos: PhotoEntity[], mode: FlashbackRenderMode): string {
         return settingsHash({ mode, photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256 })), songs: fb.songs, slotSec: fb.slotSec, seed: fb.seed, outputHeight: fb.outputHeight });
+    }
+
+    /**
+     * The clip of the last render. VID is asked whether it still exists: gone (NOT_FOUND) clears the link, so the page shows "removed in VID";
+     * VID not reachable keeps the link as stored (`checked: false`), this call never fails because of it.
+     */
+    private async videoInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackVideoInfo | null> {
+        if (!fb.vidClipId) return null;
+        let checked = true;
+        try {
+            await vidClient.getClip(fb.vidClipId);
+        } catch (error) {
+            if ((error as { code?: string }).code === ErrorCodes.NOT_FOUND) {
+                await flashbackRepo().update({ id: fb.id }, { vidClipId: null, renderedSettingsHash: null });
+                return null;
+            }
+            AppLogger.warn(undefined, { message: `[Flashback] VID could not be asked about the clip of ${fb.id}`, error });
+            checked = false;
+        }
+        return { clipId: fb.vidClipId, outOfDate: fb.renderedSettingsHash !== this.hashOf(fb, photos, "full"), checked };
     }
 
     private async previewInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackPreviewInfo> {

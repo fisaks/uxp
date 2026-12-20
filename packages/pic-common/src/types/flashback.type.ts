@@ -47,12 +47,20 @@ export type FlashbackDetail = {
     seed: number;
     outputHeight: FlashbackOutputHeight;
     vidClipId: string | null;
+    /** The video the last render put in VID Home videos. Null when there is none (never rendered, or removed in VID). */
+    video: FlashbackVideoInfo | null;
     photos: TimelinePhoto[];
     trashedCount: number;
     songs: FlashbackSong[];
     timing: FlashbackTiming;
     preview: FlashbackPreviewInfo;
 };
+
+/** The clip of the last full render. `outOfDate` when the project changed after it was made. `checked` is false when VID could not be reached: the link is then shown as it was stored. */
+export type FlashbackVideoInfo = { clipId: string; outOfDate: boolean; checked: boolean };
+
+/** The page of a VID Home videos clip, relative to the VID app (the page puts the app's own base path in front). */
+export const flashbackVidClipPath = (clipId: string): string => `/home-videos/clips/${clipId}`;
 
 /** The draft video of the project: `outOfDate` when the project changed after it was made. */
 export type FlashbackPreviewInfo = { available: boolean; outOfDate: boolean };

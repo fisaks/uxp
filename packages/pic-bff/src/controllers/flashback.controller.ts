@@ -36,6 +36,7 @@ import { flashbackService } from "../flashback/flashback.service";
 import { musicService } from "../flashback/music/music.service";
 
 const userOf = (req: FastifyRequest) => (req.user as Token).uuid;
+const nameOf = (req: FastifyRequest) => (req.user as Token).username;
 
 /** The Flashback workbench (the user's open project) and the saved projects. */
 export class FlashbackController {
@@ -128,25 +129,25 @@ export class FlashbackController {
     @Route("post", "/flashback/workbench/render", { authenticate: true })
     @UseQueryRunner()
     async renderWorkbench(req: FastifyRequest): Promise<FlashbackRenderState> {
-        return flashbackRenderService.enqueue(userOf(req), null, "full");
+        return flashbackRenderService.enqueue(userOf(req), nameOf(req), null, "full");
     }
 
     @Route("post", "/flashback/workbench/preview", { authenticate: true })
     @UseQueryRunner()
     async previewWorkbench(req: FastifyRequest): Promise<FlashbackRenderState> {
-        return flashbackRenderService.enqueue(userOf(req), null, "draft");
+        return flashbackRenderService.enqueue(userOf(req), nameOf(req), null, "draft");
     }
 
     @Route("post", "/flashbacks/:id/render", { authenticate: true, schema: FlashbackIdParamsSchema })
     @UseQueryRunner()
     async render(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
-        return flashbackRenderService.enqueue(userOf(req), req.params.id, "full");
+        return flashbackRenderService.enqueue(userOf(req), nameOf(req), req.params.id, "full");
     }
 
     @Route("post", "/flashbacks/:id/preview", { authenticate: true, schema: FlashbackIdParamsSchema })
     @UseQueryRunner()
     async preview(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
-        return flashbackRenderService.enqueue(userOf(req), req.params.id, "draft");
+        return flashbackRenderService.enqueue(userOf(req), nameOf(req), req.params.id, "draft");
     }
 
     /** The draft video, with range requests so the player can seek. Only the owner gets it. */

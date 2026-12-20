@@ -17,6 +17,7 @@ import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan } from "./flashback-render-plan";
 import { musicPath, outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
+import { vidClient } from "./vid/vid-client";
 import { musicSources } from "./music/music-source";
 import { flashbackService } from "./flashback.service";
 
@@ -26,6 +27,8 @@ const execFileAsync = promisify(execFile);
 const SONG_LENGTH_TOLERANCE_SEC = 0.5;
 /** Videos and fetched songs older than this are deleted at the start. */
 const KEEP_DAYS = 7;
+/** The tag the clip gets in VID. */
+const FLASHBACK_TAG = "Flashback";
 /** What the share of the progress bar is while the photo frames are made. */
 const PREPARE_SHARE = 10;
 /** The joining run only copies: its frames count this much of a rendered frame. */
@@ -34,6 +37,8 @@ const FINAL_WEIGHT = 0.1;
 type Job = {
     flashbackId: number;
     userId: string;
+    /** The username of the user who pressed Render: the owner of the clip in VID. */
+    username: string;
     mode: FlashbackRenderMode;
     fb: FlashbackEntity;
     photos: PhotoEntity[];
@@ -57,13 +62,13 @@ class FlashbackRenderService {
     }
 
     /** Takes the project as it is now, queues a render of it and answers at once; the state tells how it goes. */
-    async enqueue(userId: string, id: number | null, mode: FlashbackRenderMode): Promise<FlashbackRenderState> {
+    async enqueue(userId: string, username: string, id: number | null, mode: FlashbackRenderMode): Promise<FlashbackRenderState> {
         const { fb, photos } = await flashbackService.snapshot(userId, id);
         if (photos.length === 0) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There are no photos to make a video of" });
         }
         const state: FlashbackRenderState = { flashbackId: fb.id, mode, state: "queued", percent: 0 };
-        const job: Job = { flashbackId: fb.id, userId, mode, fb, photos, hash: flashbackService.hashOf(fb, photos, mode), state };
+        const job: Job = { flashbackId: fb.id, userId, username, mode, fb, photos, hash: flashbackService.hashOf(fb, photos, mode), state };
         // A render of the same project and kind that has not started is replaced by this one, which is newer.
         this.queue = this.queue.filter((j) => !(j.flashbackId === fb.id && j.mode === mode));
         this.queue.push(job);
@@ -166,16 +171,48 @@ class FlashbackRenderService {
                 done += run.frames * weight;
             }
             await rename(`${out}.tmp.mp4`, out);
-            await this.storeHash(job);
+            if (mode === "full") await this.upload(job, out, timing.slotSec);
+            else await this.storeHash(job);
             return warnings;
         } finally {
             await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
             await rm(`${out}.tmp.mp4`, { force: true }).catch(() => undefined);
+            // The full video is only kept until it is in VID (also when that failed: there is no retry, the user renders again).
+            if (mode === "full") await rm(out, { force: true }).catch(() => undefined);
+        }
+    }
+
+    /**
+     * Sends the full video to VID Home videos as the user, names it, and keeps the link. The clip of an earlier render is deleted only
+     * when the new one is in (VID keeps it in its trash for 30 days).
+     */
+    private async upload(job: Job, file: string, slotSec: number): Promise<void> {
+        const { fb, photos } = job;
+        this.update(job, { state: "uploading", percent: 0 });
+        const days = photos.map((p) => p.takenAt.toISODate()!).sort();
+        const first = photos[0].takenAt.toISODate()!;
+        const title = fb.name?.trim() || (days[0] === days[days.length - 1] ? `Flashback ${days[0]}` : `Flashback ${days[0]} - ${days[days.length - 1]}`);
+        const clipId = await vidClient.upload({
+            file,
+            user: job.username,
+            originalName: `${title}.mp4`,
+            date: first,
+            onPercent: (percent) => this.update(job, { percent }),
+        });
+        await vidClient.updateClip(clipId, { title, date: first, tags: [FLASHBACK_TAG] });
+        // The poster is the middle of the first photo's slot.
+        await vidClient.setPoster(clipId, slotSec / 2);
+        const old = (await runBackgroundTask(AppDataSource, () => flashbackRepo().findOneBy({ id: job.flashbackId })))?.vidClipId;
+        await runBackgroundTask(AppDataSource, () => flashbackRepo().update({ id: job.flashbackId }, { vidClipId: clipId, renderedSettingsHash: job.hash }));
+        if (old && old !== clipId) {
+            await vidClient.deleteClip(old).catch((error) => {
+                // Already gone is fine; anything else leaves one old clip in VID, which the user can delete there.
+                if ((error as { code?: string }).code !== ErrorCodes.NOT_FOUND) AppLogger.warn(undefined, { message: `[Flashback] The old clip ${old} could not be deleted in VID`, error });
+            });
         }
     }
 
     private async storeHash(job: Job): Promise<void> {
-        if (job.mode !== "draft") return;
         await runBackgroundTask(AppDataSource, () => flashbackRepo().update({ id: job.flashbackId }, { previewSettingsHash: job.hash }));
     }
 
