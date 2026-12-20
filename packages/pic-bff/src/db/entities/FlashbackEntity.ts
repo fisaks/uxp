@@ -1,0 +1,60 @@
+import { FlashbackOutputHeight, FlashbackSong, FlashbackStatus } from "@pic/common";
+import { luxonTransformer } from "@uxp/bff-common";
+import { DateTime } from "luxon";
+import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+
+/** A Flashback project: photos in order (FlashbackPhotoEntity) and songs, rendered to a video on request. Per user. */
+@Entity("flashbacks")
+@Index("IDX_FLASHBACKS_USER", ["createdBy", "status"])
+export class FlashbackEntity {
+    constructor(init?: Partial<FlashbackEntity>) {
+        Object.assign(this, init);
+    }
+
+    @PrimaryGeneratedColumn()
+    id!: number;
+
+    /** The uuid of the user (Token.uuid). */
+    @Column({ type: "varchar", length: 64 })
+    createdBy!: string;
+
+    @Column({ type: "varchar", length: 200, nullable: true })
+    name!: string | null;
+
+    /** Each user has one open project, the workbench. Saving it makes it saved; a saved one can be opened again. */
+    @Column({ type: "enum", enum: ["open", "saved"], default: "open" })
+    status!: FlashbackStatus;
+
+    /** Seconds per photo; null = automatic (the music decides). */
+    @Column({ type: "double", nullable: true })
+    slotSec!: number | null;
+
+    /** Seeds the effect and transition choice: the same seed gives the same video. */
+    @Column({ type: "int", unsigned: true })
+    seed!: number;
+
+    @Column({ type: "simple-json" })
+    songs!: FlashbackSong[];
+
+    /** The resolution (height) of the final render, chosen in the render dialog. */
+    @Column({ type: "smallint", unsigned: true, default: 1080 })
+    outputHeight!: FlashbackOutputHeight;
+
+    /** The clip in VID Home videos made by the last render. */
+    @Column({ type: "varchar", length: 64, nullable: true })
+    vidClipId!: string | null;
+
+    /** What the last full render was made from, to tell when the video is out of date. */
+    @Column({ type: "char", length: 64, nullable: true })
+    renderedSettingsHash!: string | null;
+
+    /** The same for the draft preview. */
+    @Column({ type: "char", length: 64, nullable: true })
+    previewSettingsHash!: string | null;
+
+    @CreateDateColumn({ type: "timestamp", transformer: luxonTransformer })
+    createdAt!: DateTime;
+
+    @UpdateDateColumn({ type: "timestamp", transformer: luxonTransformer })
+    updatedAt!: DateTime;
+}

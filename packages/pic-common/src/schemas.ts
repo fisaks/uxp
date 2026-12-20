@@ -3,6 +3,17 @@ import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParam
 import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest, CastStartRequest } from "./types/cast.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, RedEyeRequest, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
+import {
+    AddFlashbackPhotosRequest,
+    FlashbackIdParams,
+    FlashbackPhotoOrderRequest,
+    FlashbackPhotoParams,
+    FlashbackSaveRequest,
+    FlashbackSettingsRequest,
+    FlashbackSong,
+    FlashbackSongOrderRequest,
+    FlashbackSongQuery,
+} from "./types/flashback.type";
 import { PhotoIdsRequest, RotatePhotosRequest } from "./types/trash.type";
 import { PhotoSearchQuery } from "./types/search.type";
 import { SetPhotoDateRequest, TimelineDayParams } from "./types/timeline.type";
@@ -312,3 +323,99 @@ export const CastSettingsSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<CastSettingsRequest, undefined, CastDeviceParams>;
+
+const photoIdsSchema = { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 2000, uniqueItems: true };
+
+const songKeySchema = {
+    type: "object",
+    properties: { source: { type: "string", minLength: 1, maxLength: 50 }, id: { type: "string", minLength: 1, maxLength: 200 } },
+    required: ["source", "id"],
+    additionalProperties: false,
+};
+
+export const FlashbackIdParamsSchema: SchemaValidate<undefined, undefined, FlashbackIdParams> = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 } },
+        required: ["id"],
+        additionalProperties: false,
+    },
+};
+
+export const FlashbackPhotoParamsSchema: SchemaValidate<undefined, undefined, FlashbackPhotoParams> = {
+    params: {
+        type: "object",
+        properties: { photoId: { type: "integer", minimum: 1 } },
+        required: ["photoId"],
+        additionalProperties: false,
+    },
+};
+
+export const AddFlashbackPhotosSchema = {
+    body: {
+        type: "object",
+        properties: { photoIds: photoIdsSchema },
+        required: ["photoIds"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddFlashbackPhotosRequest, undefined, undefined>;
+
+export const FlashbackPhotoOrderSchema = {
+    body: {
+        type: "object",
+        properties: { photoIds: { ...photoIdsSchema, minItems: 0 } },
+        required: ["photoIds"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackPhotoOrderRequest, undefined, undefined>;
+
+/** A song without a duration is refused here: the timing cannot be made without it. */
+export const AddFlashbackSongSchema = {
+    body: {
+        type: "object",
+        properties: {
+            source: { type: "string", minLength: 1, maxLength: 50 },
+            id: { type: "string", minLength: 1, maxLength: 200 },
+            title: { type: "string", maxLength: 300 },
+            artist: { type: "string", maxLength: 300 },
+            durationSec: { type: "number", exclusiveMinimum: 0, maximum: 36000 },
+            gainDb: { type: "number", minimum: -60, maximum: 60 },
+        },
+        required: ["source", "id", "title", "artist", "durationSec"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackSong, undefined, undefined>;
+
+export const FlashbackSongQuerySchema: SchemaValidate<undefined, FlashbackSongQuery, undefined> = {
+    querystring: songKeySchema as never,
+};
+
+export const FlashbackSongOrderSchema = {
+    body: {
+        type: "object",
+        properties: { songs: { type: "array", items: songKeySchema, maxItems: 100 } },
+        required: ["songs"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackSongOrderRequest, undefined, undefined>;
+
+export const FlashbackSettingsSchema = {
+    body: {
+        type: "object",
+        properties: {
+            slotSec: { type: ["number", "null"], minimum: 0.5, maximum: 60 },
+            reshuffle: { type: "boolean" },
+            outputHeight: { type: "integer", enum: [1080, 2160] },
+        },
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackSettingsRequest, undefined, undefined>;
+
+export const FlashbackSaveSchema = {
+    body: {
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
+        required: ["name"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackSaveRequest, undefined, undefined>;

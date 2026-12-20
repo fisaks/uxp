@@ -1,0 +1,83 @@
+import { TimelinePhoto } from "./timeline.type";
+
+/** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
+export type FlashbackSong = {
+    source: string;
+    id: string;
+    title: string;
+    artist: string;
+    durationSec: number;
+    gainDb?: number;
+    /** Set by the server when the source no longer has the song. */
+    missing?: boolean;
+};
+
+/** How the music meets the end of the video: not at all (no songs), ends with the last photo, the song list loops and is cut, or is longer and is cut. */
+export type FlashbackMusicMode = "none" | "ends-together" | "loops" | "fades";
+
+/** The timing of a project, as the page shows it. All times are seconds in the video. */
+export type FlashbackTiming = {
+    photoCount: number;
+    /** The time one photo gets (start to start): the chosen one, else `autoSlotSec`. */
+    slotSec: number;
+    /** What the slot is when the music decides it (music length / photos), 4 s without songs. Null without photos. */
+    autoSlotSec: number | null;
+    /** True when the slot was chosen by hand. */
+    manualSlot: boolean;
+    /** Video length, photos times slot. */
+    lengthSec: number;
+    /** Length of the song list with its crossfades (one pass). 0 without songs. */
+    musicSec: number;
+    music: FlashbackMusicMode;
+    /** Where the song list starts over (video time); only for "loops". */
+    loopPoints: number[];
+    /** Where the music fades out; null when it ends by itself. Set for "fades" and "loops". */
+    fadeStartSec: number | null;
+};
+
+export type FlashbackStatus = "open" | "saved";
+
+/** A project with its photos in order. `trashedCount` photos are in the project but in the trash, they are not in `photos` and not in the timing. */
+export type FlashbackDetail = {
+    id: number;
+    name: string | null;
+    status: FlashbackStatus;
+    /** Null: automatic. */
+    slotSec: number | null;
+    seed: number;
+    outputHeight: FlashbackOutputHeight;
+    vidClipId: string | null;
+    photos: TimelinePhoto[];
+    trashedCount: number;
+    songs: FlashbackSong[];
+    timing: FlashbackTiming;
+};
+
+export type FlashbackOutputHeight = 1080 | 2160;
+
+export type FlashbackSummary = {
+    id: number;
+    name: string | null;
+    photoCount: number;
+    lengthSec: number;
+    vidClipId: string | null;
+    updatedAt: string;
+};
+
+/** Photos to add at the end, by id (the page looks up the ids of an album, a day, a tag or a search itself). */
+export type AddFlashbackPhotosRequest = { photoIds: number[] };
+
+/** `skipped`: photos that do not exist or are in the trash. `alreadyThere`: photos that were in the project. `addedPhotoIds`: what was added (for Undo). */
+export type AddFlashbackPhotosResult = { added: number; skipped: number; alreadyThere: number; addedPhotoIds: number[] };
+
+export type FlashbackPhotoParams = { photoId: number };
+export type FlashbackIdParams = { id: number };
+export type FlashbackSongQuery = { source: string; id: string };
+
+export type FlashbackPhotoOrderRequest = { photoIds: number[] };
+export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
+
+/** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions). */
+export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; outputHeight?: FlashbackOutputHeight };
+
+export type FlashbackSaveRequest = { name: string };

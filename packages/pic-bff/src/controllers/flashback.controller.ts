@@ -1,0 +1,104 @@
+import {
+    AddFlashbackPhotosRequest,
+    AddFlashbackPhotosResult,
+    AddFlashbackPhotosSchema,
+    AddFlashbackSongSchema,
+    FlashbackDetail,
+    FlashbackIdParams,
+    FlashbackIdParamsSchema,
+    FlashbackPhotoOrderRequest,
+    FlashbackPhotoOrderSchema,
+    FlashbackPhotoParams,
+    FlashbackPhotoParamsSchema,
+    FlashbackSaveRequest,
+    FlashbackSaveSchema,
+    FlashbackSettingsRequest,
+    FlashbackSettingsSchema,
+    FlashbackSong,
+    FlashbackSongOrderRequest,
+    FlashbackSongOrderSchema,
+    FlashbackSongQuery,
+    FlashbackSongQuerySchema,
+    FlashbackSummary,
+} from "@pic/common";
+import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
+import { FastifyRequest } from "fastify";
+import { flashbackService } from "../flashback/flashback.service";
+
+const userOf = (req: FastifyRequest) => (req.user as Token).uuid;
+
+/** The Flashback workbench (the user's open project) and the saved projects. */
+export class FlashbackController {
+    @Route("get", "/flashback/workbench", { authenticate: true })
+    @UseQueryRunner()
+    async getWorkbench(req: FastifyRequest): Promise<FlashbackDetail> {
+        return flashbackService.getWorkbench(userOf(req));
+    }
+
+    @Route("post", "/flashback/workbench/photos", { authenticate: true, schema: AddFlashbackPhotosSchema })
+    @UseQueryRunner({ transactional: true })
+    async addPhotos(req: FastifyRequest<{ Body: AddFlashbackPhotosRequest }>): Promise<AddFlashbackPhotosResult> {
+        return flashbackService.addPhotos(userOf(req), req.body);
+    }
+
+    @Route("put", "/flashback/workbench/photos/order", { authenticate: true, schema: FlashbackPhotoOrderSchema })
+    @UseQueryRunner({ transactional: true })
+    async setPhotoOrder(req: FastifyRequest<{ Body: FlashbackPhotoOrderRequest }>): Promise<void> {
+        await flashbackService.setPhotoOrder(userOf(req), req.body.photoIds);
+    }
+
+    @Route("delete", "/flashback/workbench/photos/:photoId", { authenticate: true, schema: FlashbackPhotoParamsSchema })
+    @UseQueryRunner({ transactional: true })
+    async removePhoto(req: FastifyRequest<{ Params: FlashbackPhotoParams }>): Promise<void> {
+        await flashbackService.removePhoto(userOf(req), req.params.photoId);
+    }
+
+    @Route("put", "/flashback/workbench/settings", { authenticate: true, schema: FlashbackSettingsSchema })
+    @UseQueryRunner()
+    async setSettings(req: FastifyRequest<{ Body: FlashbackSettingsRequest }>): Promise<void> {
+        await flashbackService.setSettings(userOf(req), req.body);
+    }
+
+    @Route("post", "/flashback/workbench/songs", { authenticate: true, schema: AddFlashbackSongSchema })
+    @UseQueryRunner()
+    async addSong(req: FastifyRequest<{ Body: FlashbackSong }>): Promise<void> {
+        await flashbackService.addSong(userOf(req), req.body);
+    }
+
+    @Route("put", "/flashback/workbench/songs/order", { authenticate: true, schema: FlashbackSongOrderSchema })
+    @UseQueryRunner()
+    async setSongOrder(req: FastifyRequest<{ Body: FlashbackSongOrderRequest }>): Promise<void> {
+        await flashbackService.setSongOrder(userOf(req), req.body.songs);
+    }
+
+    /** The song is named in the query (`?source=&id=`): a song id can hold any character. */
+    @Route("delete", "/flashback/workbench/songs", { authenticate: true, schema: FlashbackSongQuerySchema })
+    @UseQueryRunner()
+    async removeSong(req: FastifyRequest<{ Querystring: FlashbackSongQuery }>): Promise<void> {
+        await flashbackService.removeSong(userOf(req), req.query);
+    }
+
+    @Route("post", "/flashback/workbench/save", { authenticate: true, schema: FlashbackSaveSchema })
+    @UseQueryRunner()
+    async save(req: FastifyRequest<{ Body: FlashbackSaveRequest }>): Promise<FlashbackDetail> {
+        return flashbackService.save(userOf(req), req.body.name);
+    }
+
+    @Route("get", "/flashbacks", { authenticate: true })
+    @UseQueryRunner()
+    async list(req: FastifyRequest): Promise<FlashbackSummary[]> {
+        return flashbackService.list(userOf(req));
+    }
+
+    @Route("post", "/flashbacks/:id/open", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner({ transactional: true })
+    async open(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackDetail> {
+        return flashbackService.open(userOf(req), req.params.id);
+    }
+
+    @Route("delete", "/flashbacks/:id", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner()
+    async delete(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<void> {
+        await flashbackService.delete(userOf(req), req.params.id);
+    }
+}
