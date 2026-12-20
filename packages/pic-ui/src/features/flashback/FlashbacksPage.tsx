@@ -12,8 +12,6 @@ import {
     IconButton,
     TextField,
     Typography,
-    useMediaQuery,
-    useTheme,
 } from "@mui/material";
 import { FlashbackSummary } from "@pic/common";
 import { ConfirmDialog } from "@uxp/ui-lib";
@@ -40,7 +38,6 @@ import { FLASHBACK_LABEL } from "./useAddToFlashback";
  */
 export const FlashbacksPage = () => {
     const navigate = useNavigate();
-    const desktop = useMediaQuery(useTheme().breakpoints.up("md"));
     const { data, isLoading, isError } = useGetFlashbacksQuery();
     const [open] = useOpenFlashbackMutation();
     const [create] = useCreateFlashbackMutation();
@@ -58,13 +55,13 @@ export const FlashbacksPage = () => {
 
     const choose = async (id: number) => {
         await open(id).unwrap();
-        if (desktop) navigate("/flashback");
+        navigate("/flashback");
     };
     const start = async () => {
         if (!canCreate) return;
         setText("");
         await create(name).unwrap();
-        if (desktop) navigate("/flashback");
+        navigate("/flashback");
     };
     const entries = (f: FlashbackSummary): MenuEntry[] => [
         highlightEntry(f.id),
@@ -74,7 +71,7 @@ export const FlashbacksPage = () => {
             onClick: () =>
                 void duplicate(f.id)
                     .unwrap()
-                    .then(() => desktop && navigate("/flashback")),
+                    .then(() => navigate("/flashback")),
         },
         ...(f.vidClipId ? [{ label: "Open the video", onClick: () => openVidClip(f.vidClipId!) }] : []),
         { label: "Delete", color: "error" as const, onClick: () => setDeleting(f) },

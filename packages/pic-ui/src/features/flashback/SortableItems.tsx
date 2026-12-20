@@ -1,4 +1,17 @@
-import { closestCenter, DndContext, DragEndEvent, KeyboardCode, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import {
+    closestCenter,
+    DndContext,
+    DragEndEvent,
+    DragMoveEvent,
+    DragOverlay,
+    DragStartEvent,
+    KeyboardCode,
+    KeyboardSensor,
+    MouseSensor,
+    TouchSensor,
+    useSensor,
+    useSensors,
+} from "@dnd-kit/core";
 import {
     arrayMove,
     rectSortingStrategy,
@@ -7,12 +20,15 @@ import {
     useSortable,
     verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { CSS, getEventCoordinates } from "@dnd-kit/utilities";
 import { Box } from "@mui/material";
+import { DragAutoScroll } from "./DragAutoScroll";
 import React, { useEffect, useRef, useState } from "react";
 
 // A drag starts after a short move, so a click (open the photo, the cross) still works.
 const DRAG_STARTS_AFTER_PX = 4;
+const TOUCH_HOLD_MS = 250;
+const TOUCH_MOVE_PX = 8;
 
 const SortableItem = ({ id, index, children }: { id: string; index: number; children: React.ReactNode }) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -26,9 +42,12 @@ const SortableItem = ({ id, index, children }: { id: string; index: number; chil
             sx={{
                 position: "relative",
                 zIndex: isDragging ? 1 : "auto",
-                opacity: isDragging ? 0.7 : 1,
+                opacity: isDragging ? 0.35 : 1,
                 cursor: "grab",
-                touchAction: "none",
+                touchAction: "manipulation",
+                // A long press must not select text or open the browser's image menu.
+                userSelect: "none",
+                WebkitTouchCallout: "none",
                 "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 1 },
             }}
         >
@@ -61,8 +80,14 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
     const keys = shown.map(getKey);
     const container = useRef<HTMLDivElement>(null);
     const moving = useRef(false);
+    // The item being carried (drawn in the overlay under the pointer) and where the pointer is, for the scrolling.
+    const [carried, setCarried] = useState<string | null>(null);
+    const startY = useRef<number | null>(null);
+    const pointerY = useRef<number | null>(null);
     const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: DRAG_STARTS_AFTER_PX } }),
+        useSensor(MouseSensor, { activationConstraint: { distance: DRAG_STARTS_AFTER_PX } }),
+        // A finger has to rest on the item for a moment, so a swipe still scrolls the page.
+        useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_HOLD_MS, tolerance: TOUCH_MOVE_PX } }),
         useSensor(KeyboardSensor, {
             coordinateGetter: sortableKeyboardCoordinates,
             // Space picks an item up and drops it; Enter is left to the page (it opens the photo).
@@ -70,8 +95,22 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
         })
     );
 
-    const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    const handleDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+        moving.current = true;
+        setCarried(String(active.id));
+        startY.current = getEventCoordinates(activatorEvent)?.y ?? null;
+        pointerY.current = startY.current;
+    };
+    const handleDragMove = ({ delta }: DragMoveEvent) => {
+        pointerY.current = startY.current === null ? null : startY.current + delta.y;
+    };
+    const stopMoving = () => {
         moving.current = false;
+        setCarried(null);
+        pointerY.current = null;
+    };
+    const handleDragEnd = ({ active, over }: DragEndEvent) => {
+        stopMoving();
         const from = keys.indexOf(String(active.id));
         const to = over ? keys.indexOf(String(over.id)) : -1;
         if (from === -1 || to === -1 || from === to) return;
@@ -101,10 +140,13 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
         <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
-            onDragStart={() => (moving.current = true)}
-            onDragCancel={() => (moving.current = false)}
+            autoScroll={false}
+            onDragStart={handleDragStart}
+            onDragMove={handleDragMove}
+            onDragCancel={stopMoving}
             onDragEnd={handleDragEnd}
         >
+            <DragAutoScroll pointerY={pointerY} container={container} keys={keys} />
             <SortableContext items={keys} strategy={layout === "grid" ? rectSortingStrategy : verticalListSortingStrategy}>
                 <Box ref={container} sx={sx} onKeyDown={handleKeyDown}>
                     {shown.map((item, index) => (
@@ -114,6 +156,13 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
                     ))}
                 </Box>
             </SortableContext>
+            <DragOverlay>
+                {carried !== null && keys.indexOf(carried) !== -1 && (
+                    <Box sx={{ cursor: "grabbing", boxShadow: 6, opacity: 0.9 }}>
+                        {renderItem(shown[keys.indexOf(carried)], keys.indexOf(carried))}
+                    </Box>
+                )}
+            </DragOverlay>
         </DndContext>
     );
 };

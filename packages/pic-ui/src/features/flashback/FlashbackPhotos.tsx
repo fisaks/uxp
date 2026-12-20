@@ -58,7 +58,13 @@ export const FlashbackPhotos = ({
                 renderItem={(p, i) => (
                     <Box
                         onClick={() => onView(i)}
-                        sx={{ position: "relative", width: SIZE, height: SIZE, "&:hover .remove": { opacity: 1 } }}
+                        sx={{
+                            position: "relative",
+                            width: SIZE,
+                            height: SIZE,
+                            "&:hover .remove": { opacity: 1 },
+                            "@media (hover: none)": { "& .remove": { opacity: 1 } },
+                        }}
                     >
                         <img
                             src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}

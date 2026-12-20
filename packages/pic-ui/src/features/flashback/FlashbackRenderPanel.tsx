@@ -48,7 +48,13 @@ const PreviewDialog = ({ src, start, onClose }: { src: string; start: { time: nu
     const video = useRef<HTMLVideoElement>(null);
     const [scale, setScale] = useState(1);
     return (
-        <Dialog open onClose={onClose} container={portalContainer.current} maxWidth={false}>
+        <Dialog
+            open
+            onClose={onClose}
+            container={portalContainer.current}
+            maxWidth={false}
+            slotProps={{ paper: { sx: { m: 1, maxWidth: "calc(100% - 16px)" } } }}
+        >
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "center" }}>
                 <video
                     ref={video}

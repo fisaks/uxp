@@ -1,7 +1,7 @@
-import { Alert, Box, Button, CircularProgress, Divider, useMediaQuery, useTheme } from "@mui/material";
+import { Alert, Box, CircularProgress, Divider, Tab, Tabs, useMediaQuery, useTheme } from "@mui/material";
 import { ConfirmDialog } from "@uxp/ui-lib";
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { APP_BAR, PageHeader } from "../../common/PageHeader";
 import { useHighlightEntry } from "../highlight/useHighlightEntry";
 import { useUndo } from "../../common/UndoProvider";
@@ -27,7 +27,13 @@ import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
 import { FLASHBACK_LABEL } from "./useAddToFlashback";
 
 const HELP = {
-    touch: ["The workbench is made for a computer. Photos can be added from the phone; they wait here."],
+    touch: [
+        "Photos and Edit are two tabs: the photos in video order, and the timing, music, preview and render",
+        "Tap a photo to open it in the viewer; the cross takes it out",
+        "Press and hold a photo or a song for a moment, then drag it to a new place",
+        "Seconds per photo empty: the music decides the length",
+        "Preview makes a small draft to watch here; Render makes the real video and sends it to Video",
+    ],
     desktop: [
         "Drag a photo to a new place; the cross takes it out",
         "Click a photo: open it in the viewer (zoom, the original)",
@@ -40,11 +46,11 @@ const HELP = {
     ],
 };
 
-/** The workbench: photos in order on the left, music, timing, preview and render on the right. Made for a computer. */
+/** The workbench: photos in order on the left, music, timing, preview and render on the right. On a narrow screen they are two tabs. */
 export const FlashbackPage = () => {
     const navigate = useNavigate();
     const theme = useTheme();
-    const desktop = useMediaQuery(theme.breakpoints.up("md"));
+    const wide = useMediaQuery(theme.breakpoints.up("md"));
     const { data, isLoading, isError } = useGetWorkbenchQuery();
     const [checkMusic] = useLazyCheckWorkbenchMusicQuery();
     const [rename] = useRenameFlashbackMutation();
@@ -55,6 +61,7 @@ export const FlashbackPage = () => {
     const [addPhotos] = useAddFlashbackPhotosMutation();
     const [addSong] = useAddFlashbackSongMutation();
     const showUndo = useUndo();
+    const [tab, setTab] = useState<"photos" | "edit">("photos");
     const [viewing, setViewing] = useState<number | null>(null);
     const highlightEntry = useHighlightEntry("flashback");
     const [remove] = useDeleteFlashbackMutation();
@@ -65,28 +72,12 @@ export const FlashbackPage = () => {
     const hasSongs = !!data?.songs.length;
     const [checked, setChecked] = useState(false);
     useEffect(() => {
-        if (desktop && hasSongs && !checked) {
+        if (hasSongs && !checked) {
             setChecked(true);
             void checkMusic();
         }
-    }, [desktop, hasSongs, checked, checkMusic]);
+    }, [hasSongs, checked, checkMusic]);
 
-    if (!desktop) {
-        return (
-            <Box sx={{ p: 1 }}>
-                <Alert
-                    severity="info"
-                    action={
-                        <Button component={Link} to="/flashbacks" size="small">
-                            My {FLASHBACK_LABEL}s
-                        </Button>
-                    }
-                >
-                    The {FLASHBACK_LABEL} workbench is made for a computer. Open it there. Photos can be added from here.
-                </Alert>
-            </Box>
-        );
-    }
     if (isLoading) return <CircularProgress sx={{ m: 2 }} />;
     if (isError || !data) return <Alert severity="error">The {FLASHBACK_LABEL} could not be loaded</Alert>;
 
@@ -113,8 +104,18 @@ export const FlashbackPage = () => {
     const sorted = data.photos.every((p, i) => i === 0 || Date.parse(data.photos[i - 1].takenAt) <= Date.parse(p.takenAt));
 
     const empty = !data.photos.length && !data.songs.length;
+    const photosPanel = <FlashbackPhotos photos={data.photos} viewing={viewing} onView={setViewing} />;
+    const editPanels = (
+        <>
+            <FlashbackTimingPanel detail={data} />
+            <Divider />
+            <FlashbackSongs songs={data.songs} />
+            <Divider />
+            <FlashbackRenderPanel detail={data} shortcuts={viewing === null} />
+        </>
+    );
     return (
-        <Box sx={{ pr: 1 }}>
+        <Box sx={{ pr: wide ? 1 : 0 }}>
             <PageHeader
                 title={data.name ?? FLASHBACK_LABEL}
                 subtitle={`${data.photos.length} photos · ${formatDuration(data.timing.lengthSec)}`}
@@ -141,31 +142,42 @@ export const FlashbackPage = () => {
                     the music.
                 </Alert>
             )}
-            <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", mt: 1 }}>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <FlashbackPhotos photos={data.photos} viewing={viewing} onView={setViewing} />
+            {wide ? (
+                <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", mt: 1 }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>{photosPanel}</Box>
+                    <Box
+                        sx={{
+                            width: 380,
+                            flexShrink: 0,
+                            position: "sticky",
+                            top: APP_BAR.sm + 8,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 2,
+                            maxHeight: `calc(100vh - ${APP_BAR.sm + 16}px)`,
+                            overflowY: "auto",
+                            pr: 0.5,
+                        }}
+                    >
+                        {editPanels}
+                    </Box>
                 </Box>
-                <Box
-                    sx={{
-                        width: 380,
-                        flexShrink: 0,
-                        position: "sticky",
-                        top: APP_BAR.sm + 8,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 2,
-                        maxHeight: `calc(100vh - ${APP_BAR.sm + 16}px)`,
-                        overflowY: "auto",
-                        pr: 0.5,
-                    }}
-                >
-                    <FlashbackTimingPanel detail={data} />
-                    <Divider />
-                    <FlashbackSongs songs={data.songs} />
-                    <Divider />
-                    <FlashbackRenderPanel detail={data} shortcuts={viewing === null} />
-                </Box>
-            </Box>
+            ) : (
+                <>
+                    <Tabs
+                        value={tab}
+                        onChange={(_, v: "photos" | "edit") => setTab(v)}
+                        variant="fullWidth"
+                        sx={{ borderBottom: 1, borderColor: "divider" }}
+                    >
+                        <Tab value="photos" label={`Photos (${data.photos.length})`} />
+                        <Tab value="edit" label="Edit" />
+                    </Tabs>
+                    <Box sx={{ mt: 1, px: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                        {tab === "photos" ? photosPanel : editPanels}
+                    </Box>
+                </>
+            )}
             {renaming && (
                 <PromptDialog
                     title={`Rename ${FLASHBACK_LABEL}`}

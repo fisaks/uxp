@@ -38,9 +38,9 @@ const TABS: { path: string; label: string; icon: React.ReactElement; desktopOnly
 ];
 
 const MORE = "more";
-/** What the phone's "More" menu opens: the Flashback list (the workbench page itself is desktop only) and the Library. */
+/** What the phone's "More" menu opens: the Flashback workbench and the Library. */
 const MORE_ITEMS = [
-    { path: "/flashbacks", label: FLASHBACK_LABEL, icon: <FlashbackIcon /> },
+    { path: "/flashback", label: FLASHBACK_LABEL, icon: <FlashbackIcon /> },
     { path: "/library", label: "Library", icon: <LibraryIcon /> },
 ];
 
@@ -106,7 +106,7 @@ export const PicShell = ({ children }: { children: React.ReactNode }) => {
                     {MORE_ITEMS.map((m) => (
                         <MenuItem
                             key={m.path}
-                            selected={activePath(pathname) === (m.path === "/flashbacks" ? "/flashback" : m.path)}
+                            selected={activePath(pathname) === m.path}
                             onClick={() => {
                                 setMoreAnchor(null);
                                 navigate(m.path);
