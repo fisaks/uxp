@@ -62,7 +62,8 @@ export type FlashbackVideoInfo = { clipId: string; outOfDate: boolean; checked: 
 export const flashbackVidClipPath = (clipId: string): string => `/home-videos/clips/${clipId}`;
 
 /** The draft video of the project: `outOfDate` when the project changed after it was made. */
-export type FlashbackPreviewInfo = { available: boolean; outOfDate: boolean };
+/** `restorable`: the project changed and "Undo changes" can put it back to what the preview was made from. */
+export type FlashbackPreviewInfo = { available: boolean; outOfDate: boolean; restorable: boolean };
 
 export type FlashbackOutputHeight = 1080 | 2160;
 
@@ -72,6 +73,8 @@ export type FlashbackSummary = {
     photoCount: number;
     lengthSec: number;
     vidClipId: string | null;
+    /** With a video: the project changed since it was made. Not asked of Video, so a clip deleted there still counts until the project is opened. Null without a video. */
+    videoOutOfDate: boolean | null;
     updatedAt: string;
     /** The project new photos go to. */
     active: boolean;
@@ -121,8 +124,8 @@ export type FlashbackWorkbenchQuery = { checkMusic?: boolean };
 
 export type FlashbackRenderMode = "full" | "draft";
 
-/** `queued` waits for the render before it, `preparing` fetches songs and makes the photo frames, `rendering` runs ffmpeg, `uploading` sends the video to VID. */
-export type FlashbackRenderStatus = "queued" | "preparing" | "rendering" | "uploading" | "done" | "failed";
+/** `queued` waits for the render before it, `preparing` fetches songs and makes the photo frames, `rendering` runs ffmpeg, `uploading` sends the video to VID, `cancelled` was stopped by the user. */
+export type FlashbackRenderStatus = "queued" | "preparing" | "rendering" | "uploading" | "done" | "failed" | "cancelled";
 
 /** A photo that could not be read: its frame is gray in the video. */
 export type FlashbackRenderWarning = { code: "PHOTO_UNREADABLE"; photoId: number };
@@ -137,4 +140,10 @@ export type FlashbackRenderState = {
     /** Set when `state` is `failed`. */
     errorCode?: string;
     warnings?: FlashbackRenderWarning[];
+    /** While `queued`: how many renders run before this one (the running one counts). */
+    ahead?: number;
+    /** While `queued`, for a preview: a full render holds the turn, and the preview goes in at the end of its step (a photo or a chunk). */
+    afterStep?: boolean;
+    /** Cancel was pressed: the render stops after the step it is in. */
+    cancelling?: boolean;
 };

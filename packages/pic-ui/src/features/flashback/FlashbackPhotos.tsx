@@ -1,6 +1,7 @@
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, IconButton } from "@mui/material";
+import { Box } from "@mui/material";
 import { TimelinePhoto } from "@pic/common";
+import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback } from "react";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
@@ -25,6 +26,7 @@ export const FlashbackPhotos = ({
     const [remove] = useRemoveFlashbackPhotoMutation();
     const [add] = useAddFlashbackPhotosMutation();
     const showUndo = useUndo();
+    const portalContainer = usePortalContainerRef();
     /** Takes the photo out; Undo puts it back in the place it had. */
     const takeOut = async (photoId: number) => {
         const before = photos.map((p) => p.id);
@@ -87,10 +89,11 @@ export const FlashbackPhotos = ({
                         >
                             {i + 1}
                         </Box>
-                        <IconButton
+                        <TooltipIconButton
                             className="remove"
                             size="small"
-                            aria-label="Take out of the Flashback"
+                            tooltip="Take out of the Flashback (Ctrl+D)"
+                            tooltipPortal={portalContainer}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 void takeOut(p.id);
@@ -107,7 +110,7 @@ export const FlashbackPhotos = ({
                             }}
                         >
                             <CloseIcon fontSize="small" />
-                        </IconButton>
+                        </TooltipIconButton>
                     </Box>
                 )}
             />

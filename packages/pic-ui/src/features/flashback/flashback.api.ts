@@ -4,6 +4,7 @@ import {
     FlashbackDetail,
     FlashbackMusicSource,
     FlashbackMusicTrack,
+    FlashbackRenderMode,
     FlashbackRenderState,
     FlashbackSettingsRequest,
     FlashbackSong,
@@ -98,6 +99,18 @@ export const flashbackApi = picApi.injectEndpoints({
             query: (id) => ({ url: apiUrl(`flashbacks/${id}`) }),
             providesTags: ["Flashback", "Timeline"],
         }),
+        /** Puts the project back to what the last preview was made from. */
+        restoreFlashbackPreview: builder.mutation<FlashbackDetail, void>({
+            query: () => ({ url: apiUrl(`${WORKBENCH}/restore-preview`), method: "POST" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        /** Stops a waiting or running render; the new state also comes on the WebSocket. */
+        cancelRender: builder.mutation<FlashbackRenderState, { id: number; mode: FlashbackRenderMode }>({
+            query: ({ id, mode }) => ({
+                url: apiUrl(`flashbacks/${id}/${mode === "draft" ? "preview" : "render"}/cancel`),
+                method: "POST",
+            }),
+        }),
         getFlashbacks: builder.query<FlashbackSummary[], void>({
             query: () => ({ url: apiUrl("flashbacks") }),
             providesTags: ["Flashback", "Timeline"], // the covers
@@ -128,6 +141,8 @@ export const flashbackApi = picApi.injectEndpoints({
 });
 
 export const {
+    useRestoreFlashbackPreviewMutation,
+    useCancelRenderMutation,
     useGetFlashbackQuery,
     useGetWorkbenchQuery,
     useLazyCheckWorkbenchMusicQuery,

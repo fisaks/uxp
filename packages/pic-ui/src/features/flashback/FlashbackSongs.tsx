@@ -16,6 +16,16 @@ export const FlashbackSongs = ({ songs }: { songs: FlashbackSong[] }) => {
     const [remove] = useRemoveFlashbackSongMutation();
     const [order] = useOrderFlashbackSongsMutation();
     const showUndo = useUndo();
+    /** Takes the song out; Undo puts it back in the place it had. */
+    const takeOut = async (song: FlashbackSong) => {
+        const before = songs.map(({ source, id }) => ({ source, id }));
+        await remove({ source: song.source, id: song.id }).unwrap();
+        showUndo("Song taken out", async () => {
+            const { source, id, title, artist, durationSec, gainDb } = song;
+            await add({ source, id, title, artist, durationSec, gainDb }).unwrap();
+            await order(before).unwrap();
+        });
+    };
     return (
         <Box>
             <Box sx={{ display: "flex", alignItems: "center", mb: 0.5 }}>
@@ -45,7 +55,7 @@ export const FlashbackSongs = ({ songs }: { songs: FlashbackSong[] }) => {
                 onItemKey={(e, s) => {
                     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
                         e.preventDefault(); // the browser would bookmark the page
-                        void remove({ source: s.source, id: s.id });
+                        void takeOut(s);
                     }
                 }}
                 renderItem={(s) => (
@@ -60,11 +70,7 @@ export const FlashbackSongs = ({ songs }: { songs: FlashbackSong[] }) => {
                             </Typography>
                         </Box>
                         {s.missing && <Chip size="small" color="error" label="Missing" />}
-                        <IconButton
-                            size="small"
-                            aria-label={`Take out ${s.title}`}
-                            onClick={() => void remove({ source: s.source, id: s.id })}
-                        >
+                        <IconButton size="small" aria-label={`Take out ${s.title}`} onClick={() => void takeOut(s)}>
                             <CloseIcon fontSize="small" />
                         </IconButton>
                     </Box>

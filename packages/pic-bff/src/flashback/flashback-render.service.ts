@@ -44,13 +44,18 @@ type Job = {
     photos: PhotoEntity[];
     hash: string;
     state: FlashbackRenderState;
+    /** The user pressed Cancel: the render stops at its next step (the next photo frame or chunk); a running ffmpeg is left to finish its chunk. */
+    cancelled?: boolean;
 };
 
 const failure = (code: keyof typeof ErrorCodes, message: string): AppErrorV2 => new AppErrorV2({ code, message });
 
 class FlashbackRenderService {
     private queue: Job[] = [];
+    /** The job that holds the turn: a full render stays it while a draft runs in a pause. */
     private current: Job | undefined;
+    /** The job doing work right now (the draft in such a pause). */
+    private running: Job | undefined;
     private child: ChildProcess | undefined;
     /** The latest state of each render with the user it belongs to: only that user is told. */
     private states = new Map<string, { userId: string; state: FlashbackRenderState }>();
@@ -73,8 +78,38 @@ class FlashbackRenderService {
         this.queue = this.queue.filter((j) => !(j.flashbackId === fb.id && j.mode === mode));
         this.queue.push(job);
         this.publish(job, state);
+        this.refreshWaiting();
         void this.pump();
+        return job.state;
+    }
+
+    /**
+     * Stops a render of the user: one that waits is dropped at once, one that runs stops after the step it is in (the chunk
+     * ffmpeg is making is finished, nothing is killed) and its files are removed. Not while the video is being sent to VID: that is nearly done.
+     */
+    cancel(userId: string, flashbackId: number, mode: FlashbackRenderMode): FlashbackRenderState {
+        const same = (j: Job | undefined): j is Job => !!j && j.userId === userId && j.flashbackId === flashbackId && j.mode === mode;
+        const waiting = this.queue.find(same);
+        if (waiting) {
+            this.queue = this.queue.filter((j) => j !== waiting);
+            this.refreshWaiting();
+            const state: FlashbackRenderState = { ...waiting.state, state: "cancelled", percent: 0 };
+            this.publish(waiting, state);
+            return state;
+        }
+        const job = [this.running, this.current].find(same);
+        if (!job) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "No render of this kind is waiting or running" });
+        if (job.state.state === "uploading") {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The video is already being sent to Video" });
+        }
+        job.cancelled = true;
+        const state: FlashbackRenderState = { ...job.state, cancelling: true };
+        this.publish(job, state);
         return state;
+    }
+
+    private checkCancelled(job: Job): void {
+        if (job.cancelled) throw failure(ErrorCodes.INVALID_STATE, "Cancelled");
     }
 
     /** Kills the running ffmpeg (the server is stopping); the scratch folder goes at the next start. */
@@ -89,7 +124,7 @@ class FlashbackRenderService {
         const root = picConfig.renderDir;
         const limit = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
         for (const name of await readdir(root).catch(() => [] as string[])) {
-            if (/^\d+$/.test(name)) await rm(path.join(root, name), { recursive: true, force: true });
+            if (/^\d+-(draft|full)$/.test(name)) await rm(path.join(root, name), { recursive: true, force: true });
         }
         for (const folder of ["preview", "full", "music"]) {
             const dir = path.join(root, folder);
@@ -104,12 +139,22 @@ class FlashbackRenderService {
     private publish(job: Job, state: FlashbackRenderState): void {
         job.state = state;
         this.states.set(`${job.flashbackId}/${job.mode}`, { userId: job.userId, state });
-        PicServerWebSocketManager.getInstance().broadcastToUsers([job.userId], { action: "flashback_render", success: true, payload: state });
+        PicServerWebSocketManager.getInstance().broadcastToUsers([job.userId], {
+            action: "flashback_render",
+            success: true,
+            payload: state,
+        });
     }
 
     private update(job: Job, change: Partial<FlashbackRenderState>): void {
         const next = { ...job.state, ...change };
-        if (next.state === job.state.state && Math.floor(next.percent) === Math.floor(job.state.percent) && !change.errorCode && !change.warnings) return;
+        if (
+            next.state === job.state.state &&
+            Math.floor(next.percent) === Math.floor(job.state.percent) &&
+            !change.errorCode &&
+            !change.warnings
+        )
+            return;
         this.publish(job, next);
     }
 
@@ -118,22 +163,84 @@ class FlashbackRenderService {
         const job = this.queue.shift();
         if (!job) return;
         this.current = job;
+        this.refreshWaiting();
         try {
-            const warnings = await this.run(job);
-            this.update(job, { state: "done", percent: 100, ...(warnings.length ? { warnings } : {}) });
-        } catch (error) {
-            AppLogger.error(undefined, { message: `[Flashback] The ${job.mode} render of ${job.flashbackId} failed`, error });
-            const code = (error as { code?: string }).code;
-            this.update(job, { state: "failed", errorCode: typeof code === "string" ? code : ErrorCodes.INTERNAL_SERVER_ERROR });
+            await this.execute(job);
         } finally {
             this.current = undefined;
             void this.pump();
         }
     }
 
+    /** Runs one render and publishes how it ended. Never throws. */
+    private async execute(job: Job): Promise<void> {
+        const before = this.running;
+        this.running = job;
+        try {
+            const warnings = await this.run(job);
+            this.update(job, { state: "done", percent: 100, ...(warnings.length ? { warnings } : {}) });
+        } catch (error) {
+            if (job.cancelled) {
+                this.publish(job, { ...job.state, state: "cancelled", percent: 0, cancelling: false });
+                return;
+            }
+            AppLogger.error(undefined, { message: `[Flashback] The ${job.mode} render of ${job.flashbackId} failed`, error });
+            const code = (error as { code?: string }).code;
+            this.update(job, { state: "failed", errorCode: typeof code === "string" ? code : ErrorCodes.INTERNAL_SERVER_ERROR });
+        } finally {
+            this.running = before;
+            this.refreshWaiting();
+        }
+    }
+
+    /**
+     * A full render calls this between its steps (a photo, a chunk): drafts that wait (about 10 s each) go first, so a preview does not wait
+     * minutes behind a long render. Nothing is stopped; the full render goes on from the next step.
+     */
+    private async letDraftsGo(job: Job): Promise<void> {
+        if (job.mode !== "full") return;
+        for (let draft = this.takeDraft(); draft && !this.stopped; draft = this.takeDraft()) await this.execute(draft);
+        this.checkCancelled(job);
+    }
+
+    private takeDraft(): Job | undefined {
+        const index = this.queue.findIndex((j) => j.mode === "draft");
+        const draft = index === -1 ? undefined : this.queue.splice(index, 1)[0];
+        this.refreshWaiting();
+        return draft;
+    }
+
+    /**
+     * Tells each waiting render its place: the renders that run before it. A preview goes before the full renders, so it only counts other
+     * previews, and while a full render holds the turn it waits for the end of that render's step (`afterStep`).
+     */
+    private refreshWaiting(): void {
+        const holder = this.current;
+        const drafts = this.queue.filter((j) => j.mode === "draft");
+        this.queue.forEach((job, index) => {
+            let ahead: number;
+            let afterStep = false;
+            if (job.mode === "draft") {
+                // A draft that holds the turn, or one running in a pause of a full render, is ahead of this one.
+                ahead = (holder?.mode === "draft" ? 1 : 0) + (this.running && this.running !== holder ? 1 : 0) + drafts.indexOf(job);
+                afterStep = holder?.mode === "full" && this.running === holder;
+            } else {
+                ahead =
+                    (holder ? 1 : 0) +
+                    (this.running && this.running !== holder ? 1 : 0) +
+                    drafts.length +
+                    this.queue.slice(0, index).filter((j) => j.mode === "full").length;
+            }
+            if (job.state.state === "queued" && (job.state.ahead !== ahead || !!job.state.afterStep !== afterStep)) {
+                this.publish(job, { ...job.state, ahead, afterStep });
+            }
+        });
+    }
+
     private async run(job: Job): Promise<FlashbackRenderWarning[]> {
         const { fb, photos, mode } = job;
-        const scratch = path.join(picConfig.renderDir, String(job.flashbackId));
+        // One folder per render: a draft that runs in a pause of a full render of the same project must not touch its chunks.
+        const scratch = path.join(picConfig.renderDir, `${job.flashbackId}-${mode}`);
         const out = outputPath(job.flashbackId, mode);
         try {
             this.update(job, { state: "preparing", percent: 0 });
@@ -157,6 +264,8 @@ class FlashbackRenderService {
             const warnings: FlashbackRenderWarning[] = [];
             for (const [i, image] of plan.images.entries()) {
                 if (this.stopped) throw failure(ErrorCodes.DISCONNECTED, "The server is stopping");
+                await this.letDraftsGo(job);
+                this.checkCancelled(job);
                 if (!(await this.makeFrame(photos[i], image, plan))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: photos[i].id });
                 this.update(job, { percent: ((i + 1) / plan.images.length) * PREPARE_SHARE });
             }
@@ -166,10 +275,15 @@ class FlashbackRenderService {
             let done = 0;
             for (const [i, run] of [...plan.chunks, plan.final].entries()) {
                 const weight = i < plan.chunks.length ? 1 : FINAL_WEIGHT;
+                await this.letDraftsGo(job);
+                this.checkCancelled(job);
                 const base = done;
-                await this.ffmpeg(run, (frame) => this.update(job, { percent: PREPARE_SHARE + ((100 - PREPARE_SHARE) * (base + frame * weight)) / total }));
+                await this.ffmpeg(run, (frame) =>
+                    this.update(job, { percent: PREPARE_SHARE + ((100 - PREPARE_SHARE) * (base + frame * weight)) / total })
+                );
                 done += run.frames * weight;
             }
+            this.checkCancelled(job);
             await rename(`${out}.tmp.mp4`, out);
             if (mode === "full") await this.upload(job, out, timing.slotSec);
             else await this.storeHash(job);
@@ -191,7 +305,9 @@ class FlashbackRenderService {
         this.update(job, { state: "uploading", percent: 0 });
         const days = photos.map((p) => p.takenAt.toISODate()!).sort();
         const first = photos[0].takenAt.toISODate()!;
-        const title = fb.name?.trim() || (days[0] === days[days.length - 1] ? `Flashback ${days[0]}` : `Flashback ${days[0]} - ${days[days.length - 1]}`);
+        const title =
+            fb.name?.trim() ||
+            (days[0] === days[days.length - 1] ? `Flashback ${days[0]}` : `Flashback ${days[0]} - ${days[days.length - 1]}`);
         const clipId = await vidClient.upload({
             file,
             user: job.username,
@@ -203,17 +319,35 @@ class FlashbackRenderService {
         // The poster is the middle of the first photo's slot.
         await vidClient.setPoster(clipId, slotSec / 2);
         const old = (await runBackgroundTask(AppDataSource, () => flashbackRepo().findOneBy({ id: job.flashbackId })))?.vidClipId;
-        await runBackgroundTask(AppDataSource, () => flashbackRepo().update({ id: job.flashbackId }, { vidClipId: clipId, renderedSettingsHash: job.hash }));
+        await runBackgroundTask(AppDataSource, () =>
+            flashbackRepo().update({ id: job.flashbackId }, { vidClipId: clipId, renderedSettingsHash: job.hash })
+        );
         if (old && old !== clipId) {
             await vidClient.deleteClip(old).catch((error) => {
                 // Already gone is fine; anything else leaves one old clip in VID, which the user can delete there.
-                if ((error as { code?: string }).code !== ErrorCodes.NOT_FOUND) AppLogger.warn(undefined, { message: `[Flashback] The old clip ${old} could not be deleted in VID`, error });
+                if ((error as { code?: string }).code !== ErrorCodes.NOT_FOUND)
+                    AppLogger.warn(undefined, { message: `[Flashback] The old clip ${old} could not be deleted in VID`, error });
             });
         }
     }
 
     private async storeHash(job: Job): Promise<void> {
-        await runBackgroundTask(AppDataSource, () => flashbackRepo().update({ id: job.flashbackId }, { previewSettingsHash: job.hash }));
+        await runBackgroundTask(AppDataSource, () =>
+            flashbackRepo().update(
+                { id: job.flashbackId },
+                {
+                    previewSettingsHash: job.hash,
+                    // The project as the render took it (the job holds a copy), not as it is when the render ends.
+                    previewSnapshot: {
+                        photoIds: job.photos.map((p) => p.id),
+                        songs: job.fb.songs,
+                        slotSec: job.fb.slotSec,
+                        seed: job.fb.seed,
+                        outputHeight: job.fb.outputHeight,
+                    },
+                }
+            )
+        );
     }
 
     private isPortrait(photo: PhotoEntity): boolean {
@@ -238,7 +372,15 @@ class FlashbackRenderService {
     }
 
     private async probeDuration(file: string): Promise<number> {
-        const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file]);
+        const { stdout } = await execFileAsync("ffprobe", [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+            file,
+        ]);
         const sec = Number(stdout.trim());
         if (!(sec > 0)) throw failure(ErrorCodes.UNPROCESSABLE, "A song could not be read");
         return sec;
@@ -253,7 +395,9 @@ class FlashbackRenderService {
             return true;
         } catch (error) {
             AppLogger.warn(undefined, { message: `[Flashback] The photo ${photo.id} could not be read, its frame is gray`, error });
-            await sharp({ create: { width: image.maxWidth, height: image.maxHeight, channels: 3, background: "#444444" } }).jpeg().toFile(image.file);
+            await sharp({ create: { width: image.maxWidth, height: image.maxHeight, channels: 3, background: "#444444" } })
+                .jpeg()
+                .toFile(image.file);
             return false;
         }
     }
@@ -272,16 +416,26 @@ class FlashbackRenderService {
         const w = Math.max(2, Math.floor(crop.w / 2) * 2);
         const h = Math.max(2, Math.floor(crop.h / 2) * 2);
         await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
-            .extract({ left: Math.floor((info.width - w) / 2), top: Math.floor((info.height - h) / 2), width: Math.min(w, info.width), height: Math.min(h, info.height) })
+            .extract({
+                left: Math.floor((info.width - w) / 2),
+                top: Math.floor((info.height - h) / 2),
+                width: Math.min(w, info.width),
+                height: Math.min(h, info.height),
+            })
             .jpeg({ quality: 92 })
             .toFile(image.file);
     }
 
     /** The photo upright on a blurred, darker copy of itself. The canvas is bigger than the frame, the video pans over it. */
     private async portraitCanvas(original: string, photo: PhotoEntity, image: FrameImage): Promise<void> {
-        const { data, info } = await (await render(original, photo, image.maxHeight)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        const { data, info } = await (await render(original, photo, image.maxHeight))
+            .removeAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true });
         const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
-        const foreground = await sharp(data, raw).resize({ width: image.maxWidth, height: image.maxHeight, fit: "inside", withoutEnlargement: true }).toBuffer({ resolveWithObject: true });
+        const foreground = await sharp(data, raw)
+            .resize({ width: image.maxWidth, height: image.maxHeight, fit: "inside", withoutEnlargement: true })
+            .toBuffer({ resolveWithObject: true });
         const background = await sharp(data, raw)
             .resize(image.maxWidth, image.maxHeight, { fit: "cover" })
             .blur(Math.max(1, image.maxWidth / 64))
@@ -289,7 +443,14 @@ class FlashbackRenderService {
             .jpeg({ quality: 95 })
             .toBuffer();
         await sharp(background)
-            .composite([{ input: foreground.data, raw: { width: foreground.info.width, height: foreground.info.height, channels: foreground.info.channels }, left: Math.round((image.maxWidth - foreground.info.width) / 2), top: Math.round((image.maxHeight - foreground.info.height) / 2) }])
+            .composite([
+                {
+                    input: foreground.data,
+                    raw: { width: foreground.info.width, height: foreground.info.height, channels: foreground.info.channels },
+                    left: Math.round((image.maxWidth - foreground.info.width) / 2),
+                    top: Math.round((image.maxHeight - foreground.info.height) / 2),
+                },
+            ])
             .jpeg({ quality: 90 })
             .toFile(image.file);
     }

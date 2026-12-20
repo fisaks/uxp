@@ -12,16 +12,22 @@ import {
     Link,
     Radio,
     RadioGroup,
+    Tooltip,
     ToggleButton,
     ToggleButtonGroup,
     Typography,
 } from "@mui/material";
 import { FlashbackDetail, FlashbackOutputHeight, FlashbackRenderMode, FlashbackRenderState } from "@pic/common";
-import { usePortalContainerRef } from "@uxp/ui-lib";
+import { ConfirmDialog, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
 import { useAppDispatch, useAppSelector } from "../../hooks";
-import { useRenderWorkbenchMutation, useUpdateFlashbackSettingsMutation } from "./flashback.api";
+import {
+    useCancelRenderMutation,
+    useRenderWorkbenchMutation,
+    useRestoreFlashbackPreviewMutation,
+    useUpdateFlashbackSettingsMutation,
+} from "./flashback.api";
 import { errorCodeOf, openVidClip } from "./flashback.util";
 import { renderStatesReceived, selectRender } from "./flashbackSlice";
 
@@ -32,6 +38,7 @@ const STATE_LABEL: Record<FlashbackRenderState["state"], string> = {
     uploading: "Sending the video to Video",
     done: "Done",
     failed: "Failed",
+    cancelled: "Cancelled",
 };
 
 const FOUR_K_LONG_SIDE = 3840;
@@ -40,7 +47,7 @@ const FOUR_K_LONG_SIDE = 3840;
 const DRAFT_WIDTH = 640;
 const ENLARGE = [1, 1.5, 2];
 
-const busy = (s?: FlashbackRenderState) => !!s && s.state !== "done" && s.state !== "failed";
+const busy = (s?: FlashbackRenderState) => !!s && s.state !== "done" && s.state !== "failed" && s.state !== "cancelled";
 
 /** The draft in a dialog at a chosen size. It carries on from where the small player was. */
 const PreviewDialog = ({ src, start, onClose }: { src: string; start: { time: number; playing: boolean }; onClose: () => void }) => {
@@ -84,18 +91,39 @@ const PreviewDialog = ({ src, start, onClose }: { src: string; start: { time: nu
     );
 };
 
-const Progress = ({ s }: { s: FlashbackRenderState }) => (
+/** The state in words; a render that waits says how many are before it. */
+const waitingText = (s: FlashbackRenderState): string => {
+    if (s.state !== "queued") return STATE_LABEL[s.state];
+    if (s.ahead) return `Waiting: ${s.ahead} ${s.ahead === 1 ? "render" : "renders"} ahead`;
+    if (s.afterStep) return "Waiting for the current step of another render";
+    return STATE_LABEL.queued;
+};
+
+const Progress = ({ s, onCancel }: { s: FlashbackRenderState; onCancel: () => void }) => (
     <Box>
-        <Typography variant="caption" color="text.secondary">
-            {STATE_LABEL[s.state]}
-            {(s.state === "rendering" || s.state === "uploading") && ` ${Math.round(s.percent)} %`}
-        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+                {s.cancelling ? "Cancelling after this step…" : waitingText(s)}
+                {!s.cancelling && (s.state === "rendering" || s.state === "uploading") && ` ${Math.round(s.percent)} %`}
+            </Typography>
+            {/* Not while the video is being sent to Video: that is nearly done. */}
+            {s.state !== "uploading" && !s.cancelling && (
+                <Button size="small" color="inherit" onClick={onCancel}>
+                    Cancel
+                </Button>
+            )}
+        </Box>
         <LinearProgress variant={s.state === "rendering" || s.state === "uploading" ? "determinate" : "indeterminate"} value={s.percent} />
     </Box>
 );
 
 const Outcome = ({ s }: { s: FlashbackRenderState }) => (
     <>
+        {s.state === "cancelled" && (
+            <Typography variant="caption" color="text.secondary">
+                Cancelled
+            </Typography>
+        )}
         {s.state === "failed" && <Alert severity="error">The render failed{s.errorCode ? ` (${s.errorCode})` : ""}</Alert>}
         {s.state === "done" && !!s.warnings?.length && (
             <Alert severity="warning">{s.warnings.length} photo(s) could not be read; their frame is gray.</Alert>
@@ -133,6 +161,14 @@ export const FlashbackRenderPanel = ({ detail, shortcuts }: { detail: FlashbackD
         if (draft?.state === "done") setStamp(Date.now());
     }, [draft?.state]);
 
+    const [restore] = useRestoreFlashbackPreviewMutation();
+    const [restoring, setRestoring] = useState(false);
+    const [cancel] = useCancelRenderMutation();
+    const stop = (mode: FlashbackRenderMode) =>
+        void cancel({ id: detail.id, mode })
+            .unwrap()
+            .then((state) => dispatch(renderStatesReceived([state])))
+            .catch((e) => setError(errorCodeOf(e) ?? "ERROR"));
     const begin = async (mode: FlashbackRenderMode) => {
         setError(undefined);
         try {
@@ -183,17 +219,36 @@ export const FlashbackRenderPanel = ({ detail, shortcuts }: { detail: FlashbackD
                 </Alert>
             )}
             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-                <Button variant="outlined" disabled={noPhotos || busy(draft)} onClick={() => void begin("draft")}>
-                    Preview
-                </Button>
-                <Button variant="contained" disabled={noPhotos || busy(full)} onClick={openRender}>
-                    Render…
-                </Button>
+                {/* The span lets the tooltip show on a disabled button too. */}
+                <Tooltip title="Shortcut: P" slotProps={{ popper: { container: portalContainer.current } }}>
+                    <span>
+                        <Button variant="outlined" disabled={noPhotos || busy(draft)} onClick={() => void begin("draft")}>
+                            Preview
+                        </Button>
+                    </span>
+                </Tooltip>
+                <Tooltip title="Shortcut: Shift+R" slotProps={{ popper: { container: portalContainer.current } }}>
+                    <span>
+                        <Button variant="contained" disabled={noPhotos || busy(full)} onClick={openRender}>
+                            Render…
+                        </Button>
+                    </span>
+                </Tooltip>
                 {detail.preview.available && detail.preview.outOfDate && (
                     <Chip size="small" color="warning" label="Preview is out of date" />
                 )}
+                {detail.preview.restorable && (
+                    <Tooltip
+                        title="Puts the photos, music, seconds per photo and effects back to what the preview was made from"
+                        slotProps={{ popper: { container: portalContainer.current } }}
+                    >
+                        <Button size="small" color="inherit" onClick={() => setRestoring(true)}>
+                            Undo changes
+                        </Button>
+                    </Tooltip>
+                )}
             </Box>
-            {draft && busy(draft) && <Progress s={draft} />}
+            {draft && busy(draft) && <Progress s={draft} onCancel={() => stop("draft")} />}
             {draft && <Outcome s={draft} />}
             {detail.preview.available && (
                 <>
@@ -220,7 +275,7 @@ export const FlashbackRenderPanel = ({ detail, shortcuts }: { detail: FlashbackD
                     {enlarged && <PreviewDialog src={previewSrc} start={enlarged} onClose={() => setEnlarged(null)} />}
                 </>
             )}
-            {full && busy(full) && <Progress s={full} />}
+            {full && busy(full) && <Progress s={full} onCancel={() => stop("full")} />}
             {full && <Outcome s={full} />}
             {detail.video && (
                 <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
@@ -272,6 +327,19 @@ export const FlashbackRenderPanel = ({ detail, shortcuts }: { detail: FlashbackD
                     </Button>
                 </DialogActions>
             </Dialog>
+            <ConfirmDialog
+                open={restoring}
+                title="Undo changes"
+                confirmText="Go back to what the last preview was made from? The changes since then are thrown away: photos and their order, music, seconds per photo, effects and quality."
+                btnConfirm="Undo changes"
+                onCancel={() => setRestoring(false)}
+                onConfirm={() => {
+                    setRestoring(false);
+                    void restore()
+                        .unwrap()
+                        .catch((e) => setError(errorCodeOf(e) ?? "ERROR"));
+                }}
+            />
         </Box>
     );
 };

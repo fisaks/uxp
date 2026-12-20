@@ -110,6 +110,13 @@ export class FlashbackController {
         return flashbackService.rename(userOf(req), req.params.id, req.body.name);
     }
 
+    /** Puts the project back to what the last preview was made from ("Undo changes"). */
+    @Route("post", "/flashback/workbench/restore-preview", { authenticate: true })
+    @UseQueryRunner({ transactional: true })
+    async restorePreview(req: FastifyRequest): Promise<FlashbackDetail> {
+        return flashbackService.restorePreview(userOf(req));
+    }
+
     @Route("post", "/flashback/workbench/clear", { authenticate: true })
     @UseQueryRunner({ transactional: true })
     async clear(req: FastifyRequest): Promise<FlashbackDetail> {
@@ -177,6 +184,17 @@ export class FlashbackController {
     @UseQueryRunner()
     async preview(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
         return flashbackRenderService.enqueue(userOf(req), nameOf(req), req.params.id, "draft");
+    }
+
+    /** Stops a waiting or running render (`render`: the full video) of the project. */
+    @Route("post", "/flashbacks/:id/render/cancel", { authenticate: true, schema: FlashbackIdParamsSchema })
+    async cancelRender(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
+        return flashbackRenderService.cancel(userOf(req), req.params.id, "full");
+    }
+
+    @Route("post", "/flashbacks/:id/preview/cancel", { authenticate: true, schema: FlashbackIdParamsSchema })
+    async cancelPreview(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
+        return flashbackRenderService.cancel(userOf(req), req.params.id, "draft");
     }
 
     /**

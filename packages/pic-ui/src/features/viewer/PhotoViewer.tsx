@@ -1065,8 +1065,11 @@ const ViewerFrame = ({
                         sx={{
                             position: "absolute",
                             bottom: 24,
-                            left: "50%",
-                            transform: "translateX(-50%)",
+                            // Centred with auto margins: with left: 50% the bar could only be as wide as half the screen and wrapped on a desktop too.
+                            left: 0,
+                            right: 0,
+                            mx: "auto",
+                            width: "fit-content",
                             maxWidth: "92%",
                             flexWrap: "wrap",
                             justifyContent: "center",

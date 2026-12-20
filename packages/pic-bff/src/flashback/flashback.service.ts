@@ -25,7 +25,8 @@ import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 
-const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such Flashback", params: { resource: "flashback" } });
+const notFound = () =>
+    new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such Flashback", params: { resource: "flashback" } });
 
 const newSeed = (): number => randomInt(0, 2 ** 32);
 
@@ -38,7 +39,17 @@ class FlashbackService {
 
     private async createEmpty(userId: string, name?: string): Promise<FlashbackEntity> {
         const day = DateTime.now().toISODate();
-        return flashbackRepo().save(new FlashbackEntity({ createdBy: userId, active: true, name: name?.trim() || `Flashback ${day}`, slotSec: null, seed: newSeed(), songs: [], outputHeight: 1080 }));
+        return flashbackRepo().save(
+            new FlashbackEntity({
+                createdBy: userId,
+                active: true,
+                name: name?.trim() || `Flashback ${day}`,
+                slotSec: null,
+                seed: newSeed(),
+                songs: [],
+                outputHeight: 1080,
+            })
+        );
     }
 
     /** The user's active project; an empty one is made on the first call (and after the active one was deleted). */
@@ -106,7 +117,14 @@ class FlashbackService {
 
     /** What a render of the project would be made from now. */
     hashOf(fb: FlashbackEntity, photos: PhotoEntity[], mode: FlashbackRenderMode): string {
-        return settingsHash({ mode, photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256 })), songs: fb.songs, slotSec: fb.slotSec, seed: fb.seed, outputHeight: fb.outputHeight });
+        return settingsHash({
+            mode,
+            photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256 })),
+            songs: fb.songs,
+            slotSec: fb.slotSec,
+            seed: fb.seed,
+            outputHeight: fb.outputHeight,
+        });
     }
 
     /**
@@ -131,7 +149,8 @@ class FlashbackService {
 
     private async previewInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackPreviewInfo> {
         const available = fb.previewSettingsHash !== null && (await fileExists(outputPath(fb.id, "draft")));
-        return { available, outOfDate: available && fb.previewSettingsHash !== this.hashOf(fb, photos, "draft") };
+        const outOfDate = available && fb.previewSettingsHash !== this.hashOf(fb, photos, "draft");
+        return { available, outOfDate, restorable: outOfDate && fb.previewSnapshot !== null };
     }
 
     /** The project (the user's workbench when `id` is null) and its photos as they are now, for a render. */
@@ -162,7 +181,13 @@ class FlashbackService {
             await flashbackPhotoRepo().insert(fresh.map((photoId, i) => ({ flashbackId: fb.id, photoId, position: nextPosition + i })));
             await this.touch(fb.id);
         }
-        return { flashbackName: fb.name ?? "Flashback", added: fresh.length, skipped, alreadyThere: photos.length - fresh.length, addedPhotoIds: fresh };
+        return {
+            flashbackName: fb.name ?? "Flashback",
+            added: fresh.length,
+            skipped,
+            alreadyThere: photos.length - fresh.length,
+            addedPhotoIds: fresh,
+        };
     }
 
     async removePhoto(userId: string, photoId: number): Promise<void> {
@@ -178,12 +203,17 @@ class FlashbackService {
         if (live.size !== photoIds.length || photoIds.some((id) => !live.has(id))) {
             throw new AppErrorV2({ code: ErrorCodes.CONFLICT, message: "The photo list changed, reload and try again" });
         }
-        const trashed = (await flashbackPhotoRepo().find({ select: { photoId: true }, where: { flashbackId: fb.id } })).map((r) => r.photoId).filter((id) => !live.has(id));
+        const trashed = (await flashbackPhotoRepo().find({ select: { photoId: true }, where: { flashbackId: fb.id } }))
+            .map((r) => r.photoId)
+            .filter((id) => !live.has(id));
         const all = [...photoIds, ...trashed];
         if (all.length) {
             const cases = all.map(() => "WHEN ? THEN ?").join(" ");
             const params = [...all.flatMap((id, i) => [id, i]), fb.id, ...all];
-            await flashbackPhotoRepo().query(`UPDATE \`flashback_photos\` SET \`position\` = CASE \`photoId\` ${cases} END WHERE \`flashbackId\` = ? AND \`photoId\` IN (${all.map(() => "?").join(",")})`, params);
+            await flashbackPhotoRepo().query(
+                `UPDATE \`flashback_photos\` SET \`position\` = CASE \`photoId\` ${cases} END WHERE \`flashbackId\` = ? AND \`photoId\` IN (${all.map(() => "?").join(",")})`,
+                params
+            );
         }
         await this.touch(fb.id);
     }
@@ -225,6 +255,27 @@ class FlashbackService {
         await flashbackRepo().update({ id: fb.id }, { songs: keys.map((k) => byKey.get(songKey(k))!) });
     }
 
+    /**
+     * Puts the active project back to what its last preview was made from: photos in that order, songs, seconds per photo, effects and resolution.
+     * Photos that are gone or in the trash since are left out.
+     */
+    async restorePreview(userId: string): Promise<FlashbackDetail> {
+        const fb = await this.getOpen(userId);
+        const snapshot = fb.previewSnapshot;
+        if (!snapshot) throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no preview to go back to" });
+        const alive = new Set((await photoRepo().find({ select: { id: true }, where: { id: In(snapshot.photoIds) } })).map((p) => p.id));
+        const photoIds = snapshot.photoIds.filter((id) => alive.has(id));
+        await flashbackPhotoRepo().delete({ flashbackId: fb.id });
+        if (photoIds.length)
+            await flashbackPhotoRepo().insert(photoIds.map((photoId, position) => ({ flashbackId: fb.id, photoId, position })));
+        await flashbackRepo().update(
+            { id: fb.id },
+            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, outputHeight: snapshot.outputHeight }
+        );
+        await this.touch(fb.id);
+        return this.getFlashback(userId, fb.id);
+    }
+
     /** Gives a project a name. */
     async rename(userId: string, id: number, name: string): Promise<FlashbackDetail> {
         const fb = await this.findOwn(userId, id);
@@ -240,9 +291,9 @@ class FlashbackService {
         return this.getFlashback(userId, fb.id);
     }
 
-    /** The projects of the user, newest change first. */
+    /** The projects of the user by name, so the order stays put while they are edited (as for albums). */
     async list(userId: string): Promise<FlashbackSummary[]> {
-        const all = await flashbackRepo().find({ where: { createdBy: userId }, order: { updatedAt: "DESC", id: "DESC" } });
+        const all = await flashbackRepo().find({ where: { createdBy: userId }, order: { name: "ASC", id: "ASC" } });
         if (!all.length) return [];
         const rows: { flashbackId: number; count: string; first: number }[] = await photoRepo()
             .createQueryBuilder("p")
@@ -262,11 +313,26 @@ class FlashbackService {
         }
         const coverPhotos = coverIds.size ? await photoRepo().find({ where: { id: In([...coverIds.values()]) } }) : [];
         const covers = new Map(coverPhotos.map((p) => [p.id, p]));
+        // Only projects with a video need their photos for the fingerprint.
+        const outOfDate = new Map<number, boolean>();
+        for (const fb of all.filter((f) => f.vidClipId)) {
+            outOfDate.set(fb.id, fb.renderedSettingsHash !== this.hashOf(fb, await this.livePhotos(fb.id), "full"));
+        }
         return all.map((fb) => {
             const photoCount = counts.get(fb.id) ?? 0;
             const cover = covers.get(coverIds.get(fb.id) ?? 0);
             const { lengthSec } = computeTiming({ photoCount, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
-            return { id: fb.id, name: fb.name, photoCount, lengthSec, vidClipId: fb.vidClipId, updatedAt: fb.updatedAt.toISO()!, active: fb.active, cover: cover ? toTimelinePhoto(cover) : null };
+            return {
+                id: fb.id,
+                name: fb.name,
+                photoCount,
+                lengthSec,
+                vidClipId: fb.vidClipId,
+                videoOutOfDate: outOfDate.get(fb.id) ?? null,
+                updatedAt: fb.updatedAt.toISO()!,
+                active: fb.active,
+                cover: cover ? toTimelinePhoto(cover) : null,
+            };
         });
     }
 
@@ -295,12 +361,20 @@ class FlashbackService {
                 name: `${source.name ?? "Flashback"} (copy)`.slice(0, 200),
                 slotSec: source.slotSec,
                 seed: source.seed,
-                songs: source.songs.map(({ source: from, id: songId, title, artist, durationSec, gainDb }) => ({ source: from, id: songId, title, artist, durationSec, gainDb })),
+                songs: source.songs.map(({ source: from, id: songId, title, artist, durationSec, gainDb }) => ({
+                    source: from,
+                    id: songId,
+                    title,
+                    artist,
+                    durationSec,
+                    gainDb,
+                })),
                 outputHeight: source.outputHeight,
             })
         );
         const rows = await flashbackPhotoRepo().find({ where: { flashbackId: source.id }, order: { position: "ASC" } });
-        if (rows.length) await flashbackPhotoRepo().insert(rows.map((r) => ({ flashbackId: copy.id, photoId: r.photoId, position: r.position })));
+        if (rows.length)
+            await flashbackPhotoRepo().insert(rows.map((r) => ({ flashbackId: copy.id, photoId: r.photoId, position: r.position })));
         return this.getFlashback(userId, copy.id);
     }
 

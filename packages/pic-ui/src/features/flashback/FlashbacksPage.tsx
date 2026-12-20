@@ -131,6 +131,16 @@ export const FlashbacksPage = () => {
                                 <Typography variant="caption" color="text.secondary">
                                     {f.photoCount} photos · {formatDuration(f.lengthSec)}
                                 </Typography>
+                                {f.vidClipId && (
+                                    <Box sx={{ mt: 0.5 }}>
+                                        <Chip
+                                            size="small"
+                                            variant="outlined"
+                                            color={f.videoOutOfDate ? "warning" : "default"}
+                                            label={f.videoOutOfDate ? "Video out of date" : "Video"}
+                                        />
+                                    </Box>
+                                )}
                             </CardContent>
                         </CardActionArea>
                         {f.active && (
