@@ -3,6 +3,7 @@ import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
 import { useGetAlbumsQuery, useGetTagsQuery } from "../timeline/timeline.api";
+import { useGetFlashbacksQuery } from "../flashback/flashback.api";
 import { selectHighlightItems } from "./highlightSelectors";
 import { highlightAdded, highlightCleared, highlightColorSet, highlightRemoved, HighlightKind, HIGHLIGHT_PALETTE } from "./highlightSlice";
 
@@ -38,6 +39,7 @@ export const HighlightDialog = ({ onClose }: { onClose: () => void }) => {
     const items = useAppSelector(selectHighlightItems);
     const { data: albums } = useGetAlbumsQuery();
     const { data: tags } = useGetTagsQuery();
+    const { data: flashbacks } = useGetFlashbacksQuery();
     const [filter, setFilter] = useState("");
     // The row whose palette is open.
     const [editing, setEditing] = useState<string | null>(null);
@@ -96,21 +98,23 @@ export const HighlightDialog = ({ onClose }: { onClose: () => void }) => {
 
     const albumRows = albums?.map((a) => ({ kind: "album" as const, id: a.id, name: a.name, count: a.count }));
     const tagRows = tags?.map((t) => ({ kind: "tag" as const, id: t.id, name: t.name, count: t.count }));
-    const nothing = albums && tags && !albums.length && !tags.length;
-    const noMatch = !nothing && !albumRows?.some((r) => matches(r.name)) && !tagRows?.some((r) => matches(r.name));
+    const flashbackRows = flashbacks?.map((f) => ({ kind: "flashback" as const, id: f.id, name: f.name ?? "Flashback", count: f.photoCount }));
+    const nothing = albums && tags && flashbacks && !albums.length && !tags.length && !flashbacks.length;
+    const noMatch = !nothing && !albumRows?.some((r) => matches(r.name)) && !tagRows?.some((r) => matches(r.name)) && !flashbackRows?.some((r) => matches(r.name));
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="xs" scroll="paper" container={portalContainer.current} slotProps={{ paper: { sx: { backgroundImage: "none" } } }}>
-            <DialogTitle>Highlight albums and tags</DialogTitle>
+            <DialogTitle>Highlight albums, tags and Flashbacks</DialogTitle>
             <DialogContent dividers sx={(theme) => ({ p: 0, colorScheme: theme.palette.mode })}>
                 <Box sx={{ position: "sticky", top: 0, zIndex: 2, bgcolor: "background.paper", p: 1.5 }}>
                     <TextField size="small" fullWidth placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
                 </Box>
                 {section("Albums", "album", albumRows)}
                 {section("Tags", "tag", tagRows)}
+                {section("Flashbacks", "flashback", flashbackRows)}
                 {(nothing || noMatch) && (
                     <Typography color="text.secondary" sx={{ p: 2 }}>
-                        {nothing ? "There are no albums or tags yet." : "Nothing matches the filter."}
+                        {nothing ? "There are no albums, tags or Flashbacks yet." : "Nothing matches the filter."}
                     </Typography>
                 )}
             </DialogContent>

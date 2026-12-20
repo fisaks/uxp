@@ -13,6 +13,7 @@ import {
 import { AppErrorV2, AppLogger } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { randomInt } from "crypto";
+import { DateTime } from "luxon";
 import { In } from "typeorm";
 import { FlashbackEntity } from "../db/entities/FlashbackEntity";
 import { FlashbackPhotoEntity } from "../db/entities/FlashbackPhotoEntity";
@@ -31,14 +32,38 @@ const newSeed = (): number => randomInt(0, 2 ** 32);
 const songKey = (s: FlashbackSongQuery) => `${s.source}\u0000${s.id}`;
 
 class FlashbackService {
-    /** The user's open project; made empty on the first call (and after the last one was saved). */
-    private async getOpen(userId: string): Promise<FlashbackEntity> {
-        const open = await flashbackRepo().findOne({ where: { createdBy: userId, status: "open" }, order: { id: "ASC" } });
-        if (open) return open;
-        return flashbackRepo().save(new FlashbackEntity({ createdBy: userId, status: "open", name: null, slotSec: null, seed: newSeed(), songs: [], outputHeight: 1080 }));
+    private async findActive(userId: string): Promise<FlashbackEntity | null> {
+        return flashbackRepo().findOne({ where: { createdBy: userId, active: true }, order: { id: "ASC" } });
     }
 
-    private async findOwn(userId: string, id: number): Promise<FlashbackEntity> {
+    private async createEmpty(userId: string, name?: string): Promise<FlashbackEntity> {
+        const day = DateTime.now().toISODate();
+        return flashbackRepo().save(new FlashbackEntity({ createdBy: userId, active: true, name: name?.trim() || `Flashback ${day}`, slotSec: null, seed: newSeed(), songs: [], outputHeight: 1080 }));
+    }
+
+    /** The user's active project; an empty one is made on the first call (and after the active one was deleted). */
+    private async getOpen(userId: string): Promise<FlashbackEntity> {
+        return (await this.findActive(userId)) ?? this.createEmpty(userId);
+    }
+
+    /** A project with nothing in it and no video: not worth keeping when the user moves on to another. */
+    private async isUnused(fb: FlashbackEntity): Promise<boolean> {
+        return fb.songs.length === 0 && !fb.vidClipId && !(await flashbackPhotoRepo().existsBy({ flashbackId: fb.id }));
+    }
+
+    /** Takes the active mark off the current project (an unused one is deleted instead), before another becomes active. */
+    private async retireActive(userId: string, exceptId?: number): Promise<void> {
+        const current = await this.findActive(userId);
+        if (!current || current.id === exceptId) return;
+        if (await this.isUnused(current)) {
+            await flashbackRepo().delete({ id: current.id });
+            await removeOutputs(current.id);
+        } else {
+            await flashbackRepo().update({ id: current.id }, { active: false });
+        }
+    }
+
+    async findOwn(userId: string, id: number): Promise<FlashbackEntity> {
         const fb = await flashbackRepo().findOneBy({ id, createdBy: userId });
         if (!fb) throw notFound();
         return fb;
@@ -65,7 +90,7 @@ class FlashbackService {
         return {
             id: fb.id,
             name: fb.name,
-            status: fb.status,
+            active: fb.active,
             slotSec: fb.slotSec,
             seed: fb.seed,
             outputHeight: fb.outputHeight,
@@ -137,7 +162,7 @@ class FlashbackService {
             await flashbackPhotoRepo().insert(fresh.map((photoId, i) => ({ flashbackId: fb.id, photoId, position: nextPosition + i })));
             await this.touch(fb.id);
         }
-        return { added: fresh.length, skipped, alreadyThere: photos.length - fresh.length, addedPhotoIds: fresh };
+        return { flashbackName: fb.name ?? "Flashback", added: fresh.length, skipped, alreadyThere: photos.length - fresh.length, addedPhotoIds: fresh };
     }
 
     async removePhoto(userId: string, photoId: number): Promise<void> {
@@ -168,6 +193,7 @@ class FlashbackService {
         const change: Partial<FlashbackEntity> = {};
         if (req.slotSec !== undefined) change.slotSec = req.slotSec;
         if (req.reshuffle) change.seed = newSeed();
+        else if (req.seed !== undefined) change.seed = req.seed;
         if (req.outputHeight !== undefined) change.outputHeight = req.outputHeight;
         if (Object.keys(change).length) await flashbackRepo().update({ id: fb.id }, change);
     }
@@ -199,57 +225,95 @@ class FlashbackService {
         await flashbackRepo().update({ id: fb.id }, { songs: keys.map((k) => byKey.get(songKey(k))!) });
     }
 
-    /** The workbench becomes a saved Flashback; the next workbench is a new, empty one. */
-    async save(userId: string, name: string): Promise<FlashbackDetail> {
-        const fb = await this.getOpen(userId);
-        if (!(await flashbackPhotoRepo().existsBy({ flashbackId: fb.id }))) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is nothing to save, add photos first" });
-        }
-        await flashbackRepo().update({ id: fb.id }, { status: "saved", name: name.trim() });
+    /** Gives a project a name. */
+    async rename(userId: string, id: number, name: string): Promise<FlashbackDetail> {
+        const fb = await this.findOwn(userId, id);
+        await flashbackRepo().update({ id: fb.id }, { name: name.trim() });
         return this.getFlashback(userId, fb.id);
     }
 
-    /** Saved Flashbacks of the user, newest change first. */
+    /** Takes every photo and song out of the active project; its name, settings and video link stay. */
+    async clear(userId: string): Promise<FlashbackDetail> {
+        const fb = await this.getOpen(userId);
+        await flashbackPhotoRepo().delete({ flashbackId: fb.id });
+        await flashbackRepo().update({ id: fb.id }, { songs: [] });
+        return this.getFlashback(userId, fb.id);
+    }
+
+    /** The projects of the user, newest change first. */
     async list(userId: string): Promise<FlashbackSummary[]> {
-        const saved = await flashbackRepo().find({ where: { createdBy: userId, status: "saved" }, order: { updatedAt: "DESC", id: "DESC" } });
-        if (!saved.length) return [];
-        const rows: { flashbackId: number; count: string }[] = await photoRepo()
+        const all = await flashbackRepo().find({ where: { createdBy: userId }, order: { updatedAt: "DESC", id: "DESC" } });
+        if (!all.length) return [];
+        const rows: { flashbackId: number; count: string; first: number }[] = await photoRepo()
             .createQueryBuilder("p")
             .innerJoin(FlashbackPhotoEntity, "fp", "fp.photoId = p.id")
             .select("fp.flashbackId", "flashbackId")
             .addSelect("COUNT(*)", "count")
-            .where("fp.flashbackId IN (:...ids)", { ids: saved.map((f) => f.id) })
+            .addSelect("MIN(fp.position)", "first")
+            .where("fp.flashbackId IN (:...ids)", { ids: all.map((f) => f.id) })
             .groupBy("fp.flashbackId")
             .getRawMany();
         const counts = new Map(rows.map((r) => [Number(r.flashbackId), Number(r.count)]));
-        return saved.map((fb) => {
+        // The cover is the photo at the first position of each project (a few projects, so one small lookup each).
+        const coverIds = new Map<number, number>();
+        for (const r of rows) {
+            const link = await flashbackPhotoRepo().findOneBy({ flashbackId: Number(r.flashbackId), position: Number(r.first) });
+            if (link) coverIds.set(Number(r.flashbackId), link.photoId);
+        }
+        const coverPhotos = coverIds.size ? await photoRepo().find({ where: { id: In([...coverIds.values()]) } }) : [];
+        const covers = new Map(coverPhotos.map((p) => [p.id, p]));
+        return all.map((fb) => {
             const photoCount = counts.get(fb.id) ?? 0;
+            const cover = covers.get(coverIds.get(fb.id) ?? 0);
             const { lengthSec } = computeTiming({ photoCount, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
-            return { id: fb.id, name: fb.name, photoCount, lengthSec, vidClipId: fb.vidClipId, updatedAt: fb.updatedAt.toISO()! };
+            return { id: fb.id, name: fb.name, photoCount, lengthSec, vidClipId: fb.vidClipId, updatedAt: fb.updatedAt.toISO()!, active: fb.active, cover: cover ? toTimelinePhoto(cover) : null };
         });
     }
 
+    /** Starts a new project and makes it active. When the active one is still empty it is the new one (nothing to start). */
+    async create(userId: string, name?: string): Promise<FlashbackDetail> {
+        const current = await this.findActive(userId);
+        if (current && (await this.isUnused(current))) {
+            if (name?.trim()) await flashbackRepo().update({ id: current.id }, { name: name.trim() });
+            return this.getFlashback(userId, current.id);
+        }
+        if (current) await flashbackRepo().update({ id: current.id }, { active: false });
+        return this.detail(await this.createEmpty(userId, name));
+    }
+
     /**
-     * Makes a saved Flashback the workbench. An empty workbench is dropped; one with photos or songs is not touched:
-     * the user saves or deletes it first (CONFLICT), so nothing is lost by opening.
+     * Copies a project (photos in order, songs, seconds per photo, effects seed, resolution) into a new one and makes that active.
+     * The video link and the preview are not copied: the copy has not been rendered.
      */
+    async duplicate(userId: string, id: number): Promise<FlashbackDetail> {
+        const source = await this.findOwn(userId, id);
+        await this.retireActive(userId);
+        const copy = await flashbackRepo().save(
+            new FlashbackEntity({
+                createdBy: userId,
+                active: true,
+                name: `${source.name ?? "Flashback"} (copy)`.slice(0, 200),
+                slotSec: source.slotSec,
+                seed: source.seed,
+                songs: source.songs.map(({ source: from, id: songId, title, artist, durationSec, gainDb }) => ({ source: from, id: songId, title, artist, durationSec, gainDb })),
+                outputHeight: source.outputHeight,
+            })
+        );
+        const rows = await flashbackPhotoRepo().find({ where: { flashbackId: source.id }, order: { position: "ASC" } });
+        if (rows.length) await flashbackPhotoRepo().insert(rows.map((r) => ({ flashbackId: copy.id, photoId: r.photoId, position: r.position })));
+        return this.getFlashback(userId, copy.id);
+    }
+
+    /** Makes a project the active one. The one that was active stays as it is (deleted only when it was empty). */
     async open(userId: string, id: number): Promise<FlashbackDetail> {
         const target = await this.findOwn(userId, id);
-        if (target.status === "open") return this.detail(target);
-        const current = await flashbackRepo().findOne({ where: { createdBy: userId, status: "open" } });
-        if (current) {
-            const hasContent = current.songs.length > 0 || (await flashbackPhotoRepo().existsBy({ flashbackId: current.id }));
-            if (hasContent) {
-                throw new AppErrorV2({ code: ErrorCodes.CONFLICT, message: "The workbench has photos or songs, save or delete it first" });
-            }
-            await flashbackRepo().delete({ id: current.id });
-            await removeOutputs(current.id);
-        }
-        await flashbackRepo().update({ id: target.id }, { status: "open" });
+        if (target.active) return this.detail(target);
+        await this.retireActive(userId, target.id);
+        await flashbackRepo().update({ id: target.id }, { active: true });
         return this.getFlashback(userId, target.id);
     }
 
-    /** Deletes a project (the workbench too: the next one starts empty). The VID clip of a render is not touched. */
+    /** Deletes a project (the active one too: an empty one is made when the page needs it). The VID clip of a render is not touched. */
     async delete(userId: string, id: number): Promise<void> {
         const fb = await this.findOwn(userId, id);
         await flashbackRepo().delete({ id: fb.id });

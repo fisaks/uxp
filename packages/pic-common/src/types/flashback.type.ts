@@ -35,13 +35,12 @@ export type FlashbackTiming = {
     fadeStartSec: number | null;
 };
 
-export type FlashbackStatus = "open" | "saved";
-
-/** A project with its photos in order. `trashedCount` photos are in the project but in the trash, they are not in `photos` and not in the timing. */
+/** A project (the active one, or one asked for by id) with its photos in order. `trashedCount` photos are in the project but in the trash, they are not in `photos` and not in the timing. */
 export type FlashbackDetail = {
     id: number;
     name: string | null;
-    status: FlashbackStatus;
+    /** The project "Add to Flashback" puts photos in. */
+    active: boolean;
     /** Null: automatic. */
     slotSec: number | null;
     seed: number;
@@ -74,13 +73,20 @@ export type FlashbackSummary = {
     lengthSec: number;
     vidClipId: string | null;
     updatedAt: string;
+    /** The project new photos go to. */
+    active: boolean;
+    /** The first photo, for the tile. Null when the project has none. */
+    cover: TimelinePhoto | null;
 };
+
+/** A new project; without a name the server makes one from the date. */
+export type FlashbackCreateRequest = { name?: string };
 
 /** Photos to add at the end, by id (the page looks up the ids of an album, a day, a tag or a search itself). */
 export type AddFlashbackPhotosRequest = { photoIds: number[] };
 
 /** `skipped`: photos that do not exist or are in the trash. `alreadyThere`: photos that were in the project. `addedPhotoIds`: what was added (for Undo). */
-export type AddFlashbackPhotosResult = { added: number; skipped: number; alreadyThere: number; addedPhotoIds: number[] };
+export type AddFlashbackPhotosResult = { flashbackName: string; added: number; skipped: number; alreadyThere: number; addedPhotoIds: number[] };
 
 export type FlashbackPhotoParams = { photoId: number };
 export type FlashbackIdParams = { id: number };
@@ -89,10 +95,10 @@ export type FlashbackSongQuery = { source: string; id: string };
 export type FlashbackPhotoOrderRequest = { photoIds: number[] };
 export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 
-/** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions). */
-export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; outputHeight?: FlashbackOutputHeight };
+/** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions); `seed` sets one (Undo of a reshuffle). */
+export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight };
 
-export type FlashbackSaveRequest = { name: string };
+export type FlashbackNameRequest = { name: string };
 
 /** A place songs can come from (only the AUD library for now). */
 export type FlashbackMusicSource = { id: string; label: string };

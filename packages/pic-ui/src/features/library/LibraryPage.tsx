@@ -29,7 +29,16 @@ const Tile: React.FC<TileProps> = ({ to, icon, title, lines }) => (
         <ButtonBase
             component={Link}
             to={to}
-            sx={{ display: "flex", alignItems: "stretch", width: "100%", height: "100%", minHeight: 112, p: 1.5, gap: 0.5, textAlign: "left" }}
+            sx={{
+                display: "flex",
+                alignItems: "stretch",
+                width: "100%",
+                height: "100%",
+                minHeight: 112,
+                p: 1.5,
+                gap: 0.5,
+                textAlign: "left",
+            }}
         >
             <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 0.5 }}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "primary.main" }}>
@@ -65,7 +74,12 @@ export const LibraryPage = () => {
                     title="Guessed dates"
                     lines={[data && (data.guessedCount ? `${count(data.guessedCount)} need a date` : "Every photo has a date")]}
                 />
-                <Tile to="/trash" icon={<DeleteOutlineIcon />} title="Trash" lines={[data && (data.trash.count ? count(data.trash.count) : "Empty")]} />
+                <Tile
+                    to="/trash"
+                    icon={<DeleteOutlineIcon />}
+                    title="Trash"
+                    lines={[data && (data.trash.count ? count(data.trash.count) : "Empty")]}
+                />
             </Box>
             <Box sx={{ mt: 2, px: { xs: 1, sm: 0 } }}>
                 <ScanLibrary />

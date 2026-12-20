@@ -1,0 +1,111 @@
+import CloseIcon from "@mui/icons-material/Close";
+import { Box, IconButton } from "@mui/material";
+import { TimelinePhoto } from "@pic/common";
+import React, { useCallback } from "react";
+import { useUndo } from "../../common/UndoProvider";
+import { apiUrl } from "../../api/pic-urls";
+import { ListPhotoViewer } from "../viewer/PhotoViewer";
+import { useAddFlashbackPhotosMutation, useOrderFlashbackPhotosMutation, useRemoveFlashbackPhotoMutation } from "./flashback.api";
+import { SortableItems } from "./SortableItems";
+
+const SIZE = 96;
+
+/** The photos of the project in video order: drag one to move it, the cross takes it out, a click opens it in the viewer (zoom, the original). */
+export const FlashbackPhotos = ({
+    photos,
+    viewing,
+    onView,
+}: {
+    photos: TimelinePhoto[];
+    /** The index of the photo open in the viewer, if any (the page leaves its own keys alone then). */
+    viewing: number | null;
+    onView: (index: number | null) => void;
+}) => {
+    const [order] = useOrderFlashbackPhotosMutation();
+    const [remove] = useRemoveFlashbackPhotoMutation();
+    const [add] = useAddFlashbackPhotosMutation();
+    const showUndo = useUndo();
+    /** Takes the photo out; Undo puts it back in the place it had. */
+    const takeOut = async (photoId: number) => {
+        const before = photos.map((p) => p.id);
+        await remove(photoId).unwrap();
+        showUndo("Photo taken out", async () => {
+            await add({ photoIds: [photoId] }).unwrap();
+            await order(before).unwrap();
+        });
+    };
+    const closeViewer = useCallback(() => onView(null), [onView]);
+    return (
+        <>
+            <SortableItems
+                items={photos}
+                getKey={(p) => String(p.id)}
+                onChange={(next) => {
+                    const before = photos.map((p) => p.id);
+                    void order(next.map((p) => p.id))
+                        .unwrap()
+                        .then(() => showUndo("Photo moved", async () => void (await order(before).unwrap())));
+                }}
+                layout="grid"
+                onItemKey={(e, p, i) => {
+                    if (e.key === "Enter") onView(i);
+                    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+                        e.preventDefault(); // the browser would bookmark the page
+                        void takeOut(p.id);
+                    }
+                }}
+                sx={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, ${SIZE}px)`, gap: 0.5 }}
+                renderItem={(p, i) => (
+                    <Box
+                        onClick={() => onView(i)}
+                        sx={{ position: "relative", width: SIZE, height: SIZE, "&:hover .remove": { opacity: 1 } }}
+                    >
+                        <img
+                            src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}
+                            alt=""
+                            loading="lazy"
+                            draggable={false}
+                            style={{ width: SIZE, height: SIZE, objectFit: "cover", display: "block" }}
+                        />
+                        <Box
+                            sx={{
+                                position: "absolute",
+                                left: 2,
+                                bottom: 2,
+                                px: 0.5,
+                                borderRadius: 0.5,
+                                fontSize: 11,
+                                color: "common.white",
+                                bgcolor: "rgba(0,0,0,0.55)",
+                            }}
+                        >
+                            {i + 1}
+                        </Box>
+                        <IconButton
+                            className="remove"
+                            size="small"
+                            aria-label="Take out of the Flashback"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                void takeOut(p.id);
+                            }}
+                            sx={{
+                                position: "absolute",
+                                top: 2,
+                                right: 2,
+                                p: 0.25,
+                                opacity: 0,
+                                color: "common.white",
+                                bgcolor: "rgba(0,0,0,0.6)",
+                                "&:hover": { bgcolor: "rgba(0,0,0,0.8)" },
+                            }}
+                        >
+                            <CloseIcon fontSize="small" />
+                        </IconButton>
+                    </Box>
+                )}
+            />
+            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} />}
+        </>
+    );
+};

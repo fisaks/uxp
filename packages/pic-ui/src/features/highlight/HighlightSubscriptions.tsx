@@ -1,6 +1,7 @@
 import { ErrorCodes } from "@uxp/common";
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../hooks";
+import { useGetFlashbackQuery } from "../flashback/flashback.api";
 import { useGetAlbumQuery, useGetTaggedPhotosQuery } from "../timeline/timeline.api";
 import { highlightRemoved, HighlightKind } from "./highlightSlice";
 import { selectHighlightItems } from "./highlightSelectors";
@@ -10,7 +11,8 @@ const Source = ({ kind, id }: { kind: HighlightKind; id: number }) => {
     const dispatch = useAppDispatch();
     const tag = useGetTaggedPhotosQuery(id, { skip: kind !== "tag" });
     const album = useGetAlbumQuery(id, { skip: kind !== "album" });
-    const error = (kind === "tag" ? tag : album).error;
+    const flashback = useGetFlashbackQuery(id, { skip: kind !== "flashback" });
+    const error = (kind === "tag" ? tag : kind === "album" ? album : flashback).error;
     const gone = !!error && "error" in error && error.error.code === ErrorCodes.NOT_FOUND;
     useEffect(() => {
         if (gone) dispatch(highlightRemoved({ kind, id }));

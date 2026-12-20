@@ -21,11 +21,11 @@ export const useAddToFlashback = () => {
             try {
                 const photoIds = typeof source === "function" ? await source() : source;
                 if (!photoIds.length) return 0;
-                const { added, alreadyThere, skipped, addedPhotoIds } = await addPhotos({ photoIds }).unwrap();
+                const { flashbackName, added, alreadyThere, skipped, addedPhotoIds } = await addPhotos({ photoIds }).unwrap();
                 const notes = [alreadyThere && `${alreadyThere} already there`, skipped && `${skipped} skipped`].filter(Boolean).join(", ");
                 const message = added
-                    ? `Added ${plural(added)} to ${FLASHBACK_LABEL}${notes ? ` (${notes})` : ""}`
-                    : `Nothing added to ${FLASHBACK_LABEL}${notes ? ` (${notes})` : ""}`;
+                    ? `Added ${plural(added)} to ${flashbackName}${notes ? ` (${notes})` : ""}`
+                    : `Nothing added to ${flashbackName}${notes ? ` (${notes})` : ""}`;
                 showUndo(message, async () => {
                     for (const id of addedPhotoIds) await removePhoto(id).unwrap();
                 });

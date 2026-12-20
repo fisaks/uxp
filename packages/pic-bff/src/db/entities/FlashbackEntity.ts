@@ -1,11 +1,11 @@
-import { FlashbackOutputHeight, FlashbackSong, FlashbackStatus } from "@pic/common";
+import { FlashbackOutputHeight, FlashbackSong } from "@pic/common";
 import { luxonTransformer } from "@uxp/bff-common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
-/** A Flashback project: photos in order (FlashbackPhotoEntity) and songs, rendered to a video on request. Per user. */
+/** A Flashback project (always has a name, the server makes one when it is created): photos in order (FlashbackPhotoEntity) and songs, rendered to a video on request. Per user. */
 @Entity("flashbacks")
-@Index("IDX_FLASHBACKS_USER", ["createdBy", "status"])
+@Index("IDX_FLASHBACKS_USER", ["createdBy", "active"])
 export class FlashbackEntity {
     constructor(init?: Partial<FlashbackEntity>) {
         Object.assign(this, init);
@@ -21,9 +21,9 @@ export class FlashbackEntity {
     @Column({ type: "varchar", length: 200, nullable: true })
     name!: string | null;
 
-    /** Each user has one open project, the workbench. Saving it makes it saved; a saved one can be opened again. */
-    @Column({ type: "enum", enum: ["open", "saved"], default: "open" })
-    status!: FlashbackStatus;
+    /** Each user has one active project: the one "Add to Flashback" puts photos in and the page shows. The others wait in the list. */
+    @Column({ type: "boolean", default: false })
+    active!: boolean;
 
     /** Seconds per photo; null = automatic (the music decides). */
     @Column({ type: "double", nullable: true })

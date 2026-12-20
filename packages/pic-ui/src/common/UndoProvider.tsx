@@ -46,6 +46,24 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
         if (open && remaining <= 0) setOpen(false);
     }, [open, remaining]);
 
+    // Ctrl+Z (⌘Z) does what the Undo button does while it is showing. Text fields and the viewer's own Ctrl+Z (red eye, Adjust) keep theirs.
+    const currentRef = useRef(current);
+    currentRef.current = current;
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
+            // The page is in a shadow root, so the event's own target is the host: ask for the real one.
+            const target = e.composedPath()[0];
+            if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+            e.preventDefault();
+            setOpen(false);
+            void Promise.resolve(currentRef.current?.undo()).catch(() => undefined);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [open]);
+
     return (
         <UndoContext.Provider value={value}>
             <DismissContext.Provider value={dismiss}>
@@ -95,6 +113,12 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                             }}
                         >
                             Undo
+                            <Box
+                                component="span"
+                                sx={{ ml: 0.75, opacity: 0.6, fontSize: "0.75em", display: { xs: "none", md: "inline" } }}
+                            >
+                                Ctrl+Z
+                            </Box>
                         </Button>
                     }
                 />

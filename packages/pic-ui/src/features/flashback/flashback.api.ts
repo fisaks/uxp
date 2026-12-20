@@ -1,19 +1,151 @@
-import { AddFlashbackPhotosRequest, AddFlashbackPhotosResult } from "@pic/common";
+import {
+    AddFlashbackPhotosRequest,
+    AddFlashbackPhotosResult,
+    FlashbackDetail,
+    FlashbackMusicSource,
+    FlashbackMusicTrack,
+    FlashbackRenderState,
+    FlashbackSettingsRequest,
+    FlashbackSong,
+    FlashbackSongQuery,
+    FlashbackSummary,
+} from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
 
+const WORKBENCH = "flashback/workbench";
+
 export const flashbackApi = picApi.injectEndpoints({
     endpoints: (builder) => ({
+        getWorkbench: builder.query<FlashbackDetail, void>({
+            query: () => ({ url: apiUrl(WORKBENCH) }),
+            // Turning, red eye, Adjust and the Trash change the photos the project shows: they invalidate "Timeline", as for the other photo lists.
+            providesTags: ["Flashback", "Timeline"],
+        }),
+        /** Asks the music sources whether the songs still exist and puts the answer into the workbench the page shows. Plain GETs never call the sources. */
+        checkWorkbenchMusic: builder.query<FlashbackDetail, void>({
+            query: () => ({ url: apiUrl(WORKBENCH), params: { checkMusic: true } }),
+            async onQueryStarted(_, { dispatch, queryFulfilled }) {
+                try {
+                    const { data } = await queryFulfilled;
+                    dispatch(flashbackApi.util.updateQueryData("getWorkbench", undefined, (draft) => ({ ...draft, songs: data.songs })));
+                } catch {
+                    // The page works without the check.
+                }
+            },
+        }),
         addFlashbackPhotos: builder.mutation<AddFlashbackPhotosResult, AddFlashbackPhotosRequest>({
-            query: (data) => ({ url: apiUrl("flashback/workbench/photos"), method: "POST", data }),
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/photos`), method: "POST", data }),
             invalidatesTags: ["Flashback"],
         }),
         removeFlashbackPhoto: builder.mutation<void, number>({
-            query: (photoId) => ({ url: apiUrl(`flashback/workbench/photos/${photoId}`), method: "DELETE" }),
+            query: (photoId) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}`), method: "DELETE" }),
             invalidatesTags: ["Flashback"],
+        }),
+        /** The new order shows at once; the server answer replaces it. */
+        orderFlashbackPhotos: builder.mutation<FlashbackDetail, number[]>({
+            query: (photoIds) => ({ url: apiUrl(`${WORKBENCH}/photos/order`), method: "PUT", data: { photoIds } }),
+            async onQueryStarted(photoIds, { dispatch, queryFulfilled }) {
+                const patch = dispatch(
+                    flashbackApi.util.updateQueryData("getWorkbench", undefined, (draft) => {
+                        const byId = new Map(draft.photos.map((p) => [p.id, p]));
+                        draft.photos = photoIds.flatMap((id) => byId.get(id) ?? []);
+                    })
+                );
+                queryFulfilled.catch(patch.undo);
+            },
+            invalidatesTags: ["Flashback"],
+        }),
+        updateFlashbackSettings: builder.mutation<FlashbackDetail, FlashbackSettingsRequest>({
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/settings`), method: "PUT", data }),
+            invalidatesTags: ["Flashback"],
+        }),
+        addFlashbackSong: builder.mutation<FlashbackDetail, FlashbackSong>({
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/songs`), method: "POST", data }),
+            invalidatesTags: ["Flashback"],
+        }),
+        removeFlashbackSong: builder.mutation<void, FlashbackSongQuery>({
+            query: (params) => ({ url: apiUrl(`${WORKBENCH}/songs`), method: "DELETE", params }),
+            invalidatesTags: ["Flashback"],
+        }),
+        orderFlashbackSongs: builder.mutation<FlashbackDetail, FlashbackSongQuery[]>({
+            query: (songs) => ({ url: apiUrl(`${WORKBENCH}/songs/order`), method: "PUT", data: { songs } }),
+            async onQueryStarted(songs, { dispatch, queryFulfilled }) {
+                const patch = dispatch(
+                    flashbackApi.util.updateQueryData("getWorkbench", undefined, (draft) => {
+                        const key = (s: FlashbackSongQuery) => `${s.source}:${s.id}`;
+                        const byKey = new Map(draft.songs.map((s) => [key(s), s]));
+                        draft.songs = songs.flatMap((s) => byKey.get(key(s)) ?? []);
+                    })
+                );
+                queryFulfilled.catch(patch.undo);
+            },
+            invalidatesTags: ["Flashback"],
+        }),
+        renameFlashback: builder.mutation<FlashbackDetail, { id: number; name: string }>({
+            query: ({ id, name }) => ({ url: apiUrl(`flashbacks/${id}/name`), method: "PUT", data: { name } }),
+            invalidatesTags: ["Flashback"],
+        }),
+        clearFlashback: builder.mutation<FlashbackDetail, void>({
+            query: () => ({ url: apiUrl(`${WORKBENCH}/clear`), method: "POST" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        createFlashback: builder.mutation<FlashbackDetail, string | void>({
+            query: (name) => ({ url: apiUrl("flashbacks"), method: "POST", data: name ? { name } : undefined }),
+            invalidatesTags: ["Flashback"],
+        }),
+        getFlashback: builder.query<FlashbackDetail, number>({
+            query: (id) => ({ url: apiUrl(`flashbacks/${id}`) }),
+            providesTags: ["Flashback", "Timeline"],
+        }),
+        getFlashbacks: builder.query<FlashbackSummary[], void>({
+            query: () => ({ url: apiUrl("flashbacks") }),
+            providesTags: ["Flashback", "Timeline"], // the covers
+        }),
+        openFlashback: builder.mutation<FlashbackDetail, number>({
+            query: (id) => ({ url: apiUrl(`flashbacks/${id}/open`), method: "POST" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        duplicateFlashback: builder.mutation<FlashbackDetail, number>({
+            query: (id) => ({ url: apiUrl(`flashbacks/${id}/duplicate`), method: "POST" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        deleteFlashback: builder.mutation<void, number>({
+            query: (id) => ({ url: apiUrl(`flashbacks/${id}`), method: "DELETE" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        renderWorkbench: builder.mutation<FlashbackRenderState, "full" | "draft">({
+            query: (mode) => ({ url: apiUrl(`${WORKBENCH}/${mode === "full" ? "render" : "preview"}`), method: "POST" }),
+        }),
+        getMusicSources: builder.query<FlashbackMusicSource[], void>({
+            query: () => ({ url: apiUrl("flashback/music/sources") }),
+        }),
+        searchMusic: builder.query<FlashbackMusicTrack[], { source: string; q: string }>({
+            query: (params) => ({ url: apiUrl("flashback/music/search"), params }),
         }),
     }),
     overrideExisting: false,
 });
 
-export const { useAddFlashbackPhotosMutation, useRemoveFlashbackPhotoMutation } = flashbackApi;
+export const {
+    useGetFlashbackQuery,
+    useGetWorkbenchQuery,
+    useLazyCheckWorkbenchMusicQuery,
+    useAddFlashbackPhotosMutation,
+    useRemoveFlashbackPhotoMutation,
+    useOrderFlashbackPhotosMutation,
+    useUpdateFlashbackSettingsMutation,
+    useAddFlashbackSongMutation,
+    useRemoveFlashbackSongMutation,
+    useOrderFlashbackSongsMutation,
+    useRenameFlashbackMutation,
+    useClearFlashbackMutation,
+    useCreateFlashbackMutation,
+    useGetFlashbacksQuery,
+    useOpenFlashbackMutation,
+    useDeleteFlashbackMutation,
+    useDuplicateFlashbackMutation,
+    useRenderWorkbenchMutation,
+    useGetMusicSourcesQuery,
+    useSearchMusicQuery,
+} = flashbackApi;

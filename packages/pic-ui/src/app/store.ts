@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { remoteAppReducer } from "@uxp/ui-lib";
 import { createLogger } from "redux-logger";
 import { castReducer } from "../features/cast/castSlice";
+import { flashbackReducer } from "../features/flashback/flashbackSlice";
 import { highlightListenerMiddleware } from "../features/highlight/highlightListeners";
 import { highlightReducer } from "../features/highlight/highlightSlice";
 import { scanReducer } from "../features/library/scanSlice";
@@ -19,6 +20,7 @@ export const createStore = () => {
             [picApi.reducerPath]: picApi.reducer,
             scan: scanReducer,
             cast: castReducer,
+            flashback: flashbackReducer,
             highlight: highlightReducer,
         },
         devTools: process.env.NODE_ENV === "development",

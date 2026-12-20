@@ -3,6 +3,8 @@ import {
     AddFlashbackPhotosResult,
     AddFlashbackPhotosSchema,
     AddFlashbackSongSchema,
+    FlashbackCreateRequest,
+    FlashbackCreateSchema,
     FlashbackDetail,
     FlashbackIdParams,
     FlashbackIdParamsSchema,
@@ -17,8 +19,8 @@ import {
     FlashbackPhotoOrderSchema,
     FlashbackPhotoParams,
     FlashbackPhotoParamsSchema,
-    FlashbackSaveRequest,
-    FlashbackSaveSchema,
+    FlashbackNameRequest,
+    FlashbackRenameSchema,
     FlashbackSettingsRequest,
     FlashbackSettingsSchema,
     FlashbackSong,
@@ -28,7 +30,8 @@ import {
     FlashbackSongQuerySchema,
     FlashbackSummary,
 } from "@pic/common";
-import { Route, Token, UseQueryRunner, sendRangedFile } from "@uxp/bff-common";
+import { AppDataSource } from "../db/typeorm.config";
+import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { outputPath } from "../flashback/flashback-files";
 import { flashbackRenderService } from "../flashback/flashback-render.service";
@@ -101,10 +104,23 @@ export class FlashbackController {
         await flashbackService.removeSong(userOf(req), req.query);
     }
 
-    @Route("post", "/flashback/workbench/save", { authenticate: true, schema: FlashbackSaveSchema })
+    @Route("put", "/flashbacks/:id/name", { authenticate: true, schema: FlashbackRenameSchema })
     @UseQueryRunner()
-    async save(req: FastifyRequest<{ Body: FlashbackSaveRequest }>): Promise<FlashbackDetail> {
-        return flashbackService.save(userOf(req), req.body.name);
+    async rename(req: FastifyRequest<{ Params: FlashbackIdParams; Body: FlashbackNameRequest }>): Promise<FlashbackDetail> {
+        return flashbackService.rename(userOf(req), req.params.id, req.body.name);
+    }
+
+    @Route("post", "/flashback/workbench/clear", { authenticate: true })
+    @UseQueryRunner({ transactional: true })
+    async clear(req: FastifyRequest): Promise<FlashbackDetail> {
+        return flashbackService.clear(userOf(req));
+    }
+
+    /** Starts a new project and makes it the active one. */
+    @Route("post", "/flashbacks", { authenticate: true, schema: FlashbackCreateSchema })
+    @UseQueryRunner({ transactional: true })
+    async create(req: FastifyRequest<{ Body: FlashbackCreateRequest | undefined }>): Promise<FlashbackDetail> {
+        return flashbackService.create(userOf(req), req.body?.name);
     }
 
     @Route("get", "/flashbacks", { authenticate: true })
@@ -113,10 +129,23 @@ export class FlashbackController {
         return flashbackService.list(userOf(req));
     }
 
+    @Route("get", "/flashbacks/:id", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner()
+    async getOne(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackDetail> {
+        return flashbackService.getFlashback(userOf(req), req.params.id);
+    }
+
     @Route("post", "/flashbacks/:id/open", { authenticate: true, schema: FlashbackIdParamsSchema })
     @UseQueryRunner({ transactional: true })
     async open(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackDetail> {
         return flashbackService.open(userOf(req), req.params.id);
+    }
+
+    /** A copy of the project, which becomes the active one. */
+    @Route("post", "/flashbacks/:id/duplicate", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner({ transactional: true })
+    async duplicate(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackDetail> {
+        return flashbackService.duplicate(userOf(req), req.params.id);
     }
 
     @Route("delete", "/flashbacks/:id", { authenticate: true, schema: FlashbackIdParamsSchema })
@@ -150,11 +179,14 @@ export class FlashbackController {
         return flashbackRenderService.enqueue(userOf(req), nameOf(req), req.params.id, "draft");
     }
 
-    /** The draft video, with range requests so the player can seek. Only the owner gets it. */
+    /**
+     * The draft video, with range requests so the player can seek. Only the owner gets it.
+     * No `@UseQueryRunner`: the reply resolves only when the whole video is sent, and a player keeps the connection open, so the
+     * database connection is borrowed just for the owner check and given back before the streaming starts.
+     */
     @Route("get", "/flashback/:id/preview.mp4", { authenticate: true, schema: FlashbackIdParamsSchema })
-    @UseQueryRunner()
     async getPreview(req: FastifyRequest<{ Params: FlashbackIdParams }>, reply: FastifyReply) {
-        const { fb } = await flashbackService.snapshot(userOf(req), req.params.id);
+        const fb = await runBackgroundTask(AppDataSource, () => flashbackService.findOwn(userOf(req), req.params.id));
         return sendRangedFile(req, reply, outputPath(fb.id, "draft"), "video/mp4", "preview");
     }
 }

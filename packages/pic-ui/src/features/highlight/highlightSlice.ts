@@ -1,6 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
-export type HighlightKind = "tag" | "album";
+export type HighlightKind = "tag" | "album" | "flashback";
 export type HighlightItem = { kind: HighlightKind; id: number; color: string };
 type HighlightRef = Pick<HighlightItem, "kind" | "id">;
 
@@ -14,7 +14,7 @@ const isItem = (v: unknown): v is HighlightItem => {
     const item = v as HighlightItem;
     return (
         !!item &&
-        (item.kind === "tag" || item.kind === "album") &&
+        (item.kind === "tag" || item.kind === "album" || item.kind === "flashback") &&
         Number.isInteger(item.id) &&
         typeof item.color === "string" &&
         item.color.length > 0

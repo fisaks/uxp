@@ -7,6 +7,8 @@ import { AlbumPage } from "./features/albums/AlbumPage";
 import { AlbumsPage } from "./features/albums/AlbumsPage";
 import { CastBar } from "./features/cast/CastBar";
 import { FavoritesPage } from "./features/favorites/FavoritesPage";
+import { FlashbackPage } from "./features/flashback/FlashbackPage";
+import { FlashbacksPage } from "./features/flashback/FlashbacksPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { UndoProvider } from "./common/UndoProvider";
@@ -45,6 +47,8 @@ export const PicBody = () => (
                         <Route path="/search" element={<SearchPage />} />
                         <Route path="/tags" element={<TagsPage />} />
                         <Route path="/tags/:id" element={<TaggedPhotosPage />} />
+                        <Route path="/flashback" element={<FlashbackPage />} />
+                        <Route path="/flashbacks" element={<FlashbacksPage />} />
                         <Route path="*" element={<Navigate to="/" replace={true} />} />
                     </Routes>
                 </PicShell>

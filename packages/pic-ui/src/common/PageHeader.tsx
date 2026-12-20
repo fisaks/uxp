@@ -4,7 +4,7 @@ import { Box, IconButton, Typography } from "@mui/material";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
-import { HelpDialog } from "./HelpDialog";
+import { HelpDialog, HelpSections } from "./HelpDialog";
 import { ItemMenuButton, MenuEntry } from "./ItemMenu";
 
 /** What a page with selectable photos hands to its header (the Select button). */
@@ -24,6 +24,10 @@ export type PageHeaderProps = {
     selection?: HeaderSelection;
     /** Extra control between the title and the buttons (the timeline's month picker). */
     extra?: ReactNode;
+    /** Control right after the title (the Flashback page's project switch). */
+    titleExtra?: ReactNode;
+    /** The "How to use" dialog of pages that are not a photo grid. */
+    help?: { title: string; sections: HelpSections };
 };
 
 // The UXP app bar is fixed at the top of the screen (Toolbar height: 56 px, 64 px from `sm`), so the header sticks right under it.
@@ -49,7 +53,7 @@ const GRID_HELP = {
 };
 
 /** One slim row, kept in view while scrolling: back arrow, title with a small subtitle, select, ⋯ menu. */
-export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: PageHeaderProps) => {
+export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra, titleExtra, help }: PageHeaderProps) => {
     const portalContainer = usePortalContainerRef();
     const [showHelp, setShowHelp] = useState(false);
     // "How to use" is the last entry of every page with a grid.
@@ -64,17 +68,20 @@ export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: 
                         <ArrowBackIcon />
                     </IconButton>
                 )}
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                    {title && (
-                        <Typography variant="h6" noWrap sx={{ lineHeight: 1.2 }}>
-                            {title}
-                        </Typography>
-                    )}
-                    {subtitle && (
-                        <Typography variant="caption" color="text.secondary" noWrap component="div">
-                            {subtitle}
-                        </Typography>
-                    )}
+                <Box sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center" }}>
+                    <Box sx={{ minWidth: 0 }}>
+                        {title && (
+                            <Typography variant="h6" noWrap sx={{ lineHeight: 1.2 }}>
+                                {title}
+                            </Typography>
+                        )}
+                        {subtitle && (
+                            <Typography variant="caption" color="text.secondary" noWrap component="div">
+                                {subtitle}
+                            </Typography>
+                        )}
+                    </Box>
+                    {titleExtra}
                 </Box>
                 {extra}
                 {selection && !selection.active && (
@@ -84,7 +91,13 @@ export const PageHeader = ({ title, subtitle, backTo, menu, selection, extra }: 
                 )}
                 <ItemMenuButton items={entries} label="More" edge="end" />
             </Box>
-            {showHelp && <HelpDialog title="Selecting photos" sections={GRID_HELP} onClose={() => setShowHelp(false)} />}
+            {showHelp && (
+                <HelpDialog
+                    title={help?.title ?? "Selecting photos"}
+                    sections={help?.sections ?? GRID_HELP}
+                    onClose={() => setShowHelp(false)}
+                />
+            )}
         </Box>
     );
 };

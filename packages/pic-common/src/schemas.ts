@@ -10,7 +10,8 @@ import {
     FlashbackWorkbenchQuery,
     FlashbackPhotoOrderRequest,
     FlashbackPhotoParams,
-    FlashbackSaveRequest,
+    FlashbackNameRequest,
+    FlashbackCreateRequest,
     FlashbackSettingsRequest,
     FlashbackSong,
     FlashbackSongOrderRequest,
@@ -407,20 +408,34 @@ export const FlashbackSettingsSchema = {
         properties: {
             slotSec: { type: ["number", "null"], minimum: 0.5, maximum: 60 },
             reshuffle: { type: "boolean" },
+            seed: { type: "integer", minimum: 0, maximum: 4294967295 },
             outputHeight: { type: "integer", enum: [1080, 2160] },
         },
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<FlashbackSettingsRequest, undefined, undefined>;
 
-export const FlashbackSaveSchema = {
+export const FlashbackCreateSchema = {
+    body: {
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackCreateRequest | undefined, undefined, undefined>;
+
+export const FlashbackRenameSchema = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 } },
+        required: ["id"],
+    },
     body: {
         type: "object",
         properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
         required: ["name"],
         additionalProperties: false,
     },
-} as unknown as SchemaValidate<FlashbackSaveRequest, undefined, undefined>;
+} as unknown as SchemaValidate<FlashbackNameRequest, undefined, FlashbackIdParams>;
 
 export const FlashbackMusicSearchSchema = {
     querystring: {
