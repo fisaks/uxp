@@ -79,3 +79,18 @@ All routes need the login cookie. Everything is below `/api`.
 | `GET /uploads/:id` | State: uploading, queued, processing, done or failed, with `clipId` or `errorCode` (results are kept 24 h) |
 | `PUT /uploads/:id?offset=N` | One chunk; the last one answers queued or processing |
 | `DELETE /uploads/:id` | Remove a stopped upload |
+
+## Uploads from other services
+
+Another service (PIC, for a rendered video) uploads through `/service/...` routes. They take a signed service token (`Authorization: Service ...`, see the service auth helper in uxp-bff-common), never a user cookie. They call the same code as the user routes, so the limits, the conversion and the clip are the same.
+
+| Route | Notes |
+|---|---|
+| `POST /service/uploads` | Same body as `POST /uploads` |
+| `GET /service/uploads/:id` | State, with `clipId` when done. After a restart of this server a finished upload answers 404 (results are in memory) |
+| `PUT /service/uploads/:id?offset=N` | One chunk, raw body, same size limit |
+| `DELETE /service/uploads/:id` | Abort. Only the owner, a service is never an admin |
+| `GET`, `PATCH`, `DELETE /service/home-videos/clips/:id` | Read, edit (title, date, tags...) and remove a clip |
+| `PUT /service/home-videos/clips/:id/poster` | Take a poster frame |
+
+The upload routes need a user in the token: the username is signed into it, is the owner of the upload and becomes `uploadedBy` of the clip. The query and body are not signed.

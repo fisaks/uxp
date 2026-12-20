@@ -129,7 +129,7 @@ export function registerRoutes({ fastify, dataSource, controllers, basePath = "/
                     if (service) {
                         // Only a service token counts here: a user cookie or JWT is ignored.
                         try {
-                            requireServiceCaller(request, service.target, service.callers);
+                            request.serviceCaller = requireServiceCaller(request, service.target, service.callers);
                         } catch (err) {
                             AppLogger.error(request, { message: "Failed to verify service token", error: err });
                             reply.code(401).send(createErrorResponse({ code: ErrorCodes.UNAUTHORIZED }, request));
