@@ -9,6 +9,7 @@ import {
     FlashbackMusicSearchQuery,
     FlashbackMusicSearchSchema,
     FlashbackMusicSource,
+    FlashbackRenderState,
     FlashbackMusicTrack,
     FlashbackWorkbenchQuery,
     FlashbackWorkbenchSchema,
@@ -27,8 +28,10 @@ import {
     FlashbackSongQuerySchema,
     FlashbackSummary,
 } from "@pic/common";
-import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
-import { FastifyRequest } from "fastify";
+import { Route, Token, UseQueryRunner, sendRangedFile } from "@uxp/bff-common";
+import { FastifyReply, FastifyRequest } from "fastify";
+import { outputPath } from "../flashback/flashback-files";
+import { flashbackRenderService } from "../flashback/flashback-render.service";
 import { flashbackService } from "../flashback/flashback.service";
 import { musicService } from "../flashback/music/music.service";
 
@@ -119,5 +122,38 @@ export class FlashbackController {
     @UseQueryRunner()
     async delete(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<void> {
         await flashbackService.delete(userOf(req), req.params.id);
+    }
+
+    /** Queues a render of the workbench; the progress comes on `flashback_render`. `preview` is the small draft that stays in PIC, `render` the full video. */
+    @Route("post", "/flashback/workbench/render", { authenticate: true })
+    @UseQueryRunner()
+    async renderWorkbench(req: FastifyRequest): Promise<FlashbackRenderState> {
+        return flashbackRenderService.enqueue(userOf(req), null, "full");
+    }
+
+    @Route("post", "/flashback/workbench/preview", { authenticate: true })
+    @UseQueryRunner()
+    async previewWorkbench(req: FastifyRequest): Promise<FlashbackRenderState> {
+        return flashbackRenderService.enqueue(userOf(req), null, "draft");
+    }
+
+    @Route("post", "/flashbacks/:id/render", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner()
+    async render(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
+        return flashbackRenderService.enqueue(userOf(req), req.params.id, "full");
+    }
+
+    @Route("post", "/flashbacks/:id/preview", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner()
+    async preview(req: FastifyRequest<{ Params: FlashbackIdParams }>): Promise<FlashbackRenderState> {
+        return flashbackRenderService.enqueue(userOf(req), req.params.id, "draft");
+    }
+
+    /** The draft video, with range requests so the player can seek. Only the owner gets it. */
+    @Route("get", "/flashback/:id/preview.mp4", { authenticate: true, schema: FlashbackIdParamsSchema })
+    @UseQueryRunner()
+    async getPreview(req: FastifyRequest<{ Params: FlashbackIdParams }>, reply: FastifyReply) {
+        const { fb } = await flashbackService.snapshot(userOf(req), req.params.id);
+        return sendRangedFile(req, reply, outputPath(fb.id, "draft"), "video/mp4", "preview");
     }
 }

@@ -4,6 +4,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegistry, jwtPlugin, lokiLogin, onShutdown, registerLocalWebSocketHandlers, registerRoutes } from "@uxp/bff-common";
 import Fastify from "fastify";
 import path from "path";
+import { flashbackRenderService } from "./flashback/flashback-render.service";
 import { castSlideshowService } from "./cast/cast-slideshow.service";
 import { AppDataSource } from "./db/typeorm.config";
 import { photoSearch } from "./library/photo-search";
@@ -33,6 +34,7 @@ registerLocalWebSocketHandlers({
 
 onShutdown(async () => {
     castSlideshowService.stopAll();
+    flashbackRenderService.stop();
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
 });
 
@@ -48,6 +50,7 @@ connectDatabase(AppDataSource)
         setTimeout(sweep, 90 * 1000).unref();
         setInterval(sweep, 24 * 60 * 60 * 1000).unref();
         castSlideshowService.start();
+        flashbackRenderService.sweep().catch((error) => AppLogger.error(undefined, { message: "[Flashback] The clean-up of old renders failed", error }));
         fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
             if (err) throw err;
             console.log(`PIC BFF is running at address ${address}`);

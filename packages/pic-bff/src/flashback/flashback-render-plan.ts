@@ -1,0 +1,292 @@
+import { FlashbackOutputHeight, FlashbackRenderMode, FlashbackTiming } from "@pic/common";
+import path from "path";
+import { AUDIO_CROSSFADE_SEC, overlapSec, songLayout } from "./flashback-timing";
+
+/** Pure: turns a project into the ffmpeg runs that render it. Nothing here touches a file or starts a process. */
+
+export const FPS = 30;
+/** Photos per ffmpeg run, so that one run stays near 4 GB: a clip costs about 1 GB at 4K (measured: 13 photos = 13 GB) and about a quarter of that at 1080p. The runs are joined without re-encoding. */
+export const chunkPhotos = (mode: FlashbackRenderMode, outputHeight: FlashbackOutputHeight): number => (mode === "full" && outputHeight === 2160 ? 3 : 12);
+/** A slot shorter than this gets no motion and only the plain fade. */
+export const MIN_MOTION_SLOT_SEC = 1.5;
+/** The video fades in from black and out to black over this long (less in a very short video). */
+const BLACK_FADE_SEC = 1;
+/** Longest cross-transition between two photos; a third of the slot when that is shorter. */
+const MAX_TRANSITION_SEC = 1;
+
+/** The transitions the user chose from the sample reel (ffmpeg `xfade` names). */
+export const TRANSITIONS = [
+    "fade", "dissolve", "hblur", "smoothleft", "smoothright", "smoothup", "smoothdown", "circleopen", "circleclose", "radial", "slideleft", "slideright", "zoomin", "wipeleft",
+    "wiperight", "circlecrop", "pixelize", "diagtl", "squeezeh", "coverleft", "revealleft", "horzopen", "vertopen", "distance", "fadegrays", "rectcrop", "hlslice", "hlwind",
+] as const;
+
+export type Effect = "zoomin" | "zoomout" | "panleft" | "panright" | "pandown" | "panup" | "still";
+
+/** How the window moves over the image: zoom z0 to z1 (the window is the image / zoom), and its place from 0 (left/top) to 1 (right/bottom) of the room it has. */
+type Motion = { z0: number; z1: number; fx0: number; fx1: number; fy0: number; fy1: number };
+
+const LANDSCAPE_EFFECTS = ["zoomin", "zoomout", "panleft", "panright"] as const;
+const PORTRAIT_EFFECTS = ["pandown", "panup"] as const;
+/** A portrait photo stands on a blurred copy of itself; the frame is this much smaller than that canvas, which gives the room to pan. */
+const PORTRAIT_ZOOM = 1.15;
+/** The most a landscape image is made bigger than the frame to have room for the motion. */
+export const LANDSCAPE_CANVAS = 1.2;
+
+const MOTIONS: Record<Effect, (portrait: boolean) => Motion> = {
+    zoomin: () => ({ z0: 1, z1: 1.12, fx0: 0.5, fx1: 0.5, fy0: 0.5, fy1: 0.5 }),
+    zoomout: () => ({ z0: 1.12, z1: 1, fx0: 0.5, fx1: 0.5, fy0: 0.5, fy1: 0.5 }),
+    panleft: () => ({ z0: 1.1, z1: 1.1, fx0: 1, fx1: 0, fy0: 0.5, fy1: 0.5 }),
+    panright: () => ({ z0: 1.1, z1: 1.1, fx0: 0, fx1: 1, fy0: 0.5, fy1: 0.5 }),
+    pandown: () => ({ z0: PORTRAIT_ZOOM, z1: PORTRAIT_ZOOM, fx0: 0.5, fx1: 0.5, fy0: 0, fy1: 1 }),
+    panup: () => ({ z0: PORTRAIT_ZOOM, z1: PORTRAIT_ZOOM, fx0: 0.5, fx1: 0.5, fy0: 1, fy1: 0 }),
+    still: (portrait) => ({ z0: portrait ? PORTRAIT_ZOOM : 1, z1: portrait ? PORTRAIT_ZOOM : 1, fx0: 0.5, fx1: 0.5, fy0: 0.5, fy1: 0.5 }),
+};
+
+export type RenderSong = { file: string; durationSec: number; gainDb: number };
+
+export type RenderPlanInput = {
+    mode: FlashbackRenderMode;
+    outputHeight: FlashbackOutputHeight;
+    seed: number;
+    /** In video order. */
+    photos: { portrait: boolean }[];
+    /** From computeTiming with the real song lengths. */
+    timing: FlashbackTiming;
+    /** In list order, `durationSec` the real length; the same lengths the timing was computed with. */
+    songs: RenderSong[];
+    /** The scratch folder every file of the plan is in. */
+    dir: string;
+    /** The finished video. */
+    outFile: string;
+};
+
+/** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait: the photo on a blurred copy of itself. */
+export type FrameImage = { index: number; portrait: boolean; file: string; maxWidth: number; maxHeight: number };
+
+export type FfmpegRun = {
+    args: string[];
+    /** Files to write before the run: path and text. */
+    files: { path: string; text: string }[];
+    /** Frames the run writes (for the progress bar). */
+    frames: number;
+};
+
+export type RenderPlan = {
+    width: number;
+    height: number;
+    totalFrames: number;
+    effects: Effect[];
+    /** The transition between photo i and i+1 at index i. */
+    transitions: string[];
+    images: FrameImage[];
+    chunks: FfmpegRun[];
+    final: FfmpegRun;
+};
+
+/** Small seeded generator: the same seed gives the same sequence. */
+export const mulberry32 = (seed: number): (() => number) => {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+};
+
+/** Never the same motion twice in a row (stills are all the same and exempt). */
+export const pickEffects = (seed: number, photos: { portrait: boolean }[], still: boolean): Effect[] => {
+    const rnd = mulberry32(seed);
+    const effects: Effect[] = [];
+    let previous: Effect | undefined;
+    for (const photo of photos) {
+        if (still) {
+            effects.push("still");
+            continue;
+        }
+        const choices: readonly Effect[] = (photo.portrait ? PORTRAIT_EFFECTS : LANDSCAPE_EFFECTS).filter((e) => e !== previous);
+        const effect = choices[Math.floor(rnd() * choices.length)];
+        effects.push(effect);
+        previous = effect;
+    }
+    return effects;
+};
+
+/** Pure random from the chosen set, so the same one may come twice. A slot too short for a transition gets the plain fade. */
+export const pickTransitions = (seed: number, count: number, plainFade: boolean): string[] => {
+    const rnd = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    const result: string[] = [];
+    for (let i = 0; i < count; i++) result.push(plainFade ? "fade" : TRANSITIONS[Math.floor(rnd() * TRANSITIONS.length)]);
+    return result;
+};
+
+const num = (x: number): string => String(Math.round(x * 1e6) / 1e6);
+const lerp = (a: number, b: number, p: string): string => (a === b ? num(a) : `(${num(a)}+${num(b - a)}*${p})`);
+
+/** The `perspective` filter for one clip. Its corners are floats, so the motion is smooth to a fraction of a pixel. `frames` = the frames the whole clip would have (a tail or a trimmed clip is part of it). */
+const motionFilter = (m: Motion, frames: number): string => {
+    const p = `(on/${frames})`;
+    const zz = lerp(m.z0, m.z1, p);
+    const ww = `(W/${zz})`;
+    const wh = `(H/${zz})`;
+    const x0 = `((W-${ww})*${lerp(m.fx0, m.fx1, p)})`;
+    const y0 = `((H-${wh})*${lerp(m.fy0, m.fy1, p)})`;
+    return `perspective=x0='${x0}':y0='${y0}':x1='${x0}+${ww}':y1='${y0}':x2='${x0}':y2='${y0}+${wh}':x3='${x0}+${ww}':y3='${y0}+${wh}':interpolation=cubic:sense=source:eval=frame`;
+};
+
+const even = (x: number): number => Math.max(2, Math.round(x / 2) * 2);
+
+type Settings = { width: number; height: number; preset: string; crf: number; audioBitrate: string };
+
+const settingsOf = (input: RenderPlanInput): Settings =>
+    input.mode === "draft"
+        ? { width: 640, height: 360, preset: "ultrafast", crf: 28, audioBitrate: "96k" }
+        : { width: input.outputHeight === 2160 ? 3840 : 1920, height: input.outputHeight === 2160 ? 2160 : 1080, preset: "veryfast", crf: 20, audioBitrate: "192k" };
+
+const sec = (frames: number): string => (frames / FPS).toFixed(6);
+
+type Clip = { photo: number; frames: number; fullFrames: number; trim: number };
+
+const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[], plan: Pick<RenderPlan, "effects" | "transitions" | "images">, startFrames: number[], totalFrames: number, transitionFrames: number, isFirst: boolean, isLast: boolean): FfmpegRun => {
+    const base = path.join(input.dir, `chunk${k}`);
+    // Where this run's picture begins on the video's frame line: the first run at 0, the others after the part the run before already made (the transition into their first photo).
+    const origin = isFirst ? 0 : startFrames[clips[0].photo] + transitionFrames;
+    const args: string[] = ["-hide_banner", "-nostdin", "-loglevel", "warning", "-y"];
+    const lines: string[] = [];
+    clips.forEach((clip, q) => {
+        const image = plan.images[clip.photo];
+        args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", image.file);
+        const trim = clip.trim ? `,trim=start_frame=${clip.trim},setpts=PTS-STARTPTS` : "";
+        lines.push(`[${q}:v]${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.width}:${s.height}:flags=lanczos,setsar=1,format=yuv420p${trim},fps=${FPS}[c${q}]`);
+    });
+    let current = "[c0]";
+    for (let q = 1; q < clips.length; q++) {
+        const offset = startFrames[clips[q].photo] - origin;
+        const out = `[x${q}]`;
+        lines.push(`${current}[c${q}]xfade=transition=${plan.transitions[clips[q].photo - 1]}:duration=${sec(transitionFrames)}:offset=${sec(offset)}${out}`);
+        current = out;
+    }
+    const end = isLast ? totalFrames : startFrames[clips[clips.length - 1].photo] + transitionFrames;
+    const frames = end - origin;
+    const fadeFrames = Math.max(1, Math.min(Math.round(BLACK_FADE_SEC * FPS), Math.floor(totalFrames / 4)));
+    const tail: string[] = [];
+    if (isFirst) tail.push(`fade=t=in:start_frame=0:nb_frames=${fadeFrames}`);
+    if (isLast) tail.push(`fade=t=out:start_frame=${frames - fadeFrames}:nb_frames=${fadeFrames}`);
+    tail.push("format=yuv420p");
+    lines.push(`${current}${tail.join(",")}[vout]`);
+    const filterFile = `${base}.filter`;
+    args.push(
+        "-filter_complex_script", filterFile, "-map", "[vout]", "-an", "-frames:v", String(frames),
+        "-c:v", "libx264", "-profile:v", "high", "-preset", s.preset, "-crf", String(s.crf), "-pix_fmt", "yuv420p", "-r", String(FPS),
+        "-progress", "pipe:1", "-nostats", "-f", "mpegts", `${base}.ts`,
+    );
+    return { args, files: [{ path: filterFile, text: lines.join(";\n") + "\n" }], frames };
+};
+
+/** The sound of the video as one filter graph: the song list in order, looped as the timing says, crossfaded at every join, the end faded when the timing says. */
+const audioFilter = (input: RenderPlanInput): { text: string; inputs: string[] } | null => {
+    const { timing, songs } = input;
+    if (timing.music === "none" || songs.length === 0) return null;
+    const secs = songs.map((s) => s.durationSec);
+    const { starts, totalSec } = songLayout(secs, AUDIO_CROSSFADE_SEC);
+    const join = overlapSec(secs[secs.length - 1], secs[0], AUDIO_CROSSFADE_SEC);
+    const period = totalSec - join;
+    const passes = timing.music === "loops" ? timing.loopPoints.length + 1 : 1;
+    const length = timing.lengthSec;
+    type Piece = { song: number; start: number; fadeIn: number; fadeOut: number };
+    const pieces: Piece[] = [];
+    for (let p = 0; p < passes; p++) {
+        secs.forEach((_, k) => {
+            const start = p * period + starts[k];
+            if (start >= length - 0.001) return;
+            const fadeIn = p === 0 && k === 0 ? 0 : k > 0 ? overlapSec(secs[k - 1], secs[k], AUDIO_CROSSFADE_SEC) : join;
+            const fadeOut = k < secs.length - 1 ? overlapSec(secs[k], secs[k + 1], AUDIO_CROSSFADE_SEC) : p < passes - 1 ? join : 0;
+            pieces.push({ song: k, start, fadeIn, fadeOut });
+        });
+    }
+    const used = [...new Set(pieces.map((p) => p.song))];
+    const inputs = used.map((k) => songs[k].file);
+    const lines: string[] = [];
+    used.forEach((song, i) => {
+        const count = pieces.filter((p) => p.song === song).length;
+        const labels = Array.from({ length: count }, (_, c) => `[s${i}_${c}]`);
+        const prepared = `[${i + 1}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo`;
+        lines.push(count === 1 ? `${prepared}${labels[0]}` : `${prepared},asplit=${count}${labels.join("")}`);
+    });
+    const seen = new Map<number, number>();
+    const mixed: string[] = [];
+    pieces.forEach((piece, n) => {
+        const i = used.indexOf(piece.song);
+        const c = seen.get(piece.song) ?? 0;
+        seen.set(piece.song, c + 1);
+        const dur = songs[piece.song].durationSec;
+        const chain = [`atrim=0:${num(dur)}`, "asetpts=PTS-STARTPTS"];
+        if (songs[piece.song].gainDb) chain.push(`volume=${num(songs[piece.song].gainDb)}dB`);
+        if (piece.fadeIn > 0) chain.push(`afade=t=in:st=0:d=${num(piece.fadeIn)}`);
+        if (piece.fadeOut > 0) chain.push(`afade=t=out:st=${num(dur - piece.fadeOut)}:d=${num(piece.fadeOut)}`);
+        const ms = Math.round(piece.start * 1000);
+        if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
+        lines.push(`[s${i}_${c}]${chain.join(",")}[p${n}]`);
+        mixed.push(`[p${n}]`);
+    });
+    // amix leaves gaps in the timestamps, which would put the fade in the wrong place: they are counted again from the samples.
+    const tail: string[] = ["asetpts=N/SR/TB"];
+    if (timing.fadeStartSec !== null) tail.push(`afade=t=out:st=${num(timing.fadeStartSec)}:d=${num(length - timing.fadeStartSec)}`);
+    // The sound is never shorter than the picture, and never longer.
+    tail.push(`apad=whole_dur=${num(length)}`, `atrim=0:${num(length)}`);
+    lines.push(`${mixed.join("")}${mixed.length > 1 ? `amix=inputs=${mixed.length}:normalize=0:duration=longest,` : ""}${tail.join(",")}[aout]`);
+    return { text: lines.join(";\n") + "\n", inputs };
+};
+
+export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
+    const s = settingsOf(input);
+    const n = input.photos.length;
+    const slot = input.timing.slotSec;
+    const plainFade = slot < MIN_MOTION_SLOT_SEC;
+    const transitionFrames = Math.max(2, Math.round(Math.min(MAX_TRANSITION_SEC, slot / 3) * FPS));
+    // Every start is rounded on its own, so the video is as long as n slots whatever the slot is.
+    const startFrames = Array.from({ length: n + 1 }, (_, i) => Math.round(i * slot * FPS));
+    const totalFrames = startFrames[n];
+    const slotFrames = (i: number) => startFrames[i + 1] - startFrames[i];
+
+    const effects = pickEffects(input.seed, input.photos, plainFade);
+    const transitions = pickTransitions(input.seed, Math.max(0, n - 1), plainFade);
+    const images: FrameImage[] = input.photos.map((photo, index) => {
+        const factor = photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
+        return { index, portrait: photo.portrait, file: path.join(input.dir, `${photo.portrait ? "c" : "p"}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
+    });
+
+    const chunks: FfmpegRun[] = [];
+    const perChunk = chunkPhotos(input.mode, input.outputHeight);
+    const partial = { effects, transitions, images };
+    for (let first = 0, k = 0; first < n; first += perChunk, k++) {
+        const last = Math.min(n - 1, first + perChunk - 1);
+        const isLast = last === n - 1;
+        const clips: Clip[] = [];
+        for (let j = first; j <= last; j++) {
+            const frames = j === n - 1 ? slotFrames(j) : slotFrames(j) + transitionFrames;
+            const trim = k > 0 && j === first ? transitionFrames : 0;
+            clips.push({ photo: j, frames: frames - trim, fullFrames: frames, trim });
+        }
+        // The transition into the next run's first photo belongs to this run: its first frames are the tail clip.
+        if (!isLast) clips.push({ photo: last + 1, frames: transitionFrames, fullFrames: last + 1 === n - 1 ? slotFrames(last + 1) : slotFrames(last + 1) + transitionFrames, trim: 0 });
+        chunks.push(chunkRun(input, s, k, clips.map((c) => ({ ...c, frames: c.frames })), partial, startFrames, totalFrames, transitionFrames, k === 0, isLast));
+    }
+
+    const listFile = path.join(input.dir, "list.txt");
+    const list = chunks.map((_, k) => `file '${path.join(input.dir, `chunk${k}.ts`).replace(/'/g, "'\\''")}'`).join("\n") + "\n";
+    const audio = audioFilter(input);
+    const args = ["-hide_banner", "-nostdin", "-loglevel", "warning", "-y", "-f", "concat", "-safe", "0", "-i", listFile];
+    const files = [{ path: listFile, text: list }];
+    if (audio) {
+        const audioFile = path.join(input.dir, "audio.filter");
+        files.push({ path: audioFile, text: audio.text });
+        for (const song of audio.inputs) args.push("-i", song);
+        args.push("-filter_complex_script", audioFile, "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", s.audioBitrate);
+    } else {
+        args.push("-map", "0:v", "-c:v", "copy", "-an");
+    }
+    args.push("-movflags", "+faststart", "-progress", "pipe:1", "-nostats", input.outFile);
+
+    return { width: s.width, height: s.height, totalFrames, effects, transitions, images, chunks, final: { args, files, frames: totalFrames } };
+};

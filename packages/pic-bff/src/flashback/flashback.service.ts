@@ -2,6 +2,8 @@ import {
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackDetail,
+    FlashbackPreviewInfo,
+    FlashbackRenderMode,
     FlashbackSettingsRequest,
     FlashbackSong,
     FlashbackSongQuery,
@@ -16,6 +18,8 @@ import { FlashbackPhotoEntity } from "../db/entities/FlashbackPhotoEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { flashbackPhotoRepo, flashbackRepo, photoRepo } from "../db/repositories";
 import { toTimelinePhoto } from "../library/photo-view";
+import { fileExists, outputPath, removeOutputs } from "./flashback-files";
+import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
 
 const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such Flashback", params: { resource: "flashback" } });
@@ -67,7 +71,24 @@ class FlashbackService {
             trashedCount: total - photos.length,
             songs: fb.songs,
             timing,
+            preview: await this.previewInfo(fb, photos),
         };
+    }
+
+    /** What a render of the project would be made from now. */
+    hashOf(fb: FlashbackEntity, photos: PhotoEntity[], mode: FlashbackRenderMode): string {
+        return settingsHash({ mode, photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256 })), songs: fb.songs, slotSec: fb.slotSec, seed: fb.seed, outputHeight: fb.outputHeight });
+    }
+
+    private async previewInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackPreviewInfo> {
+        const available = fb.previewSettingsHash !== null && (await fileExists(outputPath(fb.id, "draft")));
+        return { available, outOfDate: available && fb.previewSettingsHash !== this.hashOf(fb, photos, "draft") };
+    }
+
+    /** The project (the user's workbench when `id` is null) and its photos as they are now, for a render. */
+    async snapshot(userId: string, id: number | null): Promise<{ fb: FlashbackEntity; photos: PhotoEntity[] }> {
+        const fb = id === null ? await this.getOpen(userId) : await this.findOwn(userId, id);
+        return { fb, photos: await this.livePhotos(fb.id) };
     }
 
     async getWorkbench(userId: string): Promise<FlashbackDetail> {
@@ -198,6 +219,7 @@ class FlashbackService {
                 throw new AppErrorV2({ code: ErrorCodes.CONFLICT, message: "The workbench has photos or songs, save or delete it first" });
             }
             await flashbackRepo().delete({ id: current.id });
+            await removeOutputs(current.id);
         }
         await flashbackRepo().update({ id: target.id }, { status: "open" });
         return this.getFlashback(userId, target.id);
@@ -207,6 +229,7 @@ class FlashbackService {
     async delete(userId: string, id: number): Promise<void> {
         const fb = await this.findOwn(userId, id);
         await flashbackRepo().delete({ id: fb.id });
+        await removeOutputs(fb.id);
     }
 }
 

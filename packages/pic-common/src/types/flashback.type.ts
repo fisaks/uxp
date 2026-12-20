@@ -51,7 +51,11 @@ export type FlashbackDetail = {
     trashedCount: number;
     songs: FlashbackSong[];
     timing: FlashbackTiming;
+    preview: FlashbackPreviewInfo;
 };
+
+/** The draft video of the project: `outOfDate` when the project changed after it was made. */
+export type FlashbackPreviewInfo = { available: boolean; outOfDate: boolean };
 
 export type FlashbackOutputHeight = 1080 | 2160;
 
@@ -100,3 +104,23 @@ export type FlashbackMusicSearchQuery = { source: string; q: string; limit?: num
 
 /** `checkMusic`: ask the music sources whether the songs of the project still exist (sets `missing` on the ones that do not). */
 export type FlashbackWorkbenchQuery = { checkMusic?: boolean };
+
+export type FlashbackRenderMode = "full" | "draft";
+
+/** `queued` waits for the render before it, `preparing` fetches songs and makes the photo frames, `rendering` runs ffmpeg, `uploading` sends the video to VID. */
+export type FlashbackRenderStatus = "queued" | "preparing" | "rendering" | "uploading" | "done" | "failed";
+
+/** A photo that could not be read: its frame is gray in the video. */
+export type FlashbackRenderWarning = { code: "PHOTO_UNREADABLE"; photoId: number };
+
+/** The state of the latest render of a project, as pushed on `flashback_render`. */
+export type FlashbackRenderState = {
+    flashbackId: number;
+    mode: FlashbackRenderMode;
+    state: FlashbackRenderStatus;
+    /** 0-100. */
+    percent: number;
+    /** Set when `state` is `failed`. */
+    errorCode?: string;
+    warnings?: FlashbackRenderWarning[];
+};
