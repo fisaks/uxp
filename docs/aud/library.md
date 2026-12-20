@@ -76,6 +76,21 @@ The UI (`aud-ui/src/features/library`) has three views under the Library tab: th
 rescan button, the albums of an artist as a cover grid, and the tracks of an album (grouped by disc when there
 is more than one). While a scan runs, the artists view asks again every 3 seconds.
 
+## Routes for other services
+
+PIC (Flashback) takes music from the library for its videos. It uses three HTTP routes that no user can call: they need
+a service token (`Authorization: Service ...`, signed for the target `aud` with the key derived from `JWT_SECRET`), and a
+cookie or user JWT is ignored. A missing, wrong or expired token gives 401; when the key is right but the time is out of
+range the log says to check the clocks of both hosts.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/service/tracks/search?q=&limit=` | Library tracks that match (default 20, at most 50), each `{ id, title, artist, albumTitle, durationSec, gainDb? }`. No Spotify tracks, and tracks without a known length are left out. Without Meilisearch: 503 `SERVICE_NOT_CONFIGURED`. |
+| `GET /api/service/tracks/:id` | The same fields for one track, 404 if the id is unknown. |
+| `GET /api/service/tracks/:id/file` | The audio file (`Content-Type` from the extension, `Content-Length`), found by id only. |
+
+A track id is made from the path of the file, so a renamed or moved file gets a new id and the old one gives 404.
+
 ## What the UI keeps, and what the server tells it
 
 The UI keeps the latest answer of every list it has asked for (artists, the albums of an artist, the tracks of an

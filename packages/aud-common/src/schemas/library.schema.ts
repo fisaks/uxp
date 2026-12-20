@@ -1,6 +1,6 @@
 // JSON schemas that validate the payloads of the library WebSocket actions and the parameters of the cover route
 import { SchemaValidate } from "@uxp/common";
-import { BookParams, BookStreamQuery, CoverParams } from "../types/library.type";
+import { BookParams, BookStreamQuery, CoverParams, ServiceTrackParams, ServiceTrackSearchQuery } from "../types/library.type";
 
 const ID_PATTERN = "^[0-9a-f]{16}$";
 const ID_SCHEMA = { type: "string", pattern: ID_PATTERN };
@@ -91,3 +91,21 @@ export const SpotifySearchSchema = {
     required: ["query"],
     additionalProperties: false,
 };
+
+export const ServiceTrackSchema = {
+    params: {
+        type: "object",
+        properties: { id: ID_SCHEMA },
+        required: ["id"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, undefined, ServiceTrackParams>;
+
+export const ServiceTrackSearchSchema = {
+    querystring: {
+        type: "object",
+        properties: { q: { type: "string", minLength: 1, maxLength: 200 }, limit: { type: "integer", minimum: 1, maximum: 50 } },
+        required: ["q"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, ServiceTrackSearchQuery, undefined>;

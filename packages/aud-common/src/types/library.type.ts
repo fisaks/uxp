@@ -128,3 +128,24 @@ export type BookStreamLink = {
     parts: BookStreamPart[];
     totalSec: number;
 };
+
+/** A music track as another service (PIC) sees it: only library tracks, and only those with a known length. */
+export type ServiceTrack = {
+    id: string;
+    title: string;
+    artist: string;
+    albumTitle: string;
+    durationSec: number;
+    gainDb?: number;
+};
+
+/** The parameters of the path of the service track routes: `/service/tracks/:id`. */
+export type ServiceTrackParams = {
+    id: string;
+};
+
+/** The query of the service track search. */
+export type ServiceTrackSearchQuery = {
+    q: string;
+    limit?: number;
+};
