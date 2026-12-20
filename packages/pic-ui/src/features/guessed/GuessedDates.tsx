@@ -46,7 +46,7 @@ export const GuessedDates = () => {
                     photos={data}
                     header={{ title: "Guessed dates", subtitle: data.length ? `${data.length} photos need a date` : undefined, backTo: "/library" }}
                     extraActions={(ids, done) => ({
-                        hide: ["tag", "album", "favorite"], // this page is for dating; the bar must fit on a phone
+                        hide: ["tag", "album", "favorite", "flashback"], // this page is for dating; the bar must fit on a phone
                         visible: (
                             <BarAction label="Set date" icon={<EventIcon />} disabled={!ids.length} onClick={() => setDating({ ids, done })} />
                         ),

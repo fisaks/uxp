@@ -25,6 +25,7 @@ import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
 import { TagPicker } from "./TagPicker";
 import { useCastOffset } from "../cast/useCastOffset";
+import { FLASHBACK_LABEL, useAddToFlashback } from "../flashback/useAddToFlashback";
 
 /** One action of the bar: icon with a tiny caption on a phone (to fit), text only from `md` up. */
 export const BarAction = ({
@@ -86,7 +87,7 @@ export const BarAction = ({
 export type BarMoreItem = { label: string; onClick: () => void; disabled?: boolean };
 
 /** What a page adds to the bar: extra visible buttons, rare actions (under "More" on a phone, inline from `md` up), and default buttons it does not want. */
-export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album" | "favorite" | "delete" | "rotate")[];
+export type BarExtras = { visible?: ReactNode; more?: BarMoreItem[]; hide?: ("tag" | "album" | "favorite" | "delete" | "rotate" | "flashback")[];
     /** Puts Trash under More instead of in the bar (pages that already have a "remove from here" action, so the two are not mixed up). */
     trashInMore?: boolean;
 };
@@ -117,6 +118,7 @@ export const SelectionActionBar = ({
     const [createAlbum] = useCreateAlbumMutation();
     const { moveToTrash: askTrash, dialog: trashDialog } = useMoveToTrash();
     const rotate = useRotate();
+    const addToFlashback = useAddToFlashback();
     const portalContainer = usePortalContainerRef();
     const [tagging, setTagging] = useState(false);
     const [namingAlbum, setNamingAlbum] = useState(false);
@@ -142,7 +144,10 @@ export const SelectionActionBar = ({
               { label: "Rotate left", disabled: none, onClick: () => void rotate(photoIds, -90).then(onDone) },
               { label: "Rotate right", disabled: none, onClick: () => void rotate(photoIds, 90).then(onDone) },
           ];
-    const moreItems: BarMoreItem[] = [...(extras?.more ?? []), ...rotateItems, ...(extras?.trashInMore ? [{ label: "Move to Trash", disabled: none, onClick: () => void moveToTrash() }] : [])];
+    const flashbackItems: BarMoreItem[] = extras?.hide?.includes("flashback")
+        ? []
+        : [{ label: `Add to ${FLASHBACK_LABEL}`, disabled: none, onClick: () => void addToFlashback(photoIds).then((n) => n && onDone()) }];
+    const moreItems: BarMoreItem[] = [...(extras?.more ?? []), ...flashbackItems, ...rotateItems, ...(extras?.trashInMore ? [{ label: "Move to Trash", disabled: none, onClick: () => void moveToTrash() }] : [])];
 
     const addToAlbum = async (albumId: number) => {
         setAlbumAnchor(null);

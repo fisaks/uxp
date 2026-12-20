@@ -1,9 +1,11 @@
+import MovieCreationOutlinedIcon from "@mui/icons-material/MovieCreationOutlined";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import { Alert, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { useAppDispatch } from "../../hooks";
+import { FLASHBACK_LABEL, useAddToFlashback } from "../flashback/useAddToFlashback";
 import { timelineApi, useGetPhotoInfoQuery, useGetTimelineDayQuery, useGetTimelineDaysQuery } from "./timeline.api";
 import { PhotoViewer, ViewerPosition } from "../viewer/PhotoViewer";
 import { Slideshow } from "../slideshow/Slideshow";
@@ -74,6 +76,8 @@ const TileRow = ({
 
 /** Day title; while selecting, a button takes the whole day in or out of the selection. */
 const DayHeader = ({ date, count, selection, onPlay }: { date: string; count: number; selection: Selection; onPlay: () => void }) => {
+    const addToFlashback = useAddToFlashback();
+    const dispatch = useAppDispatch();
     const { data } = useGetTimelineDayQuery(date, { skip: !selection.active });
     const allSelected = !!data?.length && data.every((p) => selection.ids.has(p.id));
     return (
@@ -89,6 +93,19 @@ const DayHeader = ({ date, count, selection, onPlay }: { date: string; count: nu
                 sx={{ p: 0, width: 20, height: 20, alignSelf: "flex-end", mb: "1px", color: "text.secondary" }}
             >
                 <PlayArrowIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+            <IconButton
+                aria-label={`Add this day to ${FLASHBACK_LABEL}`}
+                title={`Add this day to ${FLASHBACK_LABEL}`}
+                onClick={() =>
+                    void addToFlashback(async () => {
+                        const request = dispatch(timelineApi.endpoints.getTimelineDay.initiate(date));
+                        return request.unwrap().then((photos) => photos.map((p) => p.id)).finally(() => request.unsubscribe());
+                    })
+                }
+                sx={{ p: 0, width: 20, height: 20, alignSelf: "flex-end", mb: "1px", color: "text.secondary" }}
+            >
+                <MovieCreationOutlinedIcon sx={{ fontSize: 16 }} />
             </IconButton>
             {selection.active && data && (
                 <Button

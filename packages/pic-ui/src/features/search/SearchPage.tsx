@@ -6,6 +6,7 @@ import HistoryIcon from "@mui/icons-material/History";
 import { usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { FLASHBACK_LABEL, useAddToFlashback } from "../flashback/useAddToFlashback";
 import { PhotoGrid } from "../selection/PhotoGrid";
 import { useGetAlbumsQuery, useGetTagsQuery, useGetTimelineDaysQuery, useSearchPhotosQuery } from "../timeline/timeline.api";
 
@@ -43,6 +44,7 @@ export const SearchPage = () => {
     const portalContainer = usePortalContainerRef();
     const [recent, setRecent] = useState(readRecent);
     const { data, isFetching, isError } = useSearchPhotosQuery(q, { skip: !q });
+    const addToFlashback = useAddToFlashback();
     const { data: tags } = useGetTagsQuery();
     const { data: albums } = useGetAlbumsQuery();
     const { data: days } = useGetTimelineDaysQuery();
@@ -112,7 +114,10 @@ export const SearchPage = () => {
             {isFetching && <CircularProgress sx={{ m: 2 }} />}
             {isError && <Alert severity="error">The search is not available</Alert>}
             {data && !data.length && <Alert severity="info">No photo matches all the words (a capital OR or | between words matches either side).</Alert>}
-            {data && <PhotoGrid photos={data} header={{ subtitle: data.length === 1 ? "1 photo" : `${data.length}${data.length >= MAX_RESULTS ? "+" : ""} photos` }} />}
+            {data && <PhotoGrid photos={data} header={{
+                        subtitle: data.length === 1 ? "1 photo" : `${data.length}${data.length >= MAX_RESULTS ? "+" : ""} photos`,
+                        menu: data.length ? [{ label: `Add to ${FLASHBACK_LABEL}`, onClick: () => void addToFlashback(data.map((p) => p.id)) }] : undefined,
+                    }} />}
         </Box>
     );
 };

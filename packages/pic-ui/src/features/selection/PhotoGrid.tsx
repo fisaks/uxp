@@ -84,9 +84,9 @@ export const PhotoGrid = ({
     const barExtras = (): BarExtras => {
         const extras = extraActions?.(ids, done);
         const play = { label: "Slideshow", disabled: !ids.length, onClick: () => setSlideshow(photos.filter((p) => selection.ids.has(p.id))) };
-        return { ...extras, more: [...(extras?.more ?? []), play] };
+        return { ...extras, more: [...(extras?.more ?? []), ...(inTrash ? [] : [play])] };
     };
-    const menu = photos.length ? [{ label: "Slideshow", onClick: () => setSlideshow(photos) }, ...(header?.menu ?? [])] : header?.menu;
+    const menu = photos.length && !inTrash ? [{ label: "Slideshow", onClick: () => setSlideshow(photos) }, ...(header?.menu ?? [])] : header?.menu;
 
     return (
         <Box ref={containerRef}>

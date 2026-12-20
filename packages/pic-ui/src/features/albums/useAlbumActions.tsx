@@ -3,7 +3,8 @@ import React, { useState } from "react";
 import { MenuEntry } from "../../common/ItemMenu";
 import { PromptDialog } from "../../common/PromptDialog";
 import { useHighlightEntry } from "../highlight/useHighlightEntry";
-import { useDeleteAlbumMutation, useRenameAlbumMutation } from "../timeline/timeline.api";
+import { FLASHBACK_LABEL, useAddToFlashback } from "../flashback/useAddToFlashback";
+import { useDeleteAlbumMutation, useLazyGetAlbumQuery, useRenameAlbumMutation } from "../timeline/timeline.api";
 
 type Album = { id: number; name: string };
 
@@ -11,12 +12,15 @@ type Album = { id: number; name: string };
 export const useAlbumActions = (onGone?: () => void) => {
     const [renameAlbum] = useRenameAlbumMutation();
     const [deleteAlbum] = useDeleteAlbumMutation();
+    const [loadAlbum] = useLazyGetAlbumQuery();
+    const addToFlashback = useAddToFlashback();
     const highlightEntry = useHighlightEntry("album");
     const [dialog, setDialog] = useState<{ kind: "rename" | "delete"; album: Album } | null>(null);
     const end = () => setDialog(null);
 
     const entries = (album: Album): MenuEntry[] => [
         highlightEntry(album.id),
+        { label: `Add to ${FLASHBACK_LABEL}`, onClick: () => void addToFlashback(async () => (await loadAlbum(album.id, true).unwrap()).photos.map((p) => p.id)) },
         { label: "Rename", onClick: () => setDialog({ kind: "rename", album }) },
         { label: "Delete", color: "error", onClick: () => setDialog({ kind: "delete", album }) },
     ];

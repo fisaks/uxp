@@ -35,6 +35,7 @@ import { useRotate } from "../selection/useRotate";
 import { ADJUST_PANEL_HEIGHT, AdjustPanel } from "./AdjustPanel";
 import { useRedEye } from "./useRedEye";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
+import { FLASHBACK_LABEL, useAddToFlashback } from "../flashback/useAddToFlashback";
 import { HelpDialog } from "../../common/HelpDialog";
 import { useMoveToTrash } from "../selection/useMoveToTrash";
 import { PromptDialog } from "../../common/PromptDialog";
@@ -537,6 +538,7 @@ const DESKTOP_HELP = [
     ", and .: rotate left and right",
     "r: fix red eye (zoom in, click the red of each eye, Ctrl+Z takes back the last fix, r or Esc to leave)",
     "e: adjust brightness, contrast, warmth and sharpness (Auto lifts a dark photo, Reset takes it away, e or Esc to leave)",
+    "m: add to Flashback (a photo story with music)",
     "l: show in the timeline, s: slideshow from here, o: open the original, h: this help, Ctrl+D: move to the Trash",
     "Slideshow keys: Space play or pause, ← → previous or next, S shuffle, R repeat, C caption and date, E effect, 1 2 3 seconds per photo, Esc close",
     "Esc: close (or leave Fix red eye or Adjust)",
@@ -678,6 +680,7 @@ const ViewerFrame = ({
     const goPrevious = useCallback(() => stageRef.current?.slide(-1), []);
     const { close, leave } = useViewerRoute(photo?.id, onClose);
     const rotate = useRotate();
+    const addToFlashback = useAddToFlashback();
     const navigate = useNavigate();
     const { data: info } = useGetPhotoInfoQuery(photo?.id ?? 0, { skip: !photo });
     // Red-eye mode: a tap on the photo fixes the eye there. `redEyeNote` is what the bar says instead of the hint, after a miss.
@@ -805,6 +808,7 @@ const ViewerFrame = ({
             leave();
             navigate(`/?locate=${photo.id}`);
         } else if (key === "s") onSlideshow?.();
+        else if (key === "m") void addToFlashback([photo.id]);
         else if (key === "r") startRedEye(!redEyeMode);
         else if (key === "e") startAdjust(!adjustMode);
     };
@@ -965,6 +969,16 @@ const ViewerFrame = ({
                                 Adjust (E)
                             </MenuItem>
                         )}
+                        {photo && !inTrash && (
+                            <MenuItem
+                                onClick={() => {
+                                    setMenuAnchor(null);
+                                    void addToFlashback([photo.id]);
+                                }}
+                            >
+                                Add to {FLASHBACK_LABEL} (M)
+                            </MenuItem>
+                        )}
                         {photo && !inTrash && !!info?.redEyeCount && (
                             <MenuItem
                                 onClick={() => {
@@ -986,7 +1000,7 @@ const ViewerFrame = ({
                                 Show in timeline (L)
                             </MenuItem>
                         )}
-                        {photo && onSlideshow && (
+                        {photo && !inTrash && onSlideshow && (
                             <MenuItem
                                 onClick={() => {
                                     setMenuAnchor(null);
