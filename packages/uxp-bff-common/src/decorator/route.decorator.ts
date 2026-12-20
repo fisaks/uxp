@@ -5,6 +5,7 @@ import { DataSource } from "typeorm";
 
 import { ACCESS_TOKEN } from "../config/constant";
 import { createErrorResponse } from "../error/errorResponse";
+import { requireServiceCaller } from "../stream/service-auth";
 import { Token } from "../types/token.types";
 import { AppLogger } from "../utils/AppLogger";
 import { HandlerConstructor, HandlerRegistry } from "./handler.registry";
@@ -17,6 +18,9 @@ import { runWithRequestContext } from "./request-context";
 // Metadata key for storing route information
 const ROUTES_METADATA_KEY = "rest:routes";
 
+/** A route only another service may call: `target` is this service's name, `callers` the services allowed in. */
+export type ServiceAccess = { target: string; callers: string[] };
+
 // Metadata structure for routes
 export interface RouteMetadata {
     method: "get" | "post" | "put" | "delete" | "patch" | "options" | "head" | "all";
@@ -25,6 +29,7 @@ export interface RouteMetadata {
     validate?: (req: FastifyRequest) => boolean;
     authenticate: boolean; // If true, the route requires authentication
     roles: UserRole[]; // Roles allowed to access this route
+    service?: ServiceAccess; // If set, only these other services may call the route (never a user)
     schema?: {
         body?: object; // JSON Schema for the request body
         querystring?: object; // JSON Schema for query parameters
@@ -45,6 +50,7 @@ export function Route(
     options?: {
         authenticate?: boolean; // Requires authentication (default: true)
         roles?: UserRole[]; // Allowed roles (default: ['user'])
+        service?: ServiceAccess; // Service-to-service route: checked with requireServiceCaller, no user JWT. Not with authenticate: true.
         validate?: RouteValidateFunction;
         schema?: RouteMetadata["schema"];
     }
@@ -53,6 +59,9 @@ export function Route(
      * The target parameter represents the prototype of the class
      * where the decorator is applied.
      */
+    if (options?.service && options.authenticate) {
+        throw new Error(`Route ${method} ${path}: "service" cannot be combined with "authenticate: true"`);
+    }
     return function (target: any, propertyKey: string | symbol) {
         const routes: RouteMetadata[] = Reflect.getMetadata(ROUTES_METADATA_KEY, target.constructor) || [];
         HandlerRegistry.registerRestHandler(target.constructor);
@@ -60,8 +69,10 @@ export function Route(
             method,
             path,
             handlerName: propertyKey as string,
-            authenticate: options?.authenticate ?? true, // Default to true
+            // A service route is never authenticated as a user.
+            authenticate: options?.service ? false : (options?.authenticate ?? true), // Default to true
             roles: options?.roles ?? (options?.authenticate ? ["user"] : []),
+            service: options?.service,
             validate: options?.validate,
             schema: options?.schema,
         });
@@ -101,7 +112,7 @@ export function registerRoutes({ fastify, dataSource, controllers, basePath = "/
 
         const routes: RouteMetadata[] = getRoutes(ControllerClass);
 
-        routes.forEach(({ method, path, validate, schema, handlerName, authenticate, roles }) => {
+        routes.forEach(({ method, path, validate, schema, handlerName, authenticate, roles, service }) => {
             AppLogger.debug(undefined, {
                 message: `Registering route: ${method} ${basePath}${path} => ${ControllerClass.name}.${handlerName}`,
             });
@@ -115,6 +126,16 @@ export function registerRoutes({ fastify, dataSource, controllers, basePath = "/
                 schema, // Attach validation schema here
 
                 preHandler: async (request: FastifyRequest, reply: FastifyReply) => {
+                    if (service) {
+                        // Only a service token counts here: a user cookie or JWT is ignored.
+                        try {
+                            requireServiceCaller(request, service.target, service.callers);
+                        } catch (err) {
+                            AppLogger.error(request, { message: "Failed to verify service token", error: err });
+                            reply.code(401).send(createErrorResponse({ code: ErrorCodes.UNAUTHORIZED }, request));
+                        }
+                        return;
+                    }
                     if (request.url !== `${basePath}/refresh-token`) {
                         if (authenticate || request.cookies[ACCESS_TOKEN]) {
                             // Verify JWT token
