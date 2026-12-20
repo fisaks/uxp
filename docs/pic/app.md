@@ -7,9 +7,11 @@
 | Photos | the timeline, see [the library](./library.md#timeline) |
 | Search | [search](./search.md) |
 | Albums, Favorites, Tags | the sets described in [Organising](./organising.md), each opening onto a photo grid |
+| Flashback | [the Flashbacks and the workbench](./flashback.md) |
 | Library | tiles for the Guessed dates page (with the number waiting) and the Trash (with its photo count), and the scan and "Make all thumbnails and previews" buttons under them |
 
-On a wide screen the tabs are a rail at the left, on a phone a bar at the bottom. Every page that lists photos uses the
+On a wide screen the tabs are a rail at the left, on a phone a bar at the bottom, where the last button, **More**,
+opens a menu with Flashback and Library. Every page that lists photos uses the
 same grid.
 
 ## Grid and selection
@@ -18,21 +20,21 @@ same grid.
   selecting; on a mouse a check circle shows on hover. Ctrl, Shift or Cmd click toggles one photo, and a Shift click
   selects the range from the last one. Esc cancels.
 - While photos are selected a bar floats at the bottom: favorite (a heart, or the opposite when all are hearts),
-  Tag, Album, Trash and More (Rotate left and right, and what the page adds, such as "Remove from album").
+  Tag, Album, Trash and More (Rotate left and right, Add to Flashback, and what the page adds, such as "Remove from album").
 - Actions run at once and show a snackbar with Undo for a few seconds. Nothing asks "are you sure"; Trash and Undo
   take the place of it.
 
 ## Highlight
 
-On the Photos page the ⋯ menu has **Highlight…**. The dialog lists the albums and tags (with a filter field); tick the
+On the Photos page the ⋯ menu has **Highlight…**. The dialog lists the albums, tags and [Flashbacks](./flashback.md) (with a filter field); tick the
 ones to mark and each gets a color, which a click on its swatch changes. Photos that are in a marked album or tag get a
 border in its color in the grid. A photo in several marked sets gets one border split in equal slices, one color per set.
 
 - The marks stay on until they are switched off, also after a reload; they are kept in the browser. While any is on, the
   header shows a chip with the colors: a click opens the dialog, its cross switches all marks off.
-- The ⋯ menu of an album or tag, on its page and on its tile in the Albums and Tags lists, has the switch **Highlight in
-  timeline** for that one set.
-- A deleted album or tag drops out of the marks by itself. Tagging a photo or adding it to an album updates the borders.
+- The ⋯ menu of an album, tag or Flashback, on its page and on its tile in the Albums, Tags and Flashbacks lists, has the
+  switch **Highlight in timeline** for that one set.
+- A deleted album, tag or Flashback drops out of the marks by itself. Tagging a photo or adding it to an album updates the borders.
 - Only the Photos page draws the borders.
 
 ## Viewer
