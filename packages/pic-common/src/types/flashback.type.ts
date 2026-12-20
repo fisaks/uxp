@@ -81,3 +81,22 @@ export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; outputHeight?: FlashbackOutputHeight };
 
 export type FlashbackSaveRequest = { name: string };
+
+/** A place songs can come from (only the AUD library for now). */
+export type FlashbackMusicSource = { id: string; label: string };
+
+/** A song a music source found. Becomes a `FlashbackSong` when the user adds it. */
+export type FlashbackMusicTrack = {
+    source: string;
+    id: string;
+    title: string;
+    artist: string;
+    albumTitle: string;
+    durationSec: number;
+    gainDb?: number;
+};
+
+export type FlashbackMusicSearchQuery = { source: string; q: string; limit?: number };
+
+/** `checkMusic`: ask the music sources whether the songs of the project still exist (sets `missing` on the ones that do not). */
+export type FlashbackWorkbenchQuery = { checkMusic?: boolean };

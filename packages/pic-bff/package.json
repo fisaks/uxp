@@ -26,6 +26,7 @@
         "@pic/common": "workspace:*",
         "@uxp/bff-common": "workspace:*",
         "@uxp/common": "workspace:*",
+        "axios": "^1.22.0",
         "bonjour-service": "^1.3.0",
         "castv2": "^0.1.10",
         "dotenv": "^16.4.5",

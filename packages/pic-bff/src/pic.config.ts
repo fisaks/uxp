@@ -15,5 +15,11 @@ export const picConfig = {
     /** Time zone of the camera clocks: EXIF times have no zone, so this is the zone they are read in. */
     /** How a Chromecast reaches this server: its address on the network, with the port. Without it casting is off. */
     publicBaseUrl: process.env.PIC_PUBLIC_BASE_URL?.replace(/\/+$/, "") || undefined,
+    /** The AUD server that songs for a Flashback are fetched from, e.g. http://host:3041. Without it there is no music source. */
+    audUrl: process.env.PIC_AUD_URL?.replace(/\/+$/, "") || undefined,
+    /** The VID server a finished Flashback is uploaded to. */
+    vidUrl: process.env.PIC_VID_URL?.replace(/\/+$/, "") || undefined,
+    /** Working folder of the Flashback renderer (fetched songs, chunks). Rebuildable. */
+    renderDir: process.env.PIC_RENDER_DIR || path.join(process.env.PIC_CACHE_DIR || path.join(os.tmpdir(), "pic-cache"), "render"),
     timezone: process.env.PIC_TIMEZONE || "Europe/Helsinki",
 };

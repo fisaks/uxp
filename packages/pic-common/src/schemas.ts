@@ -6,6 +6,8 @@ import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, R
 import {
     AddFlashbackPhotosRequest,
     FlashbackIdParams,
+    FlashbackMusicSearchQuery,
+    FlashbackWorkbenchQuery,
     FlashbackPhotoOrderRequest,
     FlashbackPhotoParams,
     FlashbackSaveRequest,
@@ -419,3 +421,20 @@ export const FlashbackSaveSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<FlashbackSaveRequest, undefined, undefined>;
+
+export const FlashbackMusicSearchSchema = {
+    querystring: {
+        type: "object",
+        properties: {
+            source: { type: "string", minLength: 1, maxLength: 40 },
+            q: { type: "string", minLength: 1, maxLength: 200 },
+            limit: { type: "integer", minimum: 1, maximum: 50 },
+        },
+        required: ["source", "q"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, FlashbackMusicSearchQuery, undefined>;
+
+export const FlashbackWorkbenchSchema = {
+    querystring: { type: "object", properties: { checkMusic: { type: "boolean" } }, additionalProperties: false },
+} as unknown as SchemaValidate<undefined, FlashbackWorkbenchQuery, undefined>;

@@ -6,6 +6,12 @@ import {
     FlashbackDetail,
     FlashbackIdParams,
     FlashbackIdParamsSchema,
+    FlashbackMusicSearchQuery,
+    FlashbackMusicSearchSchema,
+    FlashbackMusicSource,
+    FlashbackMusicTrack,
+    FlashbackWorkbenchQuery,
+    FlashbackWorkbenchSchema,
     FlashbackPhotoOrderRequest,
     FlashbackPhotoOrderSchema,
     FlashbackPhotoParams,
@@ -24,15 +30,28 @@ import {
 import { Route, Token, UseQueryRunner } from "@uxp/bff-common";
 import { FastifyRequest } from "fastify";
 import { flashbackService } from "../flashback/flashback.service";
+import { musicService } from "../flashback/music/music.service";
 
 const userOf = (req: FastifyRequest) => (req.user as Token).uuid;
 
 /** The Flashback workbench (the user's open project) and the saved projects. */
 export class FlashbackController {
-    @Route("get", "/flashback/workbench", { authenticate: true })
+    /** `?checkMusic=true` asks the music sources if the songs still exist (the page does it when it opens); plain GETs never call a music source. */
+    @Route("get", "/flashback/workbench", { authenticate: true, schema: FlashbackWorkbenchSchema })
     @UseQueryRunner()
-    async getWorkbench(req: FastifyRequest): Promise<FlashbackDetail> {
-        return flashbackService.getWorkbench(userOf(req));
+    async getWorkbench(req: FastifyRequest<{ Querystring: FlashbackWorkbenchQuery }>): Promise<FlashbackDetail> {
+        const workbench = await flashbackService.getWorkbench(userOf(req));
+        return req.query.checkMusic ? { ...workbench, songs: await musicService.markMissing(workbench.songs) } : workbench;
+    }
+
+    @Route("get", "/flashback/music/sources", { authenticate: true })
+    async musicSources(): Promise<FlashbackMusicSource[]> {
+        return musicService.sources();
+    }
+
+    @Route("get", "/flashback/music/search", { authenticate: true, schema: FlashbackMusicSearchSchema })
+    async searchMusic(req: FastifyRequest<{ Querystring: FlashbackMusicSearchQuery }>): Promise<FlashbackMusicTrack[]> {
+        return musicService.search(req.query.source, req.query.q, req.query.limit);
     }
 
     @Route("post", "/flashback/workbench/photos", { authenticate: true, schema: AddFlashbackPhotosSchema })
