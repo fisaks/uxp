@@ -22,15 +22,12 @@ import { useHighlightEntry } from "../highlight/useHighlightEntry";
 import { ItemMenuButton, MenuEntry } from "../../common/ItemMenu";
 import { PromptDialog } from "../../common/PromptDialog";
 import {
-    useCreateFlashbackMutation,
-    useDeleteFlashbackMutation,
-    useDuplicateFlashbackMutation,
     useGetFlashbacksQuery,
-    useOpenFlashbackMutation,
     useRenameFlashbackMutation,
 } from "./flashback.api";
 import { formatDuration, openVidClip } from "./flashback.util";
 import { FLASHBACK_LABEL } from "./useAddToFlashback";
+import { useSwitchFlashback } from "./useSwitchFlashback";
 
 /**
  * Every Flashback as a tile with its first photo. The field filters them by name; a name that none has can be made into a new one.
@@ -39,11 +36,8 @@ import { FLASHBACK_LABEL } from "./useAddToFlashback";
 export const FlashbacksPage = () => {
     const navigate = useNavigate();
     const { data, isLoading, isError } = useGetFlashbacksQuery();
-    const [open] = useOpenFlashbackMutation();
-    const [create] = useCreateFlashbackMutation();
-    const [remove] = useDeleteFlashbackMutation();
+    const { open, create, remove, duplicate } = useSwitchFlashback();
     const [rename] = useRenameFlashbackMutation();
-    const [duplicate] = useDuplicateFlashbackMutation();
     const highlightEntry = useHighlightEntry("flashback");
     const [renaming, setRenaming] = useState<FlashbackSummary | null>(null);
     const [deleting, setDeleting] = useState<FlashbackSummary | null>(null);

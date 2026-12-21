@@ -10,12 +10,9 @@ import {
     useAddFlashbackPhotosMutation,
     useAddFlashbackSongMutation,
     useClearFlashbackMutation,
-    useDeleteFlashbackMutation,
-    useDuplicateFlashbackMutation,
     useGetWorkbenchQuery,
     useLazyCheckWorkbenchMusicQuery,
     useOrderFlashbackPhotosMutation,
-    useOpenFlashbackMutation,
     useRenameFlashbackMutation,
 } from "./flashback.api";
 import { formatDuration } from "./flashback.util";
@@ -25,6 +22,7 @@ import { FlashbackRenderPanel } from "./FlashbackRenderPanel";
 import { FlashbackSongs } from "./FlashbackSongs";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
 import { FLASHBACK_LABEL } from "./useAddToFlashback";
+import { useSwitchFlashback } from "./useSwitchFlashback";
 
 const HELP = {
     touch: [
@@ -55,8 +53,6 @@ export const FlashbackPage = () => {
     const [checkMusic] = useLazyCheckWorkbenchMusicQuery();
     const [rename] = useRenameFlashbackMutation();
     const [clear] = useClearFlashbackMutation();
-    const [open] = useOpenFlashbackMutation();
-    const [duplicate] = useDuplicateFlashbackMutation();
     const [orderPhotos] = useOrderFlashbackPhotosMutation();
     const [addPhotos] = useAddFlashbackPhotosMutation();
     const [addSong] = useAddFlashbackSongMutation();
@@ -64,7 +60,7 @@ export const FlashbackPage = () => {
     const [tab, setTab] = useState<"photos" | "edit">("photos");
     const [viewing, setViewing] = useState<number | null>(null);
     const highlightEntry = useHighlightEntry("flashback");
-    const [remove] = useDeleteFlashbackMutation();
+    const { open, duplicate, remove } = useSwitchFlashback();
     const [renaming, setRenaming] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
@@ -194,7 +190,7 @@ export const FlashbackPage = () => {
             <ConfirmDialog
                 open={deleting}
                 title="Delete"
-                confirmText={`Delete “${data.name}” with its photo list, music and preview? The video in Video stays.`}
+                confirmText={`Delete “${data.name ?? FLASHBACK_LABEL}” with its photo list, music and preview? The video in Video stays.`}
                 btnConfirm="Delete"
                 onCancel={() => setDeleting(false)}
                 onConfirm={() => {

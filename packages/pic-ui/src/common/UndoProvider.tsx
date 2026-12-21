@@ -56,9 +56,12 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
             // The page is in a shadow root, so the event's own target is the host: ask for the real one.
             const target = e.composedPath()[0];
             if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-            e.preventDefault();
-            setOpen(false);
-            void Promise.resolve(currentRef.current?.undo()).catch(() => undefined);
+            // After the other listeners had their turn: the viewer's red-eye Ctrl+Z marks the event handled, and it listens later than this.
+            window.setTimeout(() => {
+                if (e.defaultPrevented) return;
+                setOpen(false);
+                void Promise.resolve(currentRef.current?.undo()).catch(() => undefined);
+            }, 0);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);

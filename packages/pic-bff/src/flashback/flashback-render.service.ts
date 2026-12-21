@@ -315,9 +315,15 @@ class FlashbackRenderService {
             date: first,
             onPercent: (percent) => this.update(job, { percent }),
         });
-        await vidClient.updateClip(clipId, { title, date: first, tags: [FLASHBACK_TAG] });
-        // The poster is the middle of the first photo's slot.
-        await vidClient.setPoster(clipId, slotSec / 2);
+        try {
+            await vidClient.updateClip(clipId, { title, date: first, tags: [FLASHBACK_TAG] });
+            // The poster is the middle of the first photo's slot.
+            await vidClient.setPoster(clipId, slotSec / 2);
+        } catch (error) {
+            // The render has no link to the clip yet: without this it would stay in VID unnamed and unknown to the project.
+            await vidClient.deleteClip(clipId).catch(() => undefined);
+            throw error;
+        }
         const old = (await runBackgroundTask(AppDataSource, () => flashbackRepo().findOneBy({ id: job.flashbackId })))?.vidClipId;
         await runBackgroundTask(AppDataSource, () =>
             flashbackRepo().update({ id: job.flashbackId }, { vidClipId: clipId, renderedSettingsHash: job.hash })

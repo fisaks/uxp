@@ -13,6 +13,7 @@ import {
 } from "@pic/common";
 import { apiUrl } from "../../api/pic-urls";
 import { picApi } from "../../app/picApi";
+import { missingSongsKnown, songKey } from "./flashbackSlice";
 
 const WORKBENCH = "flashback/workbench";
 
@@ -23,13 +24,13 @@ export const flashbackApi = picApi.injectEndpoints({
             // Turning, red eye, Adjust and the Trash change the photos the project shows: they invalidate "Timeline", as for the other photo lists.
             providesTags: ["Flashback", "Timeline"],
         }),
-        /** Asks the music sources whether the songs still exist and puts the answer into the workbench the page shows. Plain GETs never call the sources. */
+        /** Asks the music sources whether the songs still exist; the ones they do not have are kept in the store (`missingSongs`). Plain GETs never call the sources. */
         checkWorkbenchMusic: builder.query<FlashbackDetail, void>({
             query: () => ({ url: apiUrl(WORKBENCH), params: { checkMusic: true } }),
             async onQueryStarted(_, { dispatch, queryFulfilled }) {
                 try {
                     const { data } = await queryFulfilled;
-                    dispatch(flashbackApi.util.updateQueryData("getWorkbench", undefined, (draft) => ({ ...draft, songs: data.songs })));
+                    dispatch(missingSongsKnown(data.songs.filter((s) => s.missing).map(songKey)));
                 } catch {
                     // The page works without the check.
                 }

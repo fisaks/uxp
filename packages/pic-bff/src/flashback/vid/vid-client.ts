@@ -7,6 +7,8 @@ import { picConfig } from "../../pic.config";
 const CALLER = "pic";
 const TARGET = "vid";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** The page asks VID whether a clip still exists while it holds a database connection, so it does not wait long. */
+const CHECK_TIMEOUT_MS = 3_000;
 /** One chunk is 8 MB over loopback or the LAN. */
 const CHUNK_TIMEOUT_MS = 60_000;
 /** The largest chunk VID takes in one request. */
@@ -22,7 +24,7 @@ type ClipUpdate = { title?: string; date?: string | null; tags?: string[] };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What VID may say that is passed on as it is. Anything else (VID rejecting our token, a bug) is "VID is not usable". */
-const PASS_ON: ErrorCode[] = [ErrorCodes.NOT_FOUND, ErrorCodes.NOT_READY, ErrorCodes.FILE_TOO_LARGE, ErrorCodes.SERVICE_NOT_CONFIGURED];
+const PASS_ON: ErrorCode[] = [ErrorCodes.NOT_FOUND, ErrorCodes.NOT_READY, ErrorCodes.SYSTEM_BUSY, ErrorCodes.FILE_TOO_LARGE, ErrorCodes.SERVICE_NOT_CONFIGURED];
 
 const toAppError = (error: unknown): AppErrorV2 => {
     if (error instanceof AppErrorV2) return error;
@@ -104,7 +106,7 @@ class VidClient {
 
     /** Throws NOT_FOUND when the clip is gone. */
     async getClip(id: string): Promise<void> {
-        await this.call("get", `/service/home-videos/clips/${encodeURIComponent(id)}`, undefined);
+        await this.call("get", `/service/home-videos/clips/${encodeURIComponent(id)}`, undefined, { timeout: CHECK_TIMEOUT_MS });
     }
 
     async updateClip(id: string, update: ClipUpdate): Promise<void> {

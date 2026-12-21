@@ -71,7 +71,7 @@ const PreviewDialog = ({ src, start, onClose }: { src: string; start: { time: nu
                     onLoadedMetadata={(e) => (e.currentTarget.currentTime = start.time)}
                     style={{ width: DRAFT_WIDTH * scale, maxWidth: "100%", background: "#000" }}
                 />
-                <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", justifyContent: "center" }}>
                     <ToggleButtonGroup size="small" exclusive value={scale} onChange={(_, v: number | null) => v && setScale(v)}>
                         {ENLARGE.map((v) => (
                             <ToggleButton key={v} value={v}>

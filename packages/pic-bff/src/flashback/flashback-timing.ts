@@ -1,5 +1,7 @@
 import { FlashbackMusicMode, FlashbackTiming } from "@pic/common";
 
+/** The shortest slot the automatic one can be (the same as the lowest the user can type). */
+export const MIN_SLOT_SEC = 0.5;
 /** The slot when there is no music to decide it. */
 export const DEFAULT_SLOT_SEC = 4;
 /** Overlap between two songs (and at the loop join), seconds. */
@@ -48,7 +50,7 @@ export const computeTiming = (input: TimingInput): FlashbackTiming => {
         return { photoCount, slotSec, autoSlotSec: DEFAULT_SLOT_SEC, manualSlot: manual, lengthSec: photoCount * slotSec, musicSec: 0, music: "none", loopPoints: [], fadeStartSec: null };
     }
 
-    const autoSlotSec = musicSec / photoCount;
+    const autoSlotSec = Math.max(MIN_SLOT_SEC, musicSec / photoCount);
     const slotSec = input.slotSec ?? autoSlotSec;
     const lengthSec = photoCount * slotSec;
     const fadeStart = lengthSec - Math.min(MAX_FADE_OUT_SEC, lengthSec / 4);

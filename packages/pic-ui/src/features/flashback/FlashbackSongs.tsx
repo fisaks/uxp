@@ -4,7 +4,9 @@ import { Box, Button, Chip, IconButton, Typography } from "@mui/material";
 import { FlashbackSong } from "@pic/common";
 import React, { useState } from "react";
 import { useUndo } from "../../common/UndoProvider";
+import { useAppSelector } from "../../hooks";
 import { useAddFlashbackSongMutation, useOrderFlashbackSongsMutation, useRemoveFlashbackSongMutation } from "./flashback.api";
+import { songKey } from "./flashbackSlice";
 import { formatDuration } from "./flashback.util";
 import { MusicPickerDialog } from "./MusicPickerDialog";
 import { SortableItems } from "./SortableItems";
@@ -16,6 +18,7 @@ export const FlashbackSongs = ({ songs }: { songs: FlashbackSong[] }) => {
     const [remove] = useRemoveFlashbackSongMutation();
     const [order] = useOrderFlashbackSongsMutation();
     const showUndo = useUndo();
+    const missing = useAppSelector((root) => root.flashback.missingSongs);
     /** Takes the song out; Undo puts it back in the place it had. */
     const takeOut = async (song: FlashbackSong) => {
         const before = songs.map(({ source, id }) => ({ source, id }));
@@ -69,7 +72,7 @@ export const FlashbackSongs = ({ songs }: { songs: FlashbackSong[] }) => {
                                 {s.artist} · {formatDuration(s.durationSec)}
                             </Typography>
                         </Box>
-                        {s.missing && <Chip size="small" color="error" label="Missing" />}
+                        {(s.missing || missing.includes(songKey(s))) && <Chip size="small" color="error" label="Missing" />}
                         <IconButton size="small" aria-label={`Take out ${s.title}`} onClick={() => void takeOut(s)}>
                             <CloseIcon fontSize="small" />
                         </IconButton>
