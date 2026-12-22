@@ -256,7 +256,7 @@ class FlashbackService {
     }
 
     /**
-     * Puts the active project back to what its last preview was made from: photos in that order, songs, seconds per photo, effects and resolution.
+     * Puts the active project back to what its last preview was made from: photos in that order, songs, seconds per photo and effects (not the resolution).
      * Photos that are gone or in the trash since are left out.
      */
     async restorePreview(userId: string): Promise<FlashbackDetail> {
@@ -270,7 +270,7 @@ class FlashbackService {
             await flashbackPhotoRepo().insert(photoIds.map((photoId, position) => ({ flashbackId: fb.id, photoId, position })));
         await flashbackRepo().update(
             { id: fb.id },
-            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, outputHeight: snapshot.outputHeight }
+            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed }
         );
         await this.touch(fb.id);
         return this.getFlashback(userId, fb.id);

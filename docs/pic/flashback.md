@@ -63,7 +63,8 @@ together. With a number, the video is photos × seconds; music that is shorter l
 
 - 4K takes about 3.6 times as long and the file is about 2.8 times bigger; the dialog warns about that, and when most
   photos are smaller than a 4K frame (they are only enlarged).
-- **Preview is out of date** shows when the photos, music, seconds, effects or quality changed after the preview.
+- **Preview is out of date** shows when the photos, music, seconds or effects changed after the preview (the quality does
+  not count: a preview is always small).
   **Undo changes** next to it puts them back to what the last preview was made from (it asks first, and it goes back
   to that one preview only).
 - **Video is out of date** is the same for the rendered video; the link **Open the video in Video** goes to the clip.
@@ -96,3 +97,135 @@ snackbar with **Undo**. `Ctrl+Z` does the same while the snackbar shows. It reac
 
 A Flashback can be marked on the Photos page like an album or a tag: the **Highlight in timeline** switch in its menu, or
 the **Highlight…** dialog on the Photos page. See [the app](./app.md#highlight).
+
+# How it works
+
+## The model
+
+```mermaid
+%%{init: {'themeVariables': {'lineColor': '#8b949e', 'arrowheadColor': '#8b949e', 'relationshipLabelColor': '#8b949e'}}}%%
+erDiagram
+    flashbacks ||--o{ flashback_photos : "photos in order"
+    flashbacks {
+        int id
+        uuid createdBy "owner"
+        string name
+        bool active "one per user"
+        int slotSec "null = automatic"
+        int seed "effects"
+        json songs "source, id, title, artist, durationSec, gainDb"
+        int outputHeight "1080 or 2160"
+        string vidClipId "last video in VID"
+        string renderedSettingsHash "what that video was made from"
+        string previewSettingsHash "what the preview was made from"
+        json previewSnapshot "for Undo changes"
+    }
+    flashback_photos {
+        int flashbackId
+        int photoId
+        int position
+    }
+```
+
+- Photos are links to the library, not copies. A photo in the Trash stays linked but is hidden, counted as "in the Trash",
+  and ignored by timing and rendering.
+- Every route that says "workbench" works on the user's **active** Flashback; the routes with an id work on any of the
+  user's own. Nobody can read or change another user's Flashback (404).
+- The two hashes are a fingerprint of photo ids and image versions (file and look), songs, seconds, seed and, for the
+  video only, the resolution. A Flashback is out of date when its fingerprint now differs from the stored one.
+  Drafts and videos have their own fingerprint.
+
+## Timing
+
+Photos are the master and the music fills. With *n* photos and a total music length *M* (songs overlap by up to 2 s):
+
+| Case | Seconds per photo | Video length *L* | Music |
+|---|---|---|---|
+| no songs | 4 (or the value typed) | n × slot | silent |
+| automatic | M ÷ n, at least 0.5 | n × slot | ends together with the photos |
+| typed, *L* < *M* | the value | n × slot | fades out over the last 3 s (or a quarter of *L*) |
+| typed, *L* > *M* | the value | n × slot | the whole list starts over, overlapped by the crossfade; it fades out at the end unless it ends by itself |
+
+All starts are rounded to frames (30 fps), so *L* is exactly *n* slots. `flashback-timing.ts` is pure and also feeds the
+numbers shown in the panel.
+
+## Rendering
+
+```mermaid
+%%{init: {'themeVariables': {'lineColor': '#8b949e', 'arrowheadColor': '#8b949e'}}}%%
+flowchart LR
+    P[photos in order] --> F[frames with sharp<br/>look applied, a bit larger than the video]
+    F --> C[chunks: ffmpeg motion + transitions<br/>MPEG-TS, 12 photos or 3 at 4K]
+    C --> J[final run: join chunks without re-encoding<br/>+ audio, mp4 faststart]
+    S[songs from AUD] --> J
+    J --> D[(draft: kept in PIC)]
+    J --> V[(full: sent to VID, file deleted)]
+```
+
+- **Plan.** `flashback-render-plan.ts` turns the project into a list of ffmpeg runs without doing anything itself. The same
+  seed always gives the same plan. Draft and full share it; only size and speed differ (draft 640×360 ultrafast, full
+  1080p or 4K veryfast, 30 fps, H.264 high, AAC).
+- **Look.** A landscape photo is cropped to 16:9 and never enlarged; a portrait photo sits on a blurred, darker copy of
+  itself. The motion is a slow pan or zoom (portrait: up or down) with sub-pixel steps, never the same one twice in a
+  row. Between photos a transition is picked from a fixed set; its length is the shorter of 1 s and a third of the
+  slot. Slots under 1.5 s have no motion and a plain fade.
+- **Chunks** keep memory bounded: 4K frames are large, so a chunk is 3 photos at 4K and 12 otherwise.
+- **Audio** is one filter graph: songs fetched from AUD (their real length measured with ffprobe), their gain, crossfades,
+  the loop and the final fade.
+- **Queue.** One ffmpeg at a time for the whole server (`nice -n 10`), in a line shared by every Flashback and user. A
+  waiting render of the same Flashback and kind is replaced by a newer request. A draft runs between the steps of a
+  full render. **Cancel** sets a flag the render checks at its next step; nothing is killed.
+- **Progress** goes over the WebSocket (`flashback_subscribe`, `flashback_render`) to the owner's devices only.
+- **After a full render** the file goes to VID in 8 MB chunks as the user who pressed Render, PIC sets the clip's title,
+  date (of the first photo), tag "Flashback" and poster with two requests, and stores the clip id and the fingerprint. The
+  earlier clip is deleted only after the new one is in. If naming fails, the new clip is removed again.
+- **Files** are in `PIC_RENDER_DIR`: a scratch folder per render (`<id>-draft`, `<id>-full`), the fetched songs, the draft
+  (`preview/<id>.mp4`, one per Flashback) and the full video until it is in VID. Scratch is removed when a render ends;
+  at start the server removes leftovers and files older than 7 days.
+
+## Calls to AUD and VID
+
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant UI as Browser
+    participant PIC as pic-bff
+    participant AUD as aud-bff
+    participant VID as vid-bff
+    UI->>PIC: POST /flashbacks/:id/render
+    PIC-->>UI: queued (progress then comes over the WebSocket)
+    PIC->>AUD: GET /service/tracks/:id/file (service token)
+    AUD-->>PIC: audio
+    Note over PIC: ffmpeg
+    PIC->>VID: POST /service/uploads (token with the user's name)
+    loop 8 MB chunks
+        PIC->>VID: PUT /service/uploads/:id?offset=N
+    end
+    PIC->>VID: poll until clipId, then PATCH clip, PUT poster
+    PIC-->>UI: done (WebSocket)
+```
+
+The tokens are described in [Calls between apps](../uxp/platform-services.md#calls-between-apps); the routes in
+[AUD](../aud/library.md#routes-for-other-services) and [VID](../vid/upload.md#uploads-from-other-services). The music
+sources are looked up when the picker opens and, once, when the workbench opens (to mark songs that are gone as Missing).
+The page itself never calls AUD or VID except to ask VID whether the video still exists (3 s limit, and a VID that does
+not answer is not an error).
+
+## Routes
+
+All need a login. `workbench` = the active Flashback.
+
+| Route | Does |
+|---|---|
+| `GET /flashbacks`, `POST /flashbacks` | list all; start a new one |
+| `GET /flashbacks/:id` | the detail (photos, songs, timing, video and preview state) |
+| `POST /flashbacks/:id/open`, `/duplicate`; `DELETE /flashbacks/:id`; `PUT /flashbacks/:id/name` | switch, copy, delete, rename |
+| `GET /flashback/workbench` | the active one; `?checkMusic=true` asks the music sources which songs are gone |
+| `POST /flashback/workbench/photos`; `PUT .../photos/order`; `DELETE .../photos/:photoId` | add, order, take out |
+| `POST /flashback/workbench/songs`; `PUT .../songs/order`; `DELETE .../songs?source=&id=` | the same for songs |
+| `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution |
+| `POST /flashback/workbench/clear`, `/restore-preview` | clear photos and music; back to the last preview |
+| `GET /flashback/music/sources`, `/search` | music sources and search |
+| `POST /flashback/workbench/render`, `/preview`; `POST /flashbacks/:id/render`, `/preview` | queue a render; 409 `INVALID_STATE` with no photos |
+| `POST /flashbacks/:id/render/cancel`, `/preview/cancel` | cancel; 404 when none is queued or running, 409 while uploading |
+| `GET /flashback/:id/preview.mp4` | the draft, with range requests, owner only |

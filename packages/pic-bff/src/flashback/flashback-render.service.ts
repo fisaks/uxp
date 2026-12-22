@@ -349,7 +349,6 @@ class FlashbackRenderService {
                         songs: job.fb.songs,
                         slotSec: job.fb.slotSec,
                         seed: job.fb.seed,
-                        outputHeight: job.fb.outputHeight,
                     },
                 }
             )

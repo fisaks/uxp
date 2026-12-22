@@ -8,6 +8,7 @@ and credentials from its environment and talks to the service itself, with a cli
 | MQTT        | `UHN_MQTT_BROKER_URL` (UHN)                                                  | the app's own client           |
 | MySQL       | `DATABASE_HOST`, `DATABASE_PORT`, `MYSQL_<APP>_DATABASE/_USER/_PASSWORD`     | TypeORM helpers in `uxp-bff-common` |
 | Meilisearch | `MEILI_URL`, `MEILI_API_KEY`                                                 | `SearchService` in `uxp-bff-common` |
+| Another app's BFF | the other BFF's URL (`PIC_AUD_URL`, `PIC_VID_URL`)                      | `serviceAuthHeader`, `requireServiceCaller` in `uxp-bff-common` |
 
 A service whose variables are unset is off, and the app has to work without it.
 
@@ -29,3 +30,29 @@ Meilisearch is a shared server with one master key. The master key is for admini
   [Notification and platform health](./notification-and-health.md)).
 
 The first user is AUD, see `docs/aud/search.md`.
+
+## Calls between apps
+
+One BFF can call another one's service routes (PIC fetches songs from AUD and sends a video to VID). These routes are
+registered with `service: { target, callers }` in `@Route`: no cookie or user JWT is accepted, only a service token.
+
+```mermaid
+%%{init: {'themeVariables': {'signalColor': '#8b949e', 'signalTextColor': '#8b949e', 'actorLineColor': '#8b949e', 'loopTextColor': '#8b949e', 'labelBoxBorderColor': '#8b949e'}}}%%
+sequenceDiagram
+    participant A as caller BFF (pic-bff)
+    participant B as target BFF (aud-bff, vid-bff)
+    A->>A: serviceAuthHeader(caller, target, method, path, user)
+    A->>B: request with Authorization: Service caller.exp.user.signature
+    B->>B: requireServiceCaller: same target, caller allowed, method and path match, exp within a minute (30 s skew)
+    B-->>A: answer (the user is the one named in the token)
+```
+
+- The key is `HMAC(JWT_SECRET, "service:" + target)`, so every BFF of the platform must have the same `JWT_SECRET`, and a token
+  made for one target is useless at another and can never pass as a user JWT or a stream link.
+- The signature covers caller, expiry, user, method and path (the path as the receiver sees it, with `/api`). The query and
+  the body are not signed. A token lives 60 seconds, so the clocks of the hosts must agree within about 30 seconds.
+- The user is the username of the person the call is for (empty when none). The receiver uses it as the owner of what it
+  creates, never as proof of rights: a service is not an admin.
+- A wrong, missing or expired token gives 401; when only the time is out of range the log says to check the clocks.
+
+The routes of AUD are in `docs/aud/library.md` and those of VID in `docs/vid/upload.md`.

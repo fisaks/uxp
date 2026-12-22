@@ -14,7 +14,7 @@ These are internal notes on how it works and how it is set up. Field-level behav
 - [Organising](./organising.md): favorites, captions, tags, albums, rotate, adjust and the Trash
 - [Search](./search.md): what is searched, the query syntax (words, phrases, OR, minus), suggestions
 - [The app](./app.md): the pages, the photo grid and selection, the viewer
-- [Flashback](./flashback.md): photos and music made into a video: the Flashbacks, the workbench, preview and render, Undo and the keys
+- [Flashback](./flashback.md): photos and music made into a video: the Flashbacks, the workbench, preview and render, Undo, the keys, and how it works (model, timing, rendering, routes)
 - [Slideshow and casting](./slideshow.md): the browser slideshow, casting to a Chromecast, the cast bar
 
 ---

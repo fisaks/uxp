@@ -3,13 +3,12 @@ import { luxonTransformer } from "@uxp/bff-common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
-/** What a preview was made from, which "Undo changes" puts back (the resolution counts: the preview fingerprint includes it). */
+/** What a preview was made from, which "Undo changes" puts back. The resolution is not in it: a draft has one size, so changing the resolution does not make a preview out of date. */
 export type FlashbackPreviewSnapshot = {
     photoIds: number[];
     songs: FlashbackSong[];
     slotSec: number | null;
     seed: number;
-    outputHeight: FlashbackOutputHeight;
 };
 
 /** A Flashback project (always has a name, the server makes one when it is created): photos in order (FlashbackPhotoEntity) and songs, rendered to a video on request. Per user. */

@@ -10,6 +10,9 @@
 | `PIC_TIMEZONE` | no | The time zone of the camera clocks, an IANA name. Default `Europe/Helsinki`. |
 | `PIC_CACHE_DIR` | no | Where thumbnails and previews are kept. They can always be made again, so losing the folder costs only time. Without it a folder in the temporary directory is used. |
 | `PIC_PUBLIC_BASE_URL` | no | How a Chromecast reaches the BFF, with the port (`http://pic.example:3061`). Without it casting is off. See [Slideshow and casting](./slideshow.md). |
+| `PIC_AUD_URL` | no | The AUD server songs for a Flashback are fetched from (`http://host:3041`). Without it there is no music source. See [Flashback](./flashback.md). |
+| `PIC_VID_URL` | no | The VID server a finished Flashback is sent to (`http://host:3051`). Without it a render ends with an error. |
+| `PIC_RENDER_DIR` | no | The working folder of the Flashback renderer (songs, chunks, the preview). Everything in it can be deleted. Defaults to `render` under the cache folder. |
 | `PIC_TRASH_RETENTION_DAYS` | no | Days a photo stays in the Trash. Default 30, 0 keeps them for ever. See [Organising](./organising.md#trash). |
 | `PIC_TRASH_WARN_COUNT`, `PIC_TRASH_WARN_MB` | no | The health check warns when the Trash holds more photos (default 50) or megabytes (default 500) than this. |
 | `MEILI_URL` | no | Meilisearch, for [search](./search.md). Without it the search is off and the rest works. |
