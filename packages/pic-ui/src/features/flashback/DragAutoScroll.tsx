@@ -25,7 +25,7 @@ const scrollParentOf = (start: HTMLElement | null): HTMLElement | Window => {
 /**
  * Scrolls the page while an item is dragged near its top or bottom edge. dnd-kit does this itself, but not when the page is inside a shadow root
  * (the UXP shell), so it is switched off (`autoScroll={false}`) and done here. The sizes of the items are measured again after each step,
- * since dnd-kit does not know the page moved. Render it inside the `DndContext`.
+ * and whenever the page scrolls or the grid changes size, since dnd-kit does not know the page moved. Render it inside the `DndContext`.
  */
 export const DragAutoScroll = ({
     pointerY,
@@ -66,5 +66,30 @@ export const DragAutoScroll = ({
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
     }, [dragging, pointerY, container, measureDroppableContainers]);
+
+    // The page also moves when the user scrolls with the wheel or a trackpad mid-drag, or when thumbnails finish loading and the rows change
+    // height. dnd-kit cannot see either (it does not look inside shadow roots), so the sizes are measured again, at most once per frame.
+    useEffect(() => {
+        if (!dragging) return;
+        let queued = 0;
+        const measure = () => {
+            if (queued) return;
+            queued = requestAnimationFrame(() => {
+                queued = 0;
+                measureDroppableContainers(keysRef.current);
+            });
+        };
+        const parent = scrollParentOf(container.current);
+        parent.addEventListener("scroll", measure, { passive: true });
+        if (parent !== window) window.addEventListener("scroll", measure, { passive: true });
+        const resize = container.current ? new ResizeObserver(measure) : null;
+        if (container.current) resize?.observe(container.current);
+        return () => {
+            cancelAnimationFrame(queued);
+            parent.removeEventListener("scroll", measure);
+            window.removeEventListener("scroll", measure);
+            resize?.disconnect();
+        };
+    }, [dragging, container, measureDroppableContainers]);
     return null;
 };
