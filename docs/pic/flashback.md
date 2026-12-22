@@ -22,6 +22,9 @@ Every Flashback is a project with a name (`Flashback <date>` until you rename it
 the Favorites page and the Search page (all the results, up to 1000), and on a day's heading in the timeline. Photos
 already in the Flashback stay where they are and new ones go to the end. Photos in the Trash are skipped.
 
+When the Flashback the photos would go to already has a video, a dialog asks first: **Add to it** (the video becomes out of
+date), **New Flashback** (start another and add there) or Cancel. After **Add to it** it does not ask again for an hour.
+
 A snackbar says what happened ("Added 12 photos to Christmas") with Undo for just those photos. Nothing is added from the
 Trash page.
 

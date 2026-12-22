@@ -12,6 +12,7 @@ import { FlashbacksPage } from "./features/flashback/FlashbacksPage";
 import { GuessedDates } from "./features/guessed/GuessedDates";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { UndoProvider } from "./common/UndoProvider";
+import { AddTargetProvider } from "./features/flashback/AddTargetProvider";
 import { PicShell } from "./features/nav/PicShell";
 import { useGetStatusQuery } from "./features/status/status.api";
 import { SearchPage } from "./features/search/SearchPage";
@@ -35,24 +36,26 @@ export const PicBody = () => (
     <WebSocketConfig>
         <AppBodyContent appHaveOwnLeftSideBar={false}>
             <UndoProvider>
-                <PicShell>
-                    <Routes>
-                        <Route path="/" element={<HomePage />} />
-                        <Route path="/library" element={<LibraryPage />} />
-                        <Route path="/trash" element={<TrashPage />} />
-                        <Route path="/guessed" element={<GuessedDates />} />
-                        <Route path="/favorites" element={<FavoritesPage />} />
-                        <Route path="/albums" element={<AlbumsPage />} />
-                        <Route path="/albums/:id" element={<AlbumPage />} />
-                        <Route path="/search" element={<SearchPage />} />
-                        <Route path="/tags" element={<TagsPage />} />
-                        <Route path="/tags/:id" element={<TaggedPhotosPage />} />
-                        <Route path="/flashback" element={<FlashbackPage />} />
-                        <Route path="/flashbacks" element={<FlashbacksPage />} />
-                        <Route path="*" element={<Navigate to="/" replace={true} />} />
-                    </Routes>
-                </PicShell>
-                <CastBar />
+                <AddTargetProvider>
+                    <PicShell>
+                        <Routes>
+                            <Route path="/" element={<HomePage />} />
+                            <Route path="/library" element={<LibraryPage />} />
+                            <Route path="/trash" element={<TrashPage />} />
+                            <Route path="/guessed" element={<GuessedDates />} />
+                            <Route path="/favorites" element={<FavoritesPage />} />
+                            <Route path="/albums" element={<AlbumsPage />} />
+                            <Route path="/albums/:id" element={<AlbumPage />} />
+                            <Route path="/search" element={<SearchPage />} />
+                            <Route path="/tags" element={<TagsPage />} />
+                            <Route path="/tags/:id" element={<TaggedPhotosPage />} />
+                            <Route path="/flashback" element={<FlashbackPage />} />
+                            <Route path="/flashbacks" element={<FlashbacksPage />} />
+                            <Route path="*" element={<Navigate to="/" replace={true} />} />
+                        </Routes>
+                    </PicShell>
+                    <CastBar />
+                </AddTargetProvider>
             </UndoProvider>
         </AppBodyContent>
     </WebSocketConfig>

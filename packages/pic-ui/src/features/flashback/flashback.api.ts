@@ -93,7 +93,8 @@ export const flashbackApi = picApi.injectEndpoints({
             invalidatesTags: ["Flashback"],
         }),
         createFlashback: builder.mutation<FlashbackDetail, string | void>({
-            query: (name) => ({ url: apiUrl("flashbacks"), method: "POST", data: name ? { name } : undefined }),
+            // Always an object: the route's schema rejects a request without a body.
+            query: (name) => ({ url: apiUrl("flashbacks"), method: "POST", data: name ? { name } : {} }),
             invalidatesTags: ["Flashback"],
         }),
         getFlashback: builder.query<FlashbackDetail, number>({
@@ -158,6 +159,7 @@ export const {
     useClearFlashbackMutation,
     useCreateFlashbackMutation,
     useGetFlashbacksQuery,
+    useLazyGetFlashbacksQuery,
     useOpenFlashbackMutation,
     useDeleteFlashbackMutation,
     useDuplicateFlashbackMutation,
