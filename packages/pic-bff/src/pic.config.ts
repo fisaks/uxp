@@ -17,6 +17,8 @@ export const picConfig = {
     publicBaseUrl: process.env.PIC_PUBLIC_BASE_URL?.replace(/\/+$/, "") || undefined,
     /** The AUD server that songs for a Flashback are fetched from, e.g. http://host:3041. Without it there is no music source. */
     audUrl: process.env.PIC_AUD_URL?.replace(/\/+$/, "") || undefined,
+    /** A folder of extensions that add to PIC (see "Extensions" in docs/uxp/platform-services.md). Without it none are loaded. */
+    extensionsDir: process.env.PIC_EXTENSIONS_DIR || undefined,
     /** The VID server a finished Flashback is uploaded to. */
     vidUrl: process.env.PIC_VID_URL?.replace(/\/+$/, "") || undefined,
     /** Working folder of the Flashback renderer (fetched songs, chunks). Rebuildable. */

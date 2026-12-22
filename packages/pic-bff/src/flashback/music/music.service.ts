@@ -7,6 +7,7 @@ import { picConfig } from "../../pic.config";
 import { musicPath } from "../flashback-files";
 import { AudMusicSource } from "./aud-music-source";
 import { musicSources } from "./music-source";
+import { loadPicExtensions } from "./pic-extension";
 
 if (picConfig.audUrl) {
     musicSources.register(new AudMusicSource(picConfig.audUrl));
@@ -29,9 +30,11 @@ const audioTypeOf = async (file: string): Promise<string> => {
     }
 };
 
+type FetchedSong = { file: string; gainDb?: number };
+
 class MusicService {
     /** Songs being fetched right now: a preview and a render of the same song share one download (both write the same file). */
-    private readonly fetching = new Map<string, Promise<string>>();
+    private readonly fetching = new Map<string, Promise<FetchedSong>>();
 
     sources(): FlashbackMusicSource[] {
         return musicSources.list();
@@ -41,19 +44,24 @@ class MusicService {
         return musicSources.get(source).search(q, limit);
     }
 
-    /** The song's audio in the music cache (fetched when it is not there yet). Throws NOT_FOUND when the source no longer has it. */
-    ensureFile(source: string, id: string): Promise<string> {
+    /** The song's audio in the music cache (fetched when it is not there yet), and the gain its source suggests. Throws NOT_FOUND when the source no longer has it. */
+    ensureFile(source: string, id: string): Promise<FetchedSong> {
         const key = `${source}:${id}`;
         let running = this.fetching.get(key);
         if (!running) {
             const file = musicPath(source, id);
             running = mkdir(path.dirname(file), { recursive: true })
                 .then(() => musicSources.get(source).fetchToFile(id, file))
-                .then(() => file)
+                .then(({ gainDb }) => ({ file, gainDb }))
                 .finally(() => this.fetching.delete(key));
             this.fetching.set(key, running);
         }
         return running;
+    }
+
+    /** At the start, after the built-in sources: lets the extensions in `PIC_EXTENSIONS_DIR` add music sources. */
+    loadExtensions(): Promise<string[]> {
+        return loadPicExtensions(picConfig.extensionsDir, picConfig.renderDir, (source) => musicSources.register(source));
     }
 
     audioType(file: string): Promise<string> {

@@ -5,6 +5,7 @@ import { AppLogger, connectDatabase, createLogStream, errorHandler, HandlerRegis
 import Fastify from "fastify";
 import path from "path";
 import { flashbackRenderService } from "./flashback/flashback-render.service";
+import { musicService } from "./flashback/music/music.service";
 import { castSlideshowService } from "./cast/cast-slideshow.service";
 import { AppDataSource } from "./db/typeorm.config";
 import { photoSearch } from "./library/photo-search";
@@ -41,7 +42,7 @@ onShutdown(async () => {
 const port = 3061;
 
 connectDatabase(AppDataSource)
-    .then(() => {
+    .then(async () => {
         console.log(`Database connected to ${process.env.MYSQL_PIC_DATABASE} at ${process.env.DATABASE_HOST}:${process.env.DATABASE_PORT}`);
         void photoSearch.start().then(() => photoSearch.reindex());
         trashService.startDailyPurge();
@@ -51,6 +52,7 @@ connectDatabase(AppDataSource)
         setInterval(sweep, 24 * 60 * 60 * 1000).unref();
         castSlideshowService.start();
         flashbackRenderService.sweep().catch((error) => AppLogger.error(undefined, { message: "[Flashback] The clean-up of old renders failed", error }));
+        await musicService.loadExtensions(); // never throws: a broken extension is logged and skipped
         fastify.listen({ port, host: "0.0.0.0" }, (err, address) => {
             if (err) throw err;
             console.log(`PIC BFF is running at address ${address}`);

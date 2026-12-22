@@ -216,6 +216,25 @@ sources are looked up when the picker opens and, once, when the workbench opens 
 The page itself never calls AUD or VID except to ask VID whether the video still exists (3 s limit, and a VID that does
 not answer is not an error).
 
+## Music sources
+
+The picker, the search, the play button and the render only talk to a `MusicSource` (`flashback/music/music-source.ts`),
+never to a particular source. AUD is built in (set `PIC_AUD_URL`). More sources can be added as
+[extensions](../uxp/platform-services.md#extensions): PIC loads the extensions in `PIC_EXTENSIONS_DIR` when it starts,
+after AUD, and hands each one a context (extension API version 1):
+
+| In the context | Is |
+|---|---|
+| `registerMusicSource(source)` | adds a source; its `id` must not be taken (AUD is `aud`) |
+| `logger` | `info`, `warn`, `error`, with the extension's id in front |
+| `error(code, message?)` | an error PIC can show; `NOT_FOUND` from `get` or `fetchToFile` means the song is gone |
+| `cacheDir` | a folder of its own under `PIC_RENDER_DIR`, for files that can be made again |
+| `env` | the environment, for the extension's own settings |
+
+A source has `search(q, limit?)`, `get(id)`, and `fetchToFile(id, dest)`, which writes the audio to `dest` and returns
+`{ sizeBytes, gainDb? }`. A `gainDb` the source returns is used for a song that was stored without one. The picker lets the
+user choose the source before searching, and results of different sources are never mixed.
+
 ## Routes
 
 All need a login. `workbench` = the active Flashback.
@@ -230,7 +249,7 @@ All need a login. `workbench` = the active Flashback.
 | `POST /flashback/workbench/songs`; `PUT .../songs/order`; `DELETE .../songs?source=&id=` | the same for songs |
 | `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution |
 | `POST /flashback/workbench/clear`, `/restore-preview` | clear photos and music; back to the last preview |
-| `GET /flashback/music/sources`, `/search` | music sources and search |
+| `GET /flashback/music/sources`, `/search`, `/audio?source=&id=` | music sources, search, and the song's audio for the play button (range requests) |
 | `POST /flashback/workbench/render`, `/preview`; `POST /flashbacks/:id/render`, `/preview` | queue a render; 409 `INVALID_STATE` with no photos |
 | `POST /flashbacks/:id/render/cancel`, `/preview/cancel` | cancel; 404 when none is queued or running, 409 while uploading |
 | `GET /flashback/:id/preview.mp4` | the draft, with range requests, owner only |

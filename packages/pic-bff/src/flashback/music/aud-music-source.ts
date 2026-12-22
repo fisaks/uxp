@@ -75,7 +75,7 @@ export class AudMusicSource implements MusicSource {
         }
     }
 
-    async fetchToFile(id: string, dest: string): Promise<number> {
+    async fetchToFile(id: string, dest: string): Promise<{ sizeBytes: number }> {
         const route = `/service/tracks/${encodeURIComponent(id)}/file`;
         try {
             const response = await axios.get(this.baseUrl + `/api${route}`, {
@@ -88,7 +88,7 @@ export class AudMusicSource implements MusicSource {
             if (existing !== undefined && existing === expected) {
                 // Already fetched: the file has the size AUD says, so the bytes are not downloaded again.
                 response.data.destroy();
-                return existing;
+                return { sizeBytes: existing };
             }
             await mkdir(path.dirname(dest), { recursive: true });
             const part = `${dest}.part`;
@@ -99,7 +99,7 @@ export class AudMusicSource implements MusicSource {
                     throw new AppErrorV2({ code: ErrorCodes.UNREACHABLE, message: "The song was only partly fetched from AUD" });
                 }
                 await rename(part, dest);
-                return size;
+                return { sizeBytes: size };
             } catch (error) {
                 await rm(part, { force: true });
                 throw error;

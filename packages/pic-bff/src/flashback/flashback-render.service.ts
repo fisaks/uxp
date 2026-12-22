@@ -367,10 +367,10 @@ class FlashbackRenderService {
         for (const song of songs) {
             const source = musicSources.get(song.source);
             await source.get(song.id);
-            const file = await musicService.ensureFile(song.source, song.id);
+            const { file, gainDb } = await musicService.ensureFile(song.source, song.id);
             const real = await this.probeDuration(file);
             const durationSec = Math.abs(real - song.durationSec) > SONG_LENGTH_TOLERANCE_SEC ? real : song.durationSec;
-            result.push({ file, durationSec, gainDb: song.gainDb ?? 0 });
+            result.push({ file, durationSec, gainDb: song.gainDb ?? gainDb ?? 0 });
         }
         return result;
     }
