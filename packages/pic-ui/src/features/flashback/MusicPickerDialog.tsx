@@ -3,6 +3,7 @@ import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import {
     Alert,
+    Box,
     Button,
     CircularProgress,
     Dialog,
@@ -17,6 +18,7 @@ import {
     ListItemText,
     MenuItem,
     TextField,
+    Typography,
 } from "@mui/material";
 import { FlashbackMusicTrack, FlashbackSong } from "@pic/common";
 import { usePortalContainerRef } from "@uxp/ui-lib";
@@ -66,19 +68,28 @@ export const MusicPickerDialog = ({
     const isAdded = (t: FlashbackMusicTrack) => added.some((s) => s.source === t.source && s.id === t.id);
 
     return (
-        <Dialog open onClose={onClose} container={portalContainer.current} fullWidth maxWidth="sm">
-            <DialogTitle>Add songs</DialogTitle>
-            <DialogContent>
-                {sources && !sources.length && <Alert severity="warning">No music source is set up.</Alert>}
+        <Dialog
+            open
+            onClose={onClose}
+            container={portalContainer.current}
+            fullWidth
+            maxWidth="sm"
+            slotProps={{ paper: { sx: { height: "min(80vh, 640px)" } } }}
+        >
+            <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
+                Add songs
                 {!!sources && sources.length > 1 && (
                     <TextField
                         select
                         size="small"
-                        label="From"
+                        variant="standard"
                         value={source ?? ""}
                         onChange={(e) => setChosen(e.target.value)}
-                        sx={{ mt: 1, mr: 1, minWidth: 140 }}
-                        slotProps={{ select: { MenuProps: { container: portalContainer.current } } }}
+                        sx={{ minWidth: 90 }}
+                        slotProps={{
+                            select: { MenuProps: { container: portalContainer.current } },
+                            htmlInput: { "aria-label": "Music source" },
+                        }}
                     >
                         {sources.map((s) => (
                             <MenuItem key={s.id} value={s.id}>
@@ -87,6 +98,9 @@ export const MusicPickerDialog = ({
                         ))}
                     </TextField>
                 )}
+            </DialogTitle>
+            <DialogContent sx={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+                {sources && !sources.length && <Alert severity="warning">No music source is set up.</Alert>}
                 <TextField
                     autoFocus
                     fullWidth
@@ -95,45 +109,71 @@ export const MusicPickerDialog = ({
                     label="Title or artist"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    sx={{ mt: 1 }}
+                    sx={{ mt: 1, flexShrink: 0 }}
                 />
-                {search.isFetching && <CircularProgress size={24} sx={{ m: 1 }} />}
-                {search.isError && (
-                    <Alert severity="error">The search failed{errorCodeOf(search.error) ? ` (${errorCodeOf(search.error)})` : ""}</Alert>
-                )}
-                {search.data && !search.data.length && <Alert severity="info">Nothing found</Alert>}
-                <List dense>
-                    {search.data?.map((t) => (
-                        <ListItem
-                            key={`${t.source}:${t.id}`}
-                            disablePadding
-                            secondaryAction={
-                                <IconButton edge="end" aria-label={`Add ${t.title}`} disabled={isAdded(t)} onClick={() => onAdd(toSong(t))}>
-                                    <AddIcon />
-                                </IconButton>
-                            }
-                        >
-                            <ListItemButton
-                                onClick={() => choose(t)}
-                                selected={preview.song?.source === t.source && preview.song.id === t.id}
-                                sx={{ pr: 7 }}
+                <Box
+                    sx={{
+                        flex: 1,
+                        minHeight: 0,
+                        overflowY: "auto",
+                        scrollbarWidth: "thin",
+                        scrollbarColor: (theme) => `${theme.palette.action.disabled} transparent`,
+                    }}
+                >
+                    {q.length < MIN_CHARS && !!sources?.length && (
+                        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+                            Type a title or artist to find songs
+                        </Typography>
+                    )}
+                    {search.isFetching && (
+                        <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
+                            <CircularProgress size={24} />
+                        </Box>
+                    )}
+                    {search.isError && (
+                        <Alert severity="error">
+                            The search failed{errorCodeOf(search.error) ? ` (${errorCodeOf(search.error)})` : ""}
+                        </Alert>
+                    )}
+                    {search.data && !search.data.length && <Alert severity="info">Nothing found</Alert>}
+                    <List dense>
+                        {search.data?.map((t) => (
+                            <ListItem
+                                key={`${t.source}:${t.id}`}
+                                disablePadding
+                                secondaryAction={
+                                    <IconButton
+                                        edge="end"
+                                        aria-label={`Add ${t.title}`}
+                                        disabled={isAdded(t)}
+                                        onClick={() => onAdd(toSong(t))}
+                                    >
+                                        <AddIcon />
+                                    </IconButton>
+                                }
                             >
-                                <ListItemIcon sx={{ minWidth: 32, color: "inherit" }}>
-                                    {preview.song?.source === t.source && preview.song.id === t.id && preview.status === "playing" ? (
-                                        <PauseIcon fontSize="small" />
-                                    ) : (
-                                        <PlayArrowIcon fontSize="small" />
-                                    )}
-                                </ListItemIcon>
-                                <ListItemText
-                                    primary={t.title}
-                                    secondary={`${t.artist} · ${t.albumTitle} · ${formatDuration(t.durationSec)}`}
-                                    slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
-                                />
-                            </ListItemButton>
-                        </ListItem>
-                    ))}
-                </List>
+                                <ListItemButton
+                                    onClick={() => choose(t)}
+                                    selected={preview.song?.source === t.source && preview.song.id === t.id}
+                                    sx={{ pr: 7 }}
+                                >
+                                    <ListItemIcon sx={{ minWidth: 32, color: "inherit" }}>
+                                        {preview.song?.source === t.source && preview.song.id === t.id && preview.status === "playing" ? (
+                                            <PauseIcon fontSize="small" />
+                                        ) : (
+                                            <PlayArrowIcon fontSize="small" />
+                                        )}
+                                    </ListItemIcon>
+                                    <ListItemText
+                                        primary={t.title}
+                                        secondary={`${t.artist} · ${t.albumTitle} · ${formatDuration(t.durationSec)}`}
+                                        slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
+                                    />
+                                </ListItemButton>
+                            </ListItem>
+                        ))}
+                    </List>
+                </Box>
             </DialogContent>
             <SongPreviewBar
                 song={preview.song}
