@@ -40,3 +40,4 @@ export * from "./stream/stream-signer";
 export * from "./stream/service-auth";
 export * from "./cast/cast-discovery";
 export * from "./cast/cast-sender";
+export * from "./extensions/extension-loader";

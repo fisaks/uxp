@@ -56,3 +56,23 @@ sequenceDiagram
 - A wrong, missing or expired token gives 401; when only the time is out of range the log says to check the clocks.
 
 The routes of AUD are in `docs/aud/library.md` and those of VID in `docs/vid/upload.md`.
+
+## Extensions
+
+An app can let code that is not part of the app add to it (a new source of something, for instance). `loadExtensions` in
+`uxp-bff-common` finds that code in a folder and hands it what the app chooses to offer.
+
+```ts
+await loadExtensions({ dir: process.env.APP_EXTENSIONS_DIR, createContext: (id) => ({ /* what the app offers an extension */ }) });
+```
+
+- Every subfolder of `dir` with a `package.json` that has a `main` is an extension. Folders without `main` and plain files are left alone.
+- `main` is a CommonJS module that exports `{ apiVersion: 1, id, register(context) }` (`module.exports` or `default`).
+  `register` may be async. The context is made per extension (`createContext(id)`), so it can hold the extension's own
+  folder for files.
+- An extension that fails is logged with its folder name and skipped, and the app starts anyway: it does not load, it has
+  the wrong shape or `apiVersion`, its `id` is taken, or `register` throws. Folders load in name order.
+- No `dir` loads nothing; a `dir` that cannot be read logs a warning.
+- The extension runs with the rights of the app. The folder must not be writable by the app's own user.
+- The extension is built against the app's context type, so what an app offers (and its version) is in that app's docs.
+
