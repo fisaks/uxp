@@ -61,6 +61,13 @@ export class FlashbackController {
         return musicService.search(req.query.source, req.query.q, req.query.limit);
     }
 
+    /** The song's audio for the picker's play button: any source, fetched into the music cache the render uses. */
+    @Route("get", "/flashback/music/audio", { authenticate: true, schema: FlashbackSongQuerySchema })
+    async getMusicAudio(req: FastifyRequest<{ Querystring: FlashbackSongQuery }>, reply: FastifyReply) {
+        const file = await musicService.ensureFile(req.query.source, req.query.id);
+        return sendRangedFile(req, reply, file, await musicService.audioType(file), "song");
+    }
+
     @Route("post", "/flashback/workbench/photos", { authenticate: true, schema: AddFlashbackPhotosSchema })
     @UseQueryRunner({ transactional: true })
     async addPhotos(req: FastifyRequest<{ Body: AddFlashbackPhotosRequest }>): Promise<AddFlashbackPhotosResult> {

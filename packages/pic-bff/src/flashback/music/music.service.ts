@@ -1,7 +1,10 @@
 import { FlashbackMusicSource, FlashbackMusicTrack, FlashbackSong } from "@pic/common";
 import { AppLogger } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
+import { mkdir, open } from "fs/promises";
+import path from "path";
 import { picConfig } from "../../pic.config";
+import { musicPath } from "../flashback-files";
 import { AudMusicSource } from "./aud-music-source";
 import { musicSources } from "./music-source";
 
@@ -9,13 +12,52 @@ if (picConfig.audUrl) {
     musicSources.register(new AudMusicSource(picConfig.audUrl));
 }
 
+/** What the first bytes of an audio file say it is; the cached files have no extension. */
+const audioTypeOf = async (file: string): Promise<string> => {
+    const handle = await open(file, "r");
+    try {
+        const head = Buffer.alloc(12);
+        await handle.read(head, 0, 12, 0);
+        if (head.toString("latin1", 0, 4) === "fLaC") return "audio/flac";
+        if (head.toString("latin1", 0, 4) === "OggS") return "audio/ogg";
+        if (head.toString("latin1", 4, 8) === "ftyp") return "audio/mp4";
+        if (head.readUInt32BE(0) === 0x1a45dfa3) return "audio/webm";
+        if (head.toString("latin1", 0, 3) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return "audio/mpeg";
+        return "application/octet-stream";
+    } finally {
+        await handle.close();
+    }
+};
+
 class MusicService {
+    /** Songs being fetched right now: a preview and a render of the same song share one download (both write the same file). */
+    private readonly fetching = new Map<string, Promise<string>>();
+
     sources(): FlashbackMusicSource[] {
         return musicSources.list();
     }
 
     search(source: string, q: string, limit?: number): Promise<FlashbackMusicTrack[]> {
         return musicSources.get(source).search(q, limit);
+    }
+
+    /** The song's audio in the music cache (fetched when it is not there yet). Throws NOT_FOUND when the source no longer has it. */
+    ensureFile(source: string, id: string): Promise<string> {
+        const key = `${source}:${id}`;
+        let running = this.fetching.get(key);
+        if (!running) {
+            const file = musicPath(source, id);
+            running = mkdir(path.dirname(file), { recursive: true })
+                .then(() => musicSources.get(source).fetchToFile(id, file))
+                .then(() => file)
+                .finally(() => this.fetching.delete(key));
+            this.fetching.set(key, running);
+        }
+        return running;
+    }
+
+    audioType(file: string): Promise<string> {
+        return audioTypeOf(file);
     }
 
     /**

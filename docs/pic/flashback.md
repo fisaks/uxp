@@ -51,7 +51,9 @@ the photo is held near the top or bottom edge). The ✕ takes one out (on hover 
 A click opens it in the viewer, for zoom and the original.
 
 **Music.** Add songs lists the music sources (AUD) with a search field. Songs play in the order shown (drag to
-change), a song the source no longer has is marked Missing.
+change), a song the source no longer has is marked Missing. The play button next to a song (in the search list, before you
+add it, and in the project) lets you listen to it; the first play can take a moment when the source is slow, and the
+song is then kept for the render.
 
 **Timing.** Seconds per photo, 0.5 to 60. Empty means automatic: the music decides, and the photos and music end
 together. With a number, the video is photos × seconds; music that is shorter loops, music that is longer fades out.

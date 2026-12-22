@@ -15,10 +15,11 @@ import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan } from "./flashback-render-plan";
-import { musicPath, outputPath } from "./flashback-files";
+import { outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 import { musicSources } from "./music/music-source";
+import { musicService } from "./music/music.service";
 import { flashbackService } from "./flashback.service";
 
 const execFileAsync = promisify(execFile);
@@ -366,9 +367,7 @@ class FlashbackRenderService {
         for (const song of songs) {
             const source = musicSources.get(song.source);
             await source.get(song.id);
-            const file = musicPath(song.source, song.id);
-            await mkdir(path.dirname(file), { recursive: true });
-            await source.fetchToFile(song.id, file);
+            const file = await musicService.ensureFile(song.source, song.id);
             const real = await this.probeDuration(file);
             const durationSec = Math.abs(real - song.durationSec) > SONG_LENGTH_TOLERANCE_SEC ? real : song.durationSec;
             result.push({ file, durationSec, gainDb: song.gainDb ?? 0 });
