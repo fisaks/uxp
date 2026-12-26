@@ -43,10 +43,12 @@ export const FlashbackPhotos = ({
     /** Takes the photo out; Undo puts it back in the place it had. */
     const takeOut = async (photoId: number) => {
         const before = photos.map((p) => p.id);
+        const framed = framingOf(photoId); // the row goes with the photo, so Undo has to set it again
         await remove(photoId).unwrap();
         showUndo("Photo taken out", async () => {
             await add({ photoIds: [photoId] }).unwrap();
             await order(before).unwrap();
+            if (framed) await setFraming({ photoId, fit: framed.fit, focusX: framed.focusX, focusY: framed.focusY }).unwrap();
         });
     };
     const closeViewer = useCallback(() => onView(null), [onView]);
