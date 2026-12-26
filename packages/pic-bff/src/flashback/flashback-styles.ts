@@ -33,3 +33,9 @@ export const STYLE_LOOKS: Record<FlashbackStyleId, StyleLook> = {
     playful: { text: { titleFont: "caveat", colour: "#ffffff", readability: "none" }, background: { kind: "solid", colour: "#2f5d62" } },
     script: { text: { titleFont: "parisienne", colour: "#ffffff", readability: "none" }, background: { kind: "black" } },
 };
+
+/** A card on a photo background moves slowly like a photo; on any other background it stands still. */
+export const cardZooms = (style: FlashbackStyleId | null): boolean => {
+    const kind = STYLE_LOOKS[style ?? DEFAULT_STYLE].background.kind;
+    return kind === "blurred" || kind === "dimmed";
+};

@@ -1,4 +1,4 @@
-import { FlashbackPhotoFraming, FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
+import { FlashbackPhotoFraming, FlashbackStyleId, FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { ChildProcess, execFile, spawn } from "child_process";
@@ -14,6 +14,8 @@ import { shownSize } from "../library/photo-view";
 import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
+import { cardBackgroundPhoto, drawCard } from "./flashback-card";
+import { cardZooms } from "./flashback-styles";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
@@ -76,10 +78,6 @@ class FlashbackRenderService {
     /** Takes the project as it is now, queues a render of it and answers at once; the state tells how it goes. */
     async enqueue(userId: string, username: string, id: number | null, mode: FlashbackRenderMode): Promise<FlashbackRenderState> {
         const { fb, items, photos, framing } = await flashbackService.snapshot(userId, id);
-        // TODO(K3): cards are drawn into the video; until then a video would come out without them and with the wrong length.
-        if (items.some((i) => i.card)) {
-            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Cards cannot be rendered yet" });
-        }
         if (photos.length === 0) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There are no photos to make a video of" });
         }
@@ -249,7 +247,7 @@ class FlashbackRenderService {
     }
 
     private async run(job: Job): Promise<FlashbackRenderWarning[]> {
-        const { fb, photos, mode, framing } = job;
+        const { fb, items, photos, mode, framing } = job;
         // One folder per render: a draft that runs in a pause of a full render of the same project must not touch its chunks.
         const scratch = path.join(picConfig.renderDir, `${job.flashbackId}-${mode}`);
         const out = outputPath(job.flashbackId, mode);
@@ -260,12 +258,12 @@ class FlashbackRenderService {
             await mkdir(path.dirname(out), { recursive: true });
 
             const songs = await this.fetchSongs(fb.songs);
-            const timing = computeTiming({ photoCount: photos.length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+            const timing = computeTiming({ photoCount: items.length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
             const plan = buildRenderPlan({
                 mode,
                 outputHeight: fb.outputHeight,
                 seed: fb.seed,
-                photos: photos.map((p) => ({ portrait: this.isPortrait(p), fit: !!framing.get(p.id)?.fit })),
+                items: items.map((i) => (i.card ? { portrait: false, card: { zoom: cardZooms(fb.style) } } : { portrait: this.isPortrait(i.photo!), fit: !!framing.get(i.photo!.id)?.fit })),
                 timing,
                 songs,
                 dir: scratch,
@@ -277,7 +275,9 @@ class FlashbackRenderService {
                 if (this.stopped) throw failure(ErrorCodes.DISCONNECTED, "The server is stopping");
                 await this.letDraftsGo(job);
                 this.checkCancelled(job);
-                if (!(await this.makeFrame(photos[i], image, plan, framing.get(photos[i].id)))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: photos[i].id });
+                const item = items[i];
+                if (item.card) await this.makeCardFrame(item, items, i, image, fb.style);
+                else if (!(await this.makeFrame(item.photo!, image, plan, framing.get(item.photo!.id)))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: item.photo!.id });
                 this.update(job, { percent: ((i + 1) / plan.images.length) * PREPARE_SHARE });
             }
 
@@ -393,6 +393,17 @@ class FlashbackRenderService {
         const sec = Number(stdout.trim());
         if (!(sec > 0)) throw failure(ErrorCodes.UNPROCESSABLE, "A song could not be read");
         return sec;
+    }
+
+    /** Writes the picture of a card for its clip: drawn at the size the clip needs. A photo behind it that cannot be read is left out (the card is black then). */
+    private async makeCardFrame(item: LiveItem, items: LiveItem[], index: number, image: FrameImage, style: FlashbackStyleId | null): Promise<void> {
+        const background = cardBackgroundPhoto(items, index);
+        const draw = (photo: PhotoEntity | null) => drawCard(item.card!, style, image.maxWidth, photo);
+        const picture = await draw(background).catch((error) => {
+            AppLogger.warn(undefined, { message: `[Flashback] The photo behind card ${item.id} could not be read, the card is black`, error });
+            return draw(null);
+        });
+        await writeFile(image.file, picture);
     }
 
     /** Writes the picture of a photo for its clip. A photo that cannot be read becomes a gray frame; false then. */

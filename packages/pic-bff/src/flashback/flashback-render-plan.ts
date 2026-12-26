@@ -20,7 +20,7 @@ export const TRANSITIONS = [
     "wiperight", "circlecrop", "pixelize", "diagtl", "squeezeh", "coverleft", "revealleft", "horzopen", "vertopen", "distance", "fadegrays", "rectcrop", "hlslice", "hlwind",
 ] as const;
 
-export type Effect = "zoomin" | "zoomout" | "panleft" | "panright" | "pandown" | "panup" | "still";
+export type Effect = "zoomin" | "zoomout" | "panleft" | "panright" | "pandown" | "panup" | "slowzoom" | "still";
 
 /** How the window moves over the image: zoom z0 to z1 (the window is the image / zoom), and its place from 0 (left/top) to 1 (right/bottom) of the room it has. */
 type Motion = { z0: number; z1: number; fx0: number; fx1: number; fy0: number; fy1: number };
@@ -39,6 +39,7 @@ const MOTIONS: Record<Effect, (portrait: boolean) => Motion> = {
     panright: () => ({ z0: 1.1, z1: 1.1, fx0: 0, fx1: 1, fy0: 0.5, fy1: 0.5 }),
     pandown: () => ({ z0: PORTRAIT_ZOOM, z1: PORTRAIT_ZOOM, fx0: 0.5, fx1: 0.5, fy0: 0, fy1: 1 }),
     panup: () => ({ z0: PORTRAIT_ZOOM, z1: PORTRAIT_ZOOM, fx0: 0.5, fx1: 0.5, fy0: 1, fy1: 0 }),
+    slowzoom: () => ({ z0: 1, z1: 1.05, fx0: 0.5, fx1: 0.5, fy0: 0.5, fy1: 0.5 }),
     still: (portrait) => ({ z0: portrait ? PORTRAIT_ZOOM : 1, z1: portrait ? PORTRAIT_ZOOM : 1, fx0: 0.5, fx1: 0.5, fy0: 0.5, fy1: 0.5 }),
 };
 
@@ -48,8 +49,8 @@ export type RenderPlanInput = {
     mode: FlashbackRenderMode;
     outputHeight: FlashbackOutputHeight;
     seed: number;
-    /** In video order. */
-    photos: { portrait: boolean; fit?: boolean }[];
+    /** In video order: photos and cards. A card is a ready 16:9 picture; `zoom` (its background is a photo) lets it move slowly, any other card stands still. */
+    items: { portrait: boolean; fit?: boolean; card?: { zoom: boolean } }[];
     /** From computeTiming with the real song lengths. */
     timing: FlashbackTiming;
     /** In list order, `durationSec` the real length; the same lengths the timing was computed with. */
@@ -61,7 +62,7 @@ export type RenderPlanInput = {
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
-export type FrameImage = { index: number; portrait: boolean; fit: boolean; file: string; maxWidth: number; maxHeight: number };
+export type FrameImage = { index: number; portrait: boolean; fit: boolean; card: boolean; file: string; maxWidth: number; maxHeight: number };
 
 export type FfmpegRun = {
     args: string[];
@@ -94,12 +95,19 @@ export const mulberry32 = (seed: number): (() => number) => {
     };
 };
 
-/** Never the same motion twice in a row (stills are all the same and exempt). */
-export const pickEffects = (seed: number, photos: { portrait: boolean }[], still: boolean): Effect[] => {
+/**
+ * Never the same motion twice in a row (stills are all the same and exempt). A card does not draw from the generator and does not count as the
+ * previous motion: the photos get the same motions with or without cards between them.
+ */
+export const pickEffects = (seed: number, items: { portrait: boolean; card?: { zoom: boolean } }[], still: boolean): Effect[] => {
     const rnd = mulberry32(seed);
     const effects: Effect[] = [];
     let previous: Effect | undefined;
-    for (const photo of photos) {
+    for (const photo of items) {
+        if (photo.card) {
+            effects.push(!still && photo.card.zoom ? "slowzoom" : "still");
+            continue;
+        }
         if (still) {
             effects.push("still");
             continue;
@@ -240,7 +248,7 @@ const audioFilter = (input: RenderPlanInput): { text: string; inputs: string[] }
 
 export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const s = settingsOf(input);
-    const n = input.photos.length;
+    const n = input.items.length;
     const slot = input.timing.slotSec;
     const plainFade = slot < MIN_MOTION_SLOT_SEC;
     const transitionFrames = Math.max(2, Math.round(Math.min(MAX_TRANSITION_SEC, slot / 3) * FPS));
@@ -249,12 +257,14 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const totalFrames = startFrames[n];
     const slotFrames = (i: number) => startFrames[i + 1] - startFrames[i];
 
-    const effects = pickEffects(input.seed, input.photos, plainFade);
+    const effects = pickEffects(input.seed, input.items, plainFade);
     const transitions = pickTransitions(input.seed, Math.max(0, n - 1), plainFade);
-    const images: FrameImage[] = input.photos.map((photo, index) => {
+    const images: FrameImage[] = input.items.map((photo, index) => {
         const fit = !photo.portrait && !!photo.fit;
-        const factor = photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
-        return { index, portrait: photo.portrait, fit, file: path.join(input.dir, `${photo.portrait ? "c" : fit ? "f" : "p"}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
+        // A card that stands still needs no room around the frame.
+        const factor = photo.card ? (effects[index] === "still" ? 1 : LANDSCAPE_CANVAS) : photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
+        const prefix = photo.card ? "k" : photo.portrait ? "c" : fit ? "f" : "p";
+        return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
     });
 
     const chunks: FfmpegRun[] = [];
