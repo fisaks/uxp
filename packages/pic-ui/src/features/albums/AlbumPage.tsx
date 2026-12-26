@@ -42,6 +42,13 @@ export const AlbumPage = () => {
                         menu: entries(data.album),
                     }}
                     markedId={data.album.coverPhotoId}
+                    takeOut={{
+                        label: "Remove from this album",
+                        run: (photoId) =>
+                            void removePhoto({ id, photoId })
+                                .unwrap()
+                                .then(() => showUndo("Removed from the album", () => addPhotos({ id, photoIds: [photoId] }).unwrap())),
+                    }}
                     extraActions={(ids, done) => ({
                         hide: ["album"], // already in an album
                         trashInMore: true,

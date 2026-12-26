@@ -1,5 +1,16 @@
 import { TimelinePhoto } from "./timeline.type";
 
+/** The video is 16:9; a landscape photo that is not is cut to it. */
+export const FLASHBACK_ASPECT = 16 / 9;
+
+/**
+ * How a photo is framed in the video. `fit`: the whole photo on a blurred copy of itself (nothing is cut). Otherwise the photo is cut to 16:9
+ * around the focus point (`focusX`, `focusY`: fractions of the shown photo, null = the centre); the cut never leaves the photo.
+ */
+export type FlashbackPhotoFraming = { photoId: number; fit: boolean; focusX: number | null; focusY: number | null };
+
+export type FlashbackFramingRequest = { fit: boolean; focusX: number | null; focusY: number | null };
+
 /** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
 export type FlashbackSong = {
     source: string;
@@ -49,6 +60,8 @@ export type FlashbackDetail = {
     /** The video the last render put in VID Home videos. Null when there is none (never rendered, or removed in VID). */
     video: FlashbackVideoInfo | null;
     photos: TimelinePhoto[];
+    /** The photos that are not framed the usual way (cropped around the centre); the others are not listed. */
+    framing: FlashbackPhotoFraming[];
     trashedCount: number;
     songs: FlashbackSong[];
     timing: FlashbackTiming;

@@ -9,6 +9,8 @@ export type FlashbackPreviewSnapshot = {
     songs: FlashbackSong[];
     slotSec: number | null;
     seed: number;
+    /** How the photos were framed; left out in snapshots made before framing existed. */
+    framing?: { photoId: number; fit: boolean; focusX: number | null; focusY: number | null }[];
 };
 
 /** A Flashback project (always has a name, the server makes one when it is created): photos in order (FlashbackPhotoEntity) and songs, rendered to a video on request. Per user. */

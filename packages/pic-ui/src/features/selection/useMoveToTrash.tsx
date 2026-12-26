@@ -8,6 +8,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** "2 are in an album, 1 has a tag, 1 is a favorite" for the photos that are used somewhere. */
 const impactText = (total: number, { inAlbum, tagged, favorite }: TrashImpact): string => {
+    if (!inAlbum && !tagged && !favorite) return "";
     const subject = (n: number) => (total === 1 ? "It" : `${n} of them`);
     const parts = [
         inAlbum && `${subject(inAlbum)} ${total === 1 ? "is" : inAlbum === 1 ? "is" : "are"} in an album`,
@@ -21,7 +22,10 @@ const impactText = (total: number, { inAlbum, tagged, favorite }: TrashImpact): 
  * Moves photos to the Trash. Photos that are in an album, have a tag or are somebody's favorite ask first; others go at once.
  * Either way Undo brings them back. Render `dialog` somewhere in the component.
  */
-export const useMoveToTrash = (): { moveToTrash: (ids: number[], done?: () => void) => Promise<void>; dialog: ReactNode } => {
+export const useMoveToTrash = (
+    /** Always ask, also for a photo that is used nowhere, and say this in the question (a page where Trash can be mistaken for something else). */
+    alwaysAsk?: string
+): { moveToTrash: (ids: number[], done?: () => void) => Promise<void>; dialog: ReactNode } => {
     const [getImpact] = useGetTrashImpactMutation();
     const [trashPhotos] = useTrashPhotosMutation();
     const [restorePhotos] = useRestorePhotosMutation();
@@ -36,7 +40,7 @@ export const useMoveToTrash = (): { moveToTrash: (ids: number[], done?: () => vo
 
     const moveToTrash = async (ids: number[], done?: () => void) => {
         const impact = await getImpact({ photoIds: ids }).unwrap();
-        if (impact.inAlbum || impact.tagged || impact.favorite) setAsking({ ids, impact, done });
+        if (alwaysAsk || impact.inAlbum || impact.tagged || impact.favorite) setAsking({ ids, impact, done });
         else await run(ids, done);
     };
 
@@ -44,7 +48,7 @@ export const useMoveToTrash = (): { moveToTrash: (ids: number[], done?: () => vo
         <ConfirmDialog
             open={!!asking}
             title="Move to the Trash"
-            confirmText={asking ? `Move ${plural(asking.ids.length, "photo", "photos")} to the Trash? ${impactText(asking.ids.length, asking.impact)}` : ""}
+            confirmText={asking ? `Move ${plural(asking.ids.length, "photo", "photos")} to the Trash? ${[alwaysAsk, impactText(asking.ids.length, asking.impact)].filter(Boolean).join(" ")}` : ""}
             btnConfirm="Move to the Trash"
             onCancel={() => setAsking(null)}
             onConfirm={() => {

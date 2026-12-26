@@ -45,6 +45,10 @@ type Props = {
     previewOverride?: string;
     /** Pixels kept free at the bottom (a panel over the photo): the photo is shown, centred and zoomed, in the rest. */
     bottomInset?: number;
+    /** Drawn over the photo itself (the box of the shown image, so it moves and zooms with it). Fills its box; give it pointer events only when it is to be touched. */
+    overlay?: React.ReactNode;
+    /** A tool has the photo: swipe, zoom and taps are off (the overlay takes the pointer). */
+    locked?: boolean;
 };
 
 type Pointer = { x: number; y: number };
@@ -68,7 +72,7 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
  * The photo area of the viewer. The photo follows the finger or mouse while dragging sideways (the neighbours wait off screen),
  * pinch, wheel and double tap zoom, a zoomed photo is panned by dragging. Own pointer code, no library.
  */
-export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity, onPick, previewOverride, bottomInset = 0 }, ref) => {
+export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, previous, onNext, onPrevious, onTap, onActivity, onPick, previewOverride, bottomInset = 0, overlay, locked }, ref) => {
     const stageRef = useRef<HTMLDivElement>(null);
     const photoImgRef = useRef<HTMLImageElement>(null);
     const [scale, setScale] = useState(1);
@@ -77,6 +81,27 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
     const [dragX, setDragX] = useState(0);
     const [animate, setAnimate] = useState(false);
     const [originalLoaded, setOriginalLoaded] = useState(false);
+    // Where the shown image is inside the box that moves and zooms with it, for the overlay.
+    const [imgBox, setImgBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+    const hasOverlay = !!overlay;
+    useLayoutEffect(() => {
+        const img = photoImgRef.current;
+        if (!img || !hasOverlay) return setImgBox(null);
+        const measure = () =>
+            setImgBox((was) => {
+                const box = { left: img.offsetLeft, top: img.offsetTop, width: img.offsetWidth, height: img.offsetHeight };
+                return was && was.left === box.left && was.top === box.top && was.width === box.width && was.height === box.height ? was : box;
+            });
+        measure();
+        img.addEventListener("load", measure);
+        const observer = new ResizeObserver(measure);
+        observer.observe(img);
+        if (stageRef.current) observer.observe(stageRef.current);
+        return () => {
+            img.removeEventListener("load", measure);
+            observer.disconnect();
+        };
+    }, [photo?.id, hasOverlay, previewOverride]);
 
     const pointers = useRef(new Map<number, Pointer>());
     const gesture = useRef<Gesture>({
@@ -219,7 +244,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
 
     const onPointerDown = (e: React.PointerEvent) => {
         onActivity();
-        if (sliding.current) return;
+        if (sliding.current || locked) return;
         stageRef.current?.setPointerCapture(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const g = gesture.current;
@@ -332,6 +357,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
 
     const onWheel = (e: React.WheelEvent) => {
         onActivity();
+        if (locked) return;
         const f = fromCentre(e.clientX, e.clientY);
         const s = live.current.scale * Math.exp(-e.deltaY * 0.002);
         zoomTo(s, f.x, f.y, live.current.scale, live.current.tx, live.current.ty);
@@ -387,6 +413,9 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                                 onLoad={() => setOriginalLoaded(true)}
                                 style={{ ...imgStyle, position: "absolute", opacity: originalLoaded ? 1 : 0 }}
                             />
+                        )}
+                        {overlay && imgBox && (
+                            <Box sx={{ position: "absolute", left: imgBox.left, top: imgBox.top, width: imgBox.width, height: imgBox.height }}>{overlay}</Box>
                         )}
                     </Box>
                 </Box>

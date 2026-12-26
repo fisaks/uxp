@@ -1,12 +1,13 @@
 import CloseIcon from "@mui/icons-material/Close";
 import { Box } from "@mui/material";
-import { TimelinePhoto } from "@pic/common";
+import { FlashbackFramingRequest, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback } from "react";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
-import { useAddFlashbackPhotosMutation, useOrderFlashbackPhotosMutation, useRemoveFlashbackPhotoMutation } from "./flashback.api";
+import { useAddFlashbackPhotosMutation, useOrderFlashbackPhotosMutation, useRemoveFlashbackPhotoMutation, useSetFlashbackFramingMutation } from "./flashback.api";
+import { useFlashbackViewerTools } from "./useFlashbackViewerTools";
 import { SortableItems } from "./SortableItems";
 
 const SIZE = 96;
@@ -14,10 +15,12 @@ const SIZE = 96;
 /** The photos of the project in video order: drag one to move it, the cross takes it out, a click opens it in the viewer (zoom, the original). */
 export const FlashbackPhotos = ({
     photos,
+    framing,
     viewing,
     onView,
 }: {
     photos: TimelinePhoto[];
+    framing: FlashbackPhotoFraming[];
     /** The index of the photo open in the viewer, if any (the page leaves its own keys alone then). */
     viewing: number | null;
     onView: (index: number | null) => void;
@@ -25,6 +28,16 @@ export const FlashbackPhotos = ({
     const [order] = useOrderFlashbackPhotosMutation();
     const [remove] = useRemoveFlashbackPhotoMutation();
     const [add] = useAddFlashbackPhotosMutation();
+    const [setFraming] = useSetFlashbackFramingMutation();
+    const framingOf = (photoId: number) => framing.find((f) => f.photoId === photoId);
+    /** Saves the framing of a photo; Undo puts the one it had back. */
+    const saveFraming = async (photoId: number, request: FlashbackFramingRequest) => {
+        const before = framingOf(photoId);
+        await setFraming({ photoId, ...request }).unwrap();
+        showUndo("Framing changed", async () => {
+            await setFraming({ photoId, fit: before?.fit ?? false, focusX: before?.focusX ?? null, focusY: before?.focusY ?? null }).unwrap();
+        });
+    };
     const showUndo = useUndo();
     const portalContainer = usePortalContainerRef();
     /** Takes the photo out; Undo puts it back in the place it had. */
@@ -37,6 +50,12 @@ export const FlashbackPhotos = ({
         });
     };
     const closeViewer = useCallback(() => onView(null), [onView]);
+    const tools = useFlashbackViewerTools({
+        photo: viewing === null ? undefined : photos[viewing],
+        framing,
+        takeOut: (photoId) => void takeOut(photoId),
+        saveFraming: (photoId, request) => void saveFraming(photoId, request),
+    });
     return (
         <>
             <SortableItems
@@ -114,7 +133,7 @@ export const FlashbackPhotos = ({
                     </Box>
                 )}
             />
-            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} />}
+            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} tools={tools} />}
         </>
     );
 };

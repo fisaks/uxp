@@ -6,6 +6,7 @@ import { Virtuoso } from "react-virtuoso";
 import { PageHeader, PageHeaderProps } from "../../common/PageHeader";
 import { Slideshow } from "../slideshow/Slideshow";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
+import { TakeOut, useTakeOutTool } from "../viewer/useTakeOutTool";
 import { PhotoTile } from "./PhotoTile";
 import { BarExtras, SelectionActionBar } from "./SelectionActionBar";
 import { useSelection } from "./useSelection";
@@ -23,6 +24,7 @@ export const PhotoGrid = ({
     extraActions,
     header,
     inTrash,
+    takeOut,
 }: {
     photos: TimelinePhoto[];
     markedId?: number | null;
@@ -30,6 +32,8 @@ export const PhotoGrid = ({
     header?: PageHeaderProps;
     /** The photos are in the Trash: the viewer offers no favorite, album, delete, caption or tags. */
     inTrash?: boolean;
+    /** The viewer gets a button and the X key that take the open photo out of the list the page shows (an album, a tag). */
+    takeOut?: TakeOut;
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
@@ -37,6 +41,7 @@ export const PhotoGrid = ({
     const [slideshow, setSlideshow] = useState<TimelinePhoto[] | null>(null);
     const closeSlideshow = useCallback(() => setSlideshow(null), []);
     const closeViewer = useCallback(() => setViewing(null), []);
+    const tools = useTakeOutTool(takeOut, viewing === null ? undefined : photos[viewing]?.id);
     // The URL names the open photo (`?photo=`): coming back to this page (Back, reload, a link) opens it again.
     const [params] = useSearchParams();
     const photoParam = params.get("photo");
@@ -130,7 +135,7 @@ export const PhotoGrid = ({
             )}
             {slideshow && <Slideshow photos={slideshow} startIndex={0} onClose={closeSlideshow} />}
             {viewing !== null && (
-                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} />
+                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} tools={tools} />
             )}
         </Box>
     );

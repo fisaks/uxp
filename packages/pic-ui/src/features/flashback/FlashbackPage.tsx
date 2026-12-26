@@ -100,7 +100,7 @@ export const FlashbackPage = () => {
     const sorted = data.photos.every((p, i) => i === 0 || Date.parse(data.photos[i - 1].takenAt) <= Date.parse(p.takenAt));
 
     const empty = !data.photos.length && !data.songs.length;
-    const photosPanel = <FlashbackPhotos photos={data.photos} viewing={viewing} onView={setViewing} />;
+    const photosPanel = <FlashbackPhotos photos={data.photos} framing={data.framing} viewing={viewing} onView={setViewing} />;
     const editPanels = (
         <>
             <FlashbackTimingPanel detail={data} />

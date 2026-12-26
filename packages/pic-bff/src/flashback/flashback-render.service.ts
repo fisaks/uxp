@@ -1,4 +1,4 @@
-import { FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
+import { FlashbackPhotoFraming, FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { ChildProcess, execFile, spawn } from "child_process";
@@ -43,6 +43,8 @@ type Job = {
     mode: FlashbackRenderMode;
     fb: FlashbackEntity;
     photos: PhotoEntity[];
+    /** How the photos are framed (the ones framed the usual way are not in it). */
+    framing: Map<number, FlashbackPhotoFraming>;
     hash: string;
     state: FlashbackRenderState;
     /** The user pressed Cancel: a running ffmpeg is killed at once and the render stops at its next step. */
@@ -71,12 +73,12 @@ class FlashbackRenderService {
 
     /** Takes the project as it is now, queues a render of it and answers at once; the state tells how it goes. */
     async enqueue(userId: string, username: string, id: number | null, mode: FlashbackRenderMode): Promise<FlashbackRenderState> {
-        const { fb, photos } = await flashbackService.snapshot(userId, id);
+        const { fb, photos, framing } = await flashbackService.snapshot(userId, id);
         if (photos.length === 0) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There are no photos to make a video of" });
         }
         const state: FlashbackRenderState = { flashbackId: fb.id, mode, state: "queued", percent: 0 };
-        const job: Job = { flashbackId: fb.id, userId, username, mode, fb, photos, hash: flashbackService.hashOf(fb, photos, mode), state };
+        const job: Job = { flashbackId: fb.id, userId, username, mode, fb, photos, framing, hash: flashbackService.hashOf(fb, photos, mode, framing), state };
         // A render of the same project and kind that has not started is replaced by this one, which is newer.
         this.queue = this.queue.filter((j) => !(j.flashbackId === fb.id && j.mode === mode));
         this.queue.push(job);
@@ -241,7 +243,7 @@ class FlashbackRenderService {
     }
 
     private async run(job: Job): Promise<FlashbackRenderWarning[]> {
-        const { fb, photos, mode } = job;
+        const { fb, photos, mode, framing } = job;
         // One folder per render: a draft that runs in a pause of a full render of the same project must not touch its chunks.
         const scratch = path.join(picConfig.renderDir, `${job.flashbackId}-${mode}`);
         const out = outputPath(job.flashbackId, mode);
@@ -257,7 +259,7 @@ class FlashbackRenderService {
                 mode,
                 outputHeight: fb.outputHeight,
                 seed: fb.seed,
-                photos: photos.map((p) => ({ portrait: this.isPortrait(p) })),
+                photos: photos.map((p) => ({ portrait: this.isPortrait(p), fit: !!framing.get(p.id)?.fit })),
                 timing,
                 songs,
                 dir: scratch,
@@ -269,7 +271,7 @@ class FlashbackRenderService {
                 if (this.stopped) throw failure(ErrorCodes.DISCONNECTED, "The server is stopping");
                 await this.letDraftsGo(job);
                 this.checkCancelled(job);
-                if (!(await this.makeFrame(photos[i], image, plan))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: photos[i].id });
+                if (!(await this.makeFrame(photos[i], image, plan, framing.get(photos[i].id)))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: photos[i].id });
                 this.update(job, { percent: ((i + 1) / plan.images.length) * PREPARE_SHARE });
             }
 
@@ -352,6 +354,7 @@ class FlashbackRenderService {
                         songs: job.fb.songs,
                         slotSec: job.fb.slotSec,
                         seed: job.fb.seed,
+                        framing: [...job.framing.values()],
                     },
                 }
             )
@@ -393,11 +396,12 @@ class FlashbackRenderService {
     }
 
     /** Writes the picture of a photo for its clip. A photo that cannot be read becomes a gray frame; false then. */
-    private async makeFrame(photo: PhotoEntity, image: FrameImage, plan: RenderPlan): Promise<boolean> {
+    private async makeFrame(photo: PhotoEntity, image: FrameImage, plan: RenderPlan, framing: FlashbackPhotoFraming | undefined): Promise<boolean> {
         try {
             const original = path.join(picConfig.mediaRoot ?? "", photo.relPath);
-            if (image.portrait) await this.portraitCanvas(original, photo, image);
-            else await this.landscapeFrame(original, photo, image, plan.width / plan.height);
+            if (image.portrait) await this.portraitCanvas(original, photo, image, image.maxHeight);
+            else if (image.fit) await this.portraitCanvas(original, photo, image, Math.max(image.maxWidth, image.maxHeight));
+            else await this.landscapeFrame(original, photo, image, plan.width / plan.height, framing);
             return true;
         } catch (error) {
             AppLogger.warn(undefined, { message: `[Flashback] The photo ${photo.id} could not be read, its frame is gray`, error });
@@ -409,7 +413,7 @@ class FlashbackRenderService {
     }
 
     /** The photo cut to the frame's shape, at most the size the motion needs and never enlarged. */
-    private async landscapeFrame(original: string, photo: PhotoEntity, image: FrameImage, aspect: number): Promise<void> {
+    private async landscapeFrame(original: string, photo: PhotoEntity, image: FrameImage, aspect: number, framing: FlashbackPhotoFraming | undefined): Promise<void> {
         const { width, height } = shownSize(photo);
         const cover = (w: number, h: number) => (w / h > aspect ? { w: h * aspect, h } : { w, h: w / aspect });
         let long = Math.max(image.maxWidth, image.maxHeight);
@@ -423,8 +427,9 @@ class FlashbackRenderService {
         const h = Math.max(2, Math.floor(crop.h / 2) * 2);
         await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
             .extract({
-                left: Math.floor((info.width - w) / 2),
-                top: Math.floor((info.height - h) / 2),
+                // Centred on the focus point (the middle without one), never outside the photo.
+                left: Math.min(Math.max(0, info.width - w), Math.max(0, Math.round((framing?.focusX ?? 0.5) * info.width - w / 2))),
+                top: Math.min(Math.max(0, info.height - h), Math.max(0, Math.round((framing?.focusY ?? 0.5) * info.height - h / 2))),
                 width: Math.min(w, info.width),
                 height: Math.min(h, info.height),
             })
@@ -432,9 +437,12 @@ class FlashbackRenderService {
             .toFile(image.file);
     }
 
-    /** The photo upright on a blurred, darker copy of itself. The canvas is bigger than the frame, the video pans over it. */
-    private async portraitCanvas(original: string, photo: PhotoEntity, image: FrameImage): Promise<void> {
-        const { data, info } = await (await render(original, photo, image.maxHeight))
+    /**
+     * The photo upright on a blurred, darker copy of itself. The canvas is bigger than the frame, the video pans over it.
+     * Also a landscape photo shown whole ("Fit"). `long` is the long side the photo is read at.
+     */
+    private async portraitCanvas(original: string, photo: PhotoEntity, image: FrameImage, long: number): Promise<void> {
+        const { data, info } = await (await render(original, photo, long))
             .removeAlpha()
             .raw()
             .toBuffer({ resolveWithObject: true });

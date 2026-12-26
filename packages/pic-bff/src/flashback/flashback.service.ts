@@ -2,6 +2,8 @@ import {
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackDetail,
+    FlashbackFramingRequest,
+    FlashbackPhotoFraming,
     FlashbackPreviewInfo,
     FlashbackRenderMode,
     FlashbackSettingsRequest,
@@ -93,11 +95,22 @@ class FlashbackService {
             .getMany();
     }
 
+    /** The photos that are not framed the usual way, by photo id. */
+    async framingOf(flashbackId: number): Promise<Map<number, FlashbackPhotoFraming>> {
+        const rows = await flashbackPhotoRepo().find({ where: { flashbackId } });
+        return new Map(
+            rows
+                .filter((r) => r.fit || r.focusX !== null || r.focusY !== null)
+                .map((r) => [r.photoId, { photoId: r.photoId, fit: r.fit, focusX: r.focusX, focusY: r.focusY }])
+        );
+    }
+
     private async detail(fb: FlashbackEntity): Promise<FlashbackDetail> {
         const photos = await this.livePhotos(fb.id);
+        const framing = await this.framingOf(fb.id);
         const total = await flashbackPhotoRepo().countBy({ flashbackId: fb.id });
         const timing = computeTiming({ photoCount: photos.length, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
-        const video = await this.videoInfo(fb, photos);
+        const video = await this.videoInfo(fb, photos, framing);
         return {
             id: fb.id,
             name: fb.name,
@@ -108,18 +121,19 @@ class FlashbackService {
             vidClipId: video?.clipId ?? null,
             video,
             photos: photos.map(toTimelinePhoto),
+            framing: photos.flatMap((p) => framing.get(p.id) ?? []),
             trashedCount: total - photos.length,
             songs: fb.songs,
             timing,
-            preview: await this.previewInfo(fb, photos),
+            preview: await this.previewInfo(fb, photos, framing),
         };
     }
 
     /** What a render of the project would be made from now. */
-    hashOf(fb: FlashbackEntity, photos: PhotoEntity[], mode: FlashbackRenderMode): string {
+    hashOf(fb: FlashbackEntity, photos: PhotoEntity[], mode: FlashbackRenderMode, framing: Map<number, FlashbackPhotoFraming>): string {
         return settingsHash({
             mode,
-            photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256 })),
+            photos: photos.map((p) => ({ id: p.id, version: toTimelinePhoto(p).sha256, framing: framing.get(p.id) })),
             songs: fb.songs,
             slotSec: fb.slotSec,
             seed: fb.seed,
@@ -131,7 +145,7 @@ class FlashbackService {
      * The clip of the last render. VID is asked whether it still exists: gone (NOT_FOUND) clears the link, so the page shows "removed in VID";
      * VID not reachable keeps the link as stored (`checked: false`), this call never fails because of it.
      */
-    private async videoInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackVideoInfo | null> {
+    private async videoInfo(fb: FlashbackEntity, photos: PhotoEntity[], framing: Map<number, FlashbackPhotoFraming>): Promise<FlashbackVideoInfo | null> {
         if (!fb.vidClipId) return null;
         let checked = true;
         try {
@@ -144,19 +158,22 @@ class FlashbackService {
             AppLogger.warn(undefined, { message: `[Flashback] VID could not be asked about the clip of ${fb.id}`, error });
             checked = false;
         }
-        return { clipId: fb.vidClipId, outOfDate: fb.renderedSettingsHash !== this.hashOf(fb, photos, "full"), checked };
+        return { clipId: fb.vidClipId, outOfDate: fb.renderedSettingsHash !== this.hashOf(fb, photos, "full", framing), checked };
     }
 
-    private async previewInfo(fb: FlashbackEntity, photos: PhotoEntity[]): Promise<FlashbackPreviewInfo> {
+    private async previewInfo(fb: FlashbackEntity, photos: PhotoEntity[], framing: Map<number, FlashbackPhotoFraming>): Promise<FlashbackPreviewInfo> {
         const available = fb.previewSettingsHash !== null && (await fileExists(outputPath(fb.id, "draft")));
-        const outOfDate = available && fb.previewSettingsHash !== this.hashOf(fb, photos, "draft");
+        const outOfDate = available && fb.previewSettingsHash !== this.hashOf(fb, photos, "draft", framing);
         return { available, outOfDate, restorable: outOfDate && fb.previewSnapshot !== null };
     }
 
     /** The project (the user's workbench when `id` is null) and its photos as they are now, for a render. */
-    async snapshot(userId: string, id: number | null): Promise<{ fb: FlashbackEntity; photos: PhotoEntity[] }> {
+    async snapshot(
+        userId: string,
+        id: number | null
+    ): Promise<{ fb: FlashbackEntity; photos: PhotoEntity[]; framing: Map<number, FlashbackPhotoFraming> }> {
         const fb = id === null ? await this.getOpen(userId) : await this.findOwn(userId, id);
-        return { fb, photos: await this.livePhotos(fb.id) };
+        return { fb, photos: await this.livePhotos(fb.id), framing: await this.framingOf(fb.id) };
     }
 
     async getWorkbench(userId: string): Promise<FlashbackDetail> {
@@ -188,6 +205,17 @@ class FlashbackService {
             alreadyThere: photos.length - fresh.length,
             addedPhotoIds: fresh,
         };
+    }
+
+    /** Sets how a photo is framed in the workbench. No framing at all (not fit, no focus) puts it back to the usual cut around the centre. */
+    async setFraming(userId: string, photoId: number, req: FlashbackFramingRequest): Promise<void> {
+        const fb = await this.getOpen(userId);
+        const result = await flashbackPhotoRepo().update(
+            { flashbackId: fb.id, photoId },
+            { fit: req.fit, focusX: req.fit ? null : req.focusX, focusY: req.fit ? null : req.focusY }
+        );
+        if (!result.affected) throw notFound();
+        await this.touch(fb.id);
     }
 
     async removePhoto(userId: string, photoId: number): Promise<void> {
@@ -265,9 +293,19 @@ class FlashbackService {
         if (!snapshot) throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There is no preview to go back to" });
         const alive = new Set((await photoRepo().find({ select: { id: true }, where: { id: In(snapshot.photoIds) } })).map((p) => p.id));
         const photoIds = snapshot.photoIds.filter((id) => alive.has(id));
+        const framing = new Map((snapshot.framing ?? []).map((f) => [f.photoId, f]));
         await flashbackPhotoRepo().delete({ flashbackId: fb.id });
         if (photoIds.length)
-            await flashbackPhotoRepo().insert(photoIds.map((photoId, position) => ({ flashbackId: fb.id, photoId, position })));
+            await flashbackPhotoRepo().insert(
+                photoIds.map((photoId, position) => ({
+                    flashbackId: fb.id,
+                    photoId,
+                    position,
+                    fit: framing.get(photoId)?.fit ?? false,
+                    focusX: framing.get(photoId)?.focusX ?? null,
+                    focusY: framing.get(photoId)?.focusY ?? null,
+                }))
+            );
         await flashbackRepo().update(
             { id: fb.id },
             { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed }
@@ -316,7 +354,7 @@ class FlashbackService {
         // Only projects with a video need their photos for the fingerprint.
         const outOfDate = new Map<number, boolean>();
         for (const fb of all.filter((f) => f.vidClipId)) {
-            outOfDate.set(fb.id, fb.renderedSettingsHash !== this.hashOf(fb, await this.livePhotos(fb.id), "full"));
+            outOfDate.set(fb.id, fb.renderedSettingsHash !== this.hashOf(fb, await this.livePhotos(fb.id), "full", await this.framingOf(fb.id)));
         }
         return all.map((fb) => {
             const photoCount = counts.get(fb.id) ?? 0;
@@ -374,7 +412,7 @@ class FlashbackService {
         );
         const rows = await flashbackPhotoRepo().find({ where: { flashbackId: source.id }, order: { position: "ASC" } });
         if (rows.length)
-            await flashbackPhotoRepo().insert(rows.map((r) => ({ flashbackId: copy.id, photoId: r.photoId, position: r.position })));
+            await flashbackPhotoRepo().insert(rows.map((r) => ({ flashbackId: copy.id, photoId: r.photoId, position: r.position, fit: r.fit, focusX: r.focusX, focusY: r.focusY })));
         return this.getFlashback(userId, copy.id);
     }
 

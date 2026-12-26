@@ -50,6 +50,16 @@ menu: Highlight in timeline, Rename, Copy as a new Flashback, Sort photos by dat
 the photo is held near the top or bottom edge). The ✕ takes one out (on hover with a mouse, always on a touch screen).
 A click opens it in the viewer, for zoom and the original.
 
+**In the viewer.** A photo opened from the workbench has two extra buttons in the top bar (and keys). **X** (or the
+button) takes the photo out of the Flashback with Undo, and the viewer goes on to the next photo, so you can step through
+and clean up. **C** is framing. The video is 16:9, so a landscape photo that is not 16:9 loses its edges: while you step,
+a thin outline on the photo shows what the video keeps, and the top bar says "Custom crop" or "Whole photo" when you
+changed it. C (or the crop button) starts the framing mode: swipe and zoom are off, the rest of the photo is dimmed, and
+you drag the outline (or press where its centre should be; arrow keys move it, Shift for bigger steps). The bar at the
+foot has **Crop** and **Fit whole photo** (all of it on a blurred, darker copy of itself, as a portrait is shown), Reset,
+Cancel and Done (C or Enter). Esc cancels. Done saves, with Undo. A Fit photo moves like any other (a slow zoom or
+pan, which hides a few percent at its extreme). Portraits are not framed.
+
 **Music.** Add songs lists the music sources (AUD) with a search field. Songs play in the order shown (drag to
 change), a song the source no longer has is marked Missing. The play button next to a song (in the search list, before you
 add it, and in the project) lets you listen to it; the first play can take a moment when the source is slow, and the
@@ -129,6 +139,9 @@ erDiagram
         int flashbackId
         int photoId
         int position
+        bool fit "whole photo on a blurred background"
+        float focusX "centre of the 16:9 cut, null = middle"
+        float focusY "same, vertical"
     }
 ```
 
@@ -170,7 +183,7 @@ flowchart LR
 - **Plan.** `flashback-render-plan.ts` turns the project into a list of ffmpeg runs without doing anything itself. The same
   seed always gives the same plan. Draft and full share it; only size and speed differ (draft 640×360 ultrafast, full
   1080p or 4K veryfast, 30 fps, H.264 high, AAC).
-- **Look.** A landscape photo is cropped to 16:9 and never enlarged; a portrait photo sits on a blurred, darker copy of
+- **Look.** A landscape photo is cropped to 16:9 (around its focus point, the centre by default) and never enlarged; a portrait photo sits on a blurred, darker copy of
   itself. The motion is a slow pan or zoom (portrait: up or down) with sub-pixel steps, never the same one twice in a
   row. Between photos a transition is picked from a fixed set; its length is the shorter of 1 s and a third of the
   slot. Slots under 1.5 s have no motion and a plain fade.
@@ -246,6 +259,7 @@ All need a login. `workbench` = the active Flashback.
 | `POST /flashbacks/:id/open`, `/duplicate`; `DELETE /flashbacks/:id`; `PUT /flashbacks/:id/name` | switch, copy, delete, rename |
 | `GET /flashback/workbench` | the active one; `?checkMusic=true` asks the music sources which songs are gone |
 | `POST /flashback/workbench/photos`; `PUT .../photos/order`; `DELETE .../photos/:photoId` | add, order, take out |
+| `PUT /flashback/workbench/photos/:photoId/framing` | `{ fit, focusX, focusY }` (fractions 0-1 or null): the photo's framing |
 | `POST /flashback/workbench/songs`; `PUT .../songs/order`; `DELETE .../songs?source=&id=` | the same for songs |
 | `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution |
 | `POST /flashback/workbench/clear`, `/restore-preview` | clear photos and music; back to the last preview |

@@ -9,6 +9,7 @@ import {
     FlashbackMusicSearchQuery,
     FlashbackWorkbenchQuery,
     FlashbackPhotoOrderRequest,
+    FlashbackFramingRequest,
     FlashbackPhotoParams,
     FlashbackNameRequest,
     FlashbackCreateRequest,
@@ -362,6 +363,24 @@ export const AddFlashbackPhotosSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<AddFlashbackPhotosRequest, undefined, undefined>;
+
+// A type list, not anyOf: the validator coerces, and anyOf would turn null into 0 in its number branch.
+const fraction = { type: ["number", "null"], minimum: 0, maximum: 1 };
+
+export const FlashbackFramingSchema = {
+    params: {
+        type: "object",
+        properties: { photoId: { type: "integer", minimum: 1 } },
+        required: ["photoId"],
+        additionalProperties: false,
+    },
+    body: {
+        type: "object",
+        properties: { fit: { type: "boolean" }, focusX: fraction, focusY: fraction },
+        required: ["fit", "focusX", "focusY"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackFramingRequest, undefined, FlashbackPhotoParams>;
 
 export const FlashbackPhotoOrderSchema = {
     body: {

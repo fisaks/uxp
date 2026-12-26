@@ -25,6 +25,13 @@ export const TaggedPhotosPage = () => {
                 <PhotoGrid
                     photos={data.photos}
                     header={{ title: data.tag.name, subtitle: `${data.photos.length} photos`, backTo: "/tags", menu: entries(data.tag) }}
+                    takeOut={{
+                        label: "Remove this tag",
+                        run: (photoId) =>
+                            void untag({ tagId: id, photoIds: [photoId] })
+                                .unwrap()
+                                .then(() => showUndo("Untagged", () => addTag({ photoIds: [photoId], names: [data.tag.name] }).unwrap())),
+                    }}
                     extraActions={(ids, done) => ({
                         hide: ["tag"], // these photos are already tagged
                         trashInMore: true,

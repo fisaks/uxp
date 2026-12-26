@@ -62,6 +62,31 @@ const RED_EYE_SIZE_NAMES = ["Auto", "Small", "Medium", "Large", "Very large"];
 
 export type ViewerPosition = { date: string; index: number };
 
+/**
+ * What a page can add to the viewer for the photo it shows (the Flashback page: framing and taking a photo out). The page keeps the state;
+ * the viewer only draws the parts and asks the keys.
+ */
+export type ViewerTools = {
+    /** Buttons for the top bar, before the usual ones. */
+    buttons?: React.ReactNode;
+    /** Drawn over the photo itself: it moves and zooms with the photo. Fills its box. */
+    overlay?: React.ReactNode;
+    /** A bar at the foot of the viewer (like the red-eye bar). */
+    bar?: React.ReactNode;
+    /** A tool mode has the photo: swipe, zoom and taps are off and the bars stay. */
+    locked?: boolean;
+    /** Pixels kept free at the foot of the photo (for `bar`). */
+    bottomInset?: number;
+    /** Every key (except Esc) first; true when the tool used it. Not called with a menu or picker open. */
+    onKeyDown?: (e: KeyboardEvent) => boolean;
+    /** Esc first; true when the tool used it (a mode was left), so the viewer stays open. */
+    onEscape?: () => boolean;
+    /** More lines for "How to use". */
+    help?: string[];
+    /** Move to the Trash always asks, and the question says this (a page where the Trash can be mistaken for taking the photo out of a list). */
+    trashNote?: string;
+};
+
 type Props = {
     position: ViewerPosition;
     /** Every day of the timeline, newest first (the order of the grid). */
@@ -486,12 +511,14 @@ export const ListPhotoViewer = ({
     onChange,
     onClose,
     inTrash,
+    tools,
 }: {
     photos: TimelinePhoto[];
     index: number;
     onChange: (index: number) => void;
     onClose: () => void;
     inTrash?: boolean;
+    tools?: ViewerTools;
 }) => {
     // The photo shown left the list (moved to the Trash): the one after it takes its place, at the end the one before.
     useEffect(() => {
@@ -504,6 +531,7 @@ export const ListPhotoViewer = ({
         <>
             <ViewerFrame
                 inTrash={inTrash}
+                tools={tools}
                 photo={photos[index]}
                 next={photos[index + 1]}
                 previous={photos[index - 1]}
@@ -544,14 +572,14 @@ const DESKTOP_HELP = [
     "Esc: close (or leave Fix red eye or Adjust)",
 ];
 
-const ViewerHelp = ({ onClose }: { onClose: () => void }) => (
-    <HelpDialog title="Viewing photos" sections={{ touch: TOUCH_HELP, desktop: DESKTOP_HELP }} onClose={onClose} />
+const ViewerHelp = ({ onClose, more = [] }: { onClose: () => void; more?: string[] }) => (
+    <HelpDialog title="Viewing photos" sections={{ touch: [...TOUCH_HELP, ...more], desktop: [...DESKTOP_HELP, ...more] }} onClose={onClose} />
 );
 
 /** Delete: the photo goes to the Trash (after a question when it is in an album, has a tag or is a favorite), Undo (same snackbar as the grids) brings it back. */
-const DeleteButton = ({ photoId, keyRef }: { photoId: number; keyRef: React.MutableRefObject<(() => void) | undefined> }) => {
+const DeleteButton = ({ photoId, keyRef, note }: { photoId: number; keyRef: React.MutableRefObject<(() => void) | undefined>; note?: string }) => {
     const portalContainer = usePortalContainerRef();
-    const { moveToTrash, dialog } = useMoveToTrash();
+    const { moveToTrash, dialog } = useMoveToTrash(note);
     keyRef.current = () => void moveToTrash([photoId]);
     return (
         <>
@@ -644,7 +672,9 @@ const ViewerFrame = ({
     onClose,
     inTrash,
     onSlideshow,
+    tools,
 }: {
+    tools?: ViewerTools;
     photo?: TimelinePhoto;
     next?: TimelinePhoto;
     previous?: TimelinePhoto;
@@ -729,7 +759,16 @@ const ViewerFrame = ({
     const [activity, setActivity] = useState(0);
     const [pickerOpen, setPickerOpen] = useState(false);
     const chromeBeforeTouch = useRef(true);
-    const hold = !!menuAnchor || pickerOpen || showInfo;
+    const hold = !!menuAnchor || pickerOpen || showInfo || !!tools?.locked;
+    const toolsRef = useRef(tools);
+    toolsRef.current = tools;
+    const menuOpenRef = useRef(false);
+    menuOpenRef.current = !!menuAnchor || pickerOpen;
+    // A tool mode shows the whole photo, unzoomed.
+    const toolsLocked = !!tools?.locked;
+    useEffect(() => {
+        if (toolsLocked) stageRef.current?.zoomReset("fit");
+    }, [toolsLocked]);
     useEffect(() => {
         setChrome(true);
         if (hold) return;
@@ -824,11 +863,16 @@ const ViewerFrame = ({
                 // Red-eye mode first: Esc leaves it, the next one closes the viewer.
                 if (redEyeModeRef.current) setRedEyeMode(false);
                 else if (adjustModeRef.current) setAdjustMode(false);
+                else if (toolsRef.current?.onEscape?.()) return;
                 else if (!e.defaultPrevented) closeRef.current();
                 return;
             }
             // Arrow keys move the cursor while the caption is being typed.
             if (e.composedPath().some((t) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
+            if (!menuOpenRef.current && toolsRef.current?.onKeyDown?.(e)) {
+                e.preventDefault();
+                return;
+            }
             const stage = stageRef.current;
             const step = 80;
             // While zoomed the arrows move the photo; at fit size they change photo.
@@ -884,7 +928,9 @@ const ViewerFrame = ({
                     // A finger down counts as activity and shows the bars, so the tap goes by how they were before it.
                     onPick={redEyeMode ? pickRedEye : undefined}
                     previewOverride={adjustMode ? adjustPreview : undefined}
-                    bottomInset={adjustMode && !hasMouse ? ADJUST_PANEL_HEIGHT : 0}
+                    bottomInset={adjustMode && !hasMouse ? ADJUST_PANEL_HEIGHT : (tools?.bottomInset ?? 0)}
+                    overlay={tools?.overlay}
+                    locked={tools?.locked}
                     onTap={() => (chromeBeforeTouch.current ? setChrome(false) : setActivity((a) => a + 1))}
                     onActivity={() => {
                         chromeBeforeTouch.current = chrome;
@@ -908,10 +954,11 @@ const ViewerFrame = ({
                         <ArrowBackIcon />
                     </TooltipIconButton>
                     <Box sx={{ flex: 1 }} />
+                    {photo && !inTrash && tools?.buttons}
                     {photo && !inTrash && <FavoriteButton photoId={photo.id} keyRef={favoriteKey} />}
                     {photo && !inTrash && <TagButton photoId={photo.id} onHold={setPickerOpen} keyRef={tagKey} />}
                     {photo && !inTrash && <AlbumButton photoId={photo.id} onHold={setPickerOpen} keyRef={albumKey} />}
-                    {photo && !inTrash && <DeleteButton photoId={photo.id} keyRef={deleteKey} />}
+                    {photo && !inTrash && <DeleteButton photoId={photo.id} keyRef={deleteKey} note={tools?.trashNote} />}
                     <TooltipIconButton
                         tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
                         tooltipPortal={portalContainer}
@@ -1146,6 +1193,7 @@ const ViewerFrame = ({
                         </Button>
                     </Box>
                 )}
+                {photo && !inTrash && tools?.bar}
                 {photo && adjustMode && (
                     <AdjustPanel key={photo.id} photoId={photo.id} saved={info?.adjust ?? null} onPreview={setAdjustPreview} onSaved={onAdjustSaved} onDone={() => setAdjustMode(false)} />
                 )}
@@ -1165,7 +1213,7 @@ const ViewerFrame = ({
                     />
                 )}
             </Box>
-            {showHelp && <ViewerHelp onClose={() => setShowHelp(false)} />}
+            {showHelp && <ViewerHelp onClose={() => setShowHelp(false)} more={tools?.help} />}
         </Dialog>
     );
 };

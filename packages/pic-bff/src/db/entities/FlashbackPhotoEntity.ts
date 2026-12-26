@@ -27,4 +27,15 @@ export class FlashbackPhotoEntity {
 
     @Column({ type: "int" })
     position!: number;
+
+    /** The whole photo on a blurred copy of itself instead of cut to 16:9. */
+    @Column({ type: "boolean", default: false })
+    fit!: boolean;
+
+    /** Where the 16:9 cut is centred, as fractions of the shown photo; null = the centre. */
+    @Column({ type: "double", nullable: true })
+    focusX!: number | null;
+
+    @Column({ type: "double", nullable: true })
+    focusY!: number | null;
 }

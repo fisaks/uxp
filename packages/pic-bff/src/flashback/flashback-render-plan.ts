@@ -49,7 +49,7 @@ export type RenderPlanInput = {
     outputHeight: FlashbackOutputHeight;
     seed: number;
     /** In video order. */
-    photos: { portrait: boolean }[];
+    photos: { portrait: boolean; fit?: boolean }[];
     /** From computeTiming with the real song lengths. */
     timing: FlashbackTiming;
     /** In list order, `durationSec` the real length; the same lengths the timing was computed with. */
@@ -60,8 +60,8 @@ export type RenderPlanInput = {
     outFile: string;
 };
 
-/** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait: the photo on a blurred copy of itself. */
-export type FrameImage = { index: number; portrait: boolean; file: string; maxWidth: number; maxHeight: number };
+/** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
+export type FrameImage = { index: number; portrait: boolean; fit: boolean; file: string; maxWidth: number; maxHeight: number };
 
 export type FfmpegRun = {
     args: string[];
@@ -252,8 +252,9 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const effects = pickEffects(input.seed, input.photos, plainFade);
     const transitions = pickTransitions(input.seed, Math.max(0, n - 1), plainFade);
     const images: FrameImage[] = input.photos.map((photo, index) => {
+        const fit = !photo.portrait && !!photo.fit;
         const factor = photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
-        return { index, portrait: photo.portrait, file: path.join(input.dir, `${photo.portrait ? "c" : "p"}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
+        return { index, portrait: photo.portrait, fit, file: path.join(input.dir, `${photo.portrait ? "c" : fit ? "f" : "p"}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
     });
 
     const chunks: FfmpegRun[] = [];

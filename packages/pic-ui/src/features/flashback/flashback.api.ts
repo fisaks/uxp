@@ -2,6 +2,7 @@ import {
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackDetail,
+    FlashbackFramingRequest,
     FlashbackMusicSource,
     FlashbackMusicTrack,
     FlashbackRenderMode,
@@ -42,6 +43,10 @@ export const flashbackApi = picApi.injectEndpoints({
         }),
         removeFlashbackPhoto: builder.mutation<void, number>({
             query: (photoId) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}`), method: "DELETE" }),
+            invalidatesTags: ["Flashback"],
+        }),
+        setFlashbackFraming: builder.mutation<void, { photoId: number } & FlashbackFramingRequest>({
+            query: ({ photoId, ...data }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/framing`), method: "PUT", data }),
             invalidatesTags: ["Flashback"],
         }),
         /** The new order shows at once; the server answer replaces it. */
@@ -151,6 +156,7 @@ export const {
     useAddFlashbackPhotosMutation,
     useRemoveFlashbackPhotoMutation,
     useOrderFlashbackPhotosMutation,
+    useSetFlashbackFramingMutation,
     useUpdateFlashbackSettingsMutation,
     useAddFlashbackSongMutation,
     useRemoveFlashbackSongMutation,
