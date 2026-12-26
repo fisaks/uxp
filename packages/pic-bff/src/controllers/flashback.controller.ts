@@ -88,6 +88,13 @@ export class FlashbackController {
         await flashbackService.setFraming(userOf(req), req.params.photoId, req.body);
     }
 
+    /** Several at once: one request instead of one per photo. */
+    @Route("post", "/flashback/workbench/photos/remove", { authenticate: true, schema: AddFlashbackPhotosSchema })
+    @UseQueryRunner({ transactional: true })
+    async removePhotos(req: FastifyRequest<{ Body: AddFlashbackPhotosRequest }>): Promise<void> {
+        await flashbackService.removePhotos(userOf(req), req.body.photoIds);
+    }
+
     @Route("delete", "/flashback/workbench/photos/:photoId", { authenticate: true, schema: FlashbackPhotoParamsSchema })
     @UseQueryRunner({ transactional: true })
     async removePhoto(req: FastifyRequest<{ Params: FlashbackPhotoParams }>): Promise<void> {

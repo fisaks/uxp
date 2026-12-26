@@ -30,7 +30,7 @@ const DRAG_STARTS_AFTER_PX = 4;
 const TOUCH_HOLD_MS = 250;
 const TOUCH_MOVE_PX = 8;
 
-const SortableItem = ({ id, index, children }: { id: string; index: number; children: React.ReactNode }) => {
+const SortableItem = ({ id, index, hidden, children }: { id: string; index: number; hidden: boolean; children: React.ReactNode }) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
     return (
         <Box
@@ -44,6 +44,7 @@ const SortableItem = ({ id, index, children }: { id: string; index: number; chil
                 zIndex: isDragging ? 1 : "auto",
                 opacity: isDragging ? 0.35 : 1,
                 cursor: "grab",
+                visibility: hidden ? "hidden" : "visible",
                 touchAction: "manipulation",
                 // A long press must not select text or open the browser's image menu.
                 userSelect: "none",
@@ -59,8 +60,8 @@ const SortableItem = ({ id, index, children }: { id: string; index: number; chil
 type SortableItemsProps<T> = {
     items: T[];
     getKey: (item: T) => string;
-    /** The new order, once an item is dropped. */
-    onChange: (next: T[]) => void;
+    /** The new order, once an item is dropped, and the key of the item that was carried. */
+    onChange: (next: T[], movedKey: string) => void;
     /** "grid" for a wrapping grid of tiles, "list" for rows. */
     layout: "grid" | "list";
     /** The container of the items (the grid), around them. */
@@ -68,16 +69,26 @@ type SortableItemsProps<T> = {
     renderItem: (item: T, index: number) => React.ReactNode;
     /** A key pressed while an item has the focus (not while one is being moved); call `preventDefault` to say it is used. The arrow keys then move the focus. */
     onItemKey?: (e: React.KeyboardEvent<HTMLElement>, item: T, index: number) => void;
+    /** The keys of the other items that go with the one picked up (a selection): they are hidden in their cells while it is carried and ride along in a pile under the pointer. */
+    carryAlong?: (carriedKey: string) => string[];
 };
+
+/** How many of the carried-along items show behind the carried one. */
+const PILE_VISIBLE = 2;
 
 /**
  * Items moved by dragging them (@dnd-kit, as in the other apps; the mouse or the keyboard, the others slide aside). The order is shown at once
  * and the change is then sent on, so nothing jumps back while the answer is on its way.
  */
-export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderItem, onItemKey }: SortableItemsProps<T>) => {
+export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderItem, onItemKey, carryAlong }: SortableItemsProps<T>) => {
     const [shown, setShown] = useState(items);
     useEffect(() => setShown(items), [items]);
-    const keys = shown.map(getKey);
+    // The items carried along stay in their cells, invisible, while the drag lasts: the layout must not change under the finger (the page would
+    // get shorter, the browser can resize and dnd-kit cancels a drag on a resize).
+    const [along, setAlong] = useState<string[]>([]);
+    const shownAll = shown;
+    const visible = shownAll;
+    const keys = visible.map(getKey);
     const container = useRef<HTMLDivElement>(null);
     const moving = useRef(false);
     // The item being carried (drawn in the overlay under the pointer) and where the pointer is, for the scrolling.
@@ -98,6 +109,8 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
     const handleDragStart = ({ active, activatorEvent }: DragStartEvent) => {
         moving.current = true;
         setCarried(String(active.id));
+        const all = new Set(shownAll.map(getKey));
+        setAlong((carryAlong?.(String(active.id)) ?? []).filter((k) => k !== String(active.id) && all.has(k)));
         startY.current = getEventCoordinates(activatorEvent)?.y ?? null;
         pointerY.current = startY.current;
     };
@@ -107,6 +120,7 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
     const stopMoving = () => {
         moving.current = false;
         setCarried(null);
+        setAlong([]);
         pointerY.current = null;
     };
     const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -114,9 +128,10 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
         const from = keys.indexOf(String(active.id));
         const to = over ? keys.indexOf(String(over.id)) : -1;
         if (from === -1 || to === -1 || from === to) return;
-        const next = arrayMove(shown, from, to);
-        setShown(next);
-        onChange(next);
+        // With items carried along, the parent puts them in at the dropped one.
+        const next = arrayMove(visible, from, to);
+        if (!along.length) setShown(next);
+        onChange(next, String(active.id));
     };
 
     /** Keys on an item (not on a button inside it): the page's keys first, then the arrows move the focus to the neighbour. */
@@ -124,7 +139,7 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
         const raw = (e.target as HTMLElement).dataset.sortIndex;
         if (moving.current || raw === undefined) return;
         const index = Number(raw);
-        onItemKey?.(e, shown[index], index);
+        onItemKey?.(e, visible[index], index);
         if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
         const nodes = Array.from(container.current?.querySelectorAll<HTMLElement>(":scope > [data-sort-index]") ?? []);
         // The items in the first row tell how many fit in a row of the grid.
@@ -149,8 +164,8 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
             <DragAutoScroll pointerY={pointerY} container={container} keys={keys} />
             <SortableContext items={keys} strategy={layout === "grid" ? rectSortingStrategy : verticalListSortingStrategy}>
                 <Box ref={container} sx={sx} onKeyDown={handleKeyDown}>
-                    {shown.map((item, index) => (
-                        <SortableItem key={keys[index]} id={keys[index]} index={index}>
+                    {visible.map((item, index) => (
+                        <SortableItem key={keys[index]} id={keys[index]} index={index} hidden={along.includes(keys[index])}>
                             {renderItem(item, index)}
                         </SortableItem>
                     ))}
@@ -158,8 +173,52 @@ export const SortableItems = <T,>({ items, getKey, onChange, layout, sx, renderI
             </SortableContext>
             <DragOverlay>
                 {carried !== null && keys.indexOf(carried) !== -1 && (
-                    <Box sx={{ cursor: "grabbing", boxShadow: 6, opacity: 0.9 }}>
-                        {renderItem(shown[keys.indexOf(carried)], keys.indexOf(carried))}
+                    <Box sx={{ position: "relative", cursor: "grabbing" }}>
+                        {/* The ones carried along, a little behind and to the side, as a pile. */}
+                        {along
+                            .slice(0, PILE_VISIBLE)
+                            .map((k, n) => ({ k, n, at: shownAll.findIndex((i) => getKey(i) === k) }))
+                            .filter(({ at }) => at !== -1)
+                            .reverse()
+                            .map(({ k, n, at }) => (
+                                <Box
+                                    key={k}
+                                    sx={{
+                                        position: "absolute",
+                                        inset: 0,
+                                        pointerEvents: "none",
+                                        boxShadow: 3,
+                                        transform: `translate(${(n + 1) * 7}px, ${(n + 1) * 7}px) rotate(${(n + 1) * 3}deg)`,
+                                    }}
+                                >
+                                    {renderItem(shownAll[at], at)}
+                                </Box>
+                            ))}
+                        <Box sx={{ position: "relative", boxShadow: 6, opacity: 0.95 }}>
+                            {renderItem(shownAll[shownAll.findIndex((i) => getKey(i) === carried)], shownAll.findIndex((i) => getKey(i) === carried))}
+                        </Box>
+                        {along.length > 0 && (
+                            <Box
+                                sx={{
+                                    position: "absolute",
+                                    top: -8,
+                                    right: -8,
+                                    minWidth: 24,
+                                    height: 24,
+                                    px: 0.75,
+                                    borderRadius: 12,
+                                    bgcolor: "primary.main",
+                                    color: "primary.contrastText",
+                                    fontSize: 13,
+                                    fontWeight: "bold",
+                                    lineHeight: "24px",
+                                    textAlign: "center",
+                                    boxShadow: 3,
+                                }}
+                            >
+                                {along.length + 1}
+                            </Box>
+                        )}
                     </Box>
                 )}
             </DragOverlay>

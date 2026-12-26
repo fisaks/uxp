@@ -9,7 +9,7 @@ import PhotoAlbumOutlinedIcon from "@mui/icons-material/PhotoAlbumOutlined";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import { Box, Button, Chip, Menu, MenuItem, Paper } from "@mui/material";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
-import React, { ReactNode, useEffect, useState } from "react";
+import React, { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
     useAddAlbumPhotosMutation,
     useCreateAlbumMutation,
@@ -19,7 +19,7 @@ import {
 } from "../timeline/timeline.api";
 import { AlbumPickerMenu } from "../../common/AlbumPickerMenu";
 import { PromptDialog } from "../../common/PromptDialog";
-import { useDismissUndo, useUndo } from "../../common/UndoProvider";
+import { useDismissUndo, useLiftUndo, useUndo } from "../../common/UndoProvider";
 import { useMoveToTrash } from "./useMoveToTrash";
 import { useRotate } from "./useRotate";
 import { SelectionHint } from "./SelectionHint";
@@ -112,7 +112,18 @@ export const SelectionActionBar = ({
     const { data: favorites } = useGetFavoritesQuery();
     const showUndo = useUndo();
     const dismissUndo = useDismissUndo();
-    useEffect(dismissUndo, [dismissUndo]); // the bar takes the place of the Undo
+    useEffect(dismissUndo, [dismissUndo]); // the bar takes the place of the Undo that was showing when it opened
+    // Actions that keep the selection open show their Undo above the bar.
+    const [barHeight, setBarHeight] = useState(0);
+    useLiftUndo(barHeight ? barHeight + 8 : 0);
+    const observer = useRef<ResizeObserver | null>(null);
+    const barRef = useCallback((node: HTMLDivElement | null) => {
+        observer.current?.disconnect();
+        if (!node) return;
+        observer.current = new ResizeObserver(() => setBarHeight(node.offsetHeight));
+        observer.current.observe(node);
+        setBarHeight(node.offsetHeight);
+    }, []);
     const [setFavorites] = useSetFavoritesMutation();
     const [addPhotos] = useAddAlbumPhotosMutation();
     const [createAlbum] = useCreateAlbumMutation();
@@ -164,6 +175,7 @@ export const SelectionActionBar = ({
         <>
             <SelectionHint count={photoIds.length} />
             <Paper
+                ref={barRef}
                 elevation={8}
                 sx={{
                     bgcolor: "background.paper",

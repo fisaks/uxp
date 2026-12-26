@@ -1,6 +1,6 @@
 import { Alert, Box, CircularProgress, Divider, Tab, Tabs, useMediaQuery, useTheme } from "@mui/material";
 import { ConfirmDialog } from "@uxp/ui-lib";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { APP_BAR, PageHeader } from "../../common/PageHeader";
 import { useHighlightEntry } from "../highlight/useHighlightEntry";
@@ -21,20 +21,31 @@ import { FlashbackPhotos } from "./FlashbackPhotos";
 import { FlashbackRenderPanel } from "./FlashbackRenderPanel";
 import { FlashbackSongs } from "./FlashbackSongs";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
+import { useCastOffset } from "../cast/useCastOffset";
+import { useSelection } from "../selection/useSelection";
 import { FLASHBACK_LABEL } from "./useAddToFlashback";
 import { useSwitchFlashback } from "./useSwitchFlashback";
+
+/** The selection bar (about 70 px) with its Undo message above it and some air. */
+const SELECTION_BAR_SPACE = 150;
+
+/** The sticky page header (one slim row) the edit panel must stay clear of when it sticks. */
+const HEADER_PX = 56;
+const PANEL_GAP = 12;
 
 const HELP = {
     touch: [
         "Photos and Edit are two tabs: the photos in video order, and the timing, music, preview and render",
         "Tap a photo to open it in the viewer; the cross takes it out",
-        "Press and hold a photo or a song for a moment, then drag it to a new place",
+        "The tick button at the top (or the circle on a photo) starts selecting; tap photos to pick them, then use the bar: To start, To end, Take out",
+        "Press and hold a photo or a song for a moment, then drag it to a new place (while selecting, dragging a selected photo moves them all)",
         "Seconds per photo empty: the music decides the length",
         "Preview makes a small draft to watch here; Render makes the real video and sends it to Video",
     ],
     desktop: [
         "Drag a photo to a new place; the cross takes it out",
         "Click a photo: open it in the viewer (zoom, the original)",
+        "Click the circle in the corner of a photo (or the tick button at the top) to select; Shift-click picks a range; drag a selected photo to move all selected, or use To start / To end / Take out in the bar; Esc cancels",
         "Drag a song to change the play order",
         "Keys: the arrow keys move between photos (or songs), Enter opens a photo, Space picks one up and the arrow keys move it, Space again drops it, Esc cancels",
         "Keys: Ctrl+D takes the photo or song out, Ctrl+Z undoes the last change, P makes a preview, Shift+R opens Render…",
@@ -43,6 +54,8 @@ const HELP = {
         "The arrow next to the name switches to another Flashback",
     ],
 };
+
+const stickyTop = () => APP_BAR.sm + HEADER_PX + 8;
 
 /** The workbench: photos in order on the left, music, timing, preview and render on the right. On a narrow screen they are two tabs. */
 export const FlashbackPage = () => {
@@ -59,6 +72,32 @@ export const FlashbackPage = () => {
     const showUndo = useUndo();
     const [tab, setTab] = useState<"photos" | "edit">("photos");
     const [viewing, setViewing] = useState<number | null>(null);
+    const castOffset = useCastOffset();
+    // The edit panel scrolls inside itself, and is exactly as tall as the room left under its top edge: where it starts (below the title and
+    // alerts) or where it sticks. A fixed guess cut its bottom off the screen when the page was too short to scroll it into view.
+    const panel = useRef<HTMLDivElement>(null);
+    const fitPanel = useCallback(() => {
+        const el = panel.current;
+        if (!el) return;
+        const top = Math.max(el.getBoundingClientRect().top, stickyTop());
+        el.style.maxHeight = `${Math.max(160, window.innerHeight - top - PANEL_GAP - castOffset)}px`;
+    }, [castOffset]);
+    useEffect(() => {
+        if (!wide) return;
+        fitPanel();
+        window.addEventListener("scroll", fitPanel, true); // capture: whatever element the page scrolls in
+        window.addEventListener("resize", fitPanel);
+        return () => {
+            window.removeEventListener("scroll", fitPanel, true);
+            window.removeEventListener("resize", fitPanel);
+        };
+    });
+    const photoIds = data?.photos.map((p) => p.id) ?? [];
+    const selection = useSelection((from, to) => {
+        const a = photoIds.indexOf(from);
+        const b = photoIds.indexOf(to);
+        return photoIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+    });
     const highlightEntry = useHighlightEntry("flashback");
     const { open, duplicate, remove } = useSwitchFlashback();
     const [renaming, setRenaming] = useState(false);
@@ -100,7 +139,7 @@ export const FlashbackPage = () => {
     const sorted = data.photos.every((p, i) => i === 0 || Date.parse(data.photos[i - 1].takenAt) <= Date.parse(p.takenAt));
 
     const empty = !data.photos.length && !data.songs.length;
-    const photosPanel = <FlashbackPhotos photos={data.photos} framing={data.framing} viewing={viewing} onView={setViewing} />;
+    const photosPanel = <FlashbackPhotos photos={data.photos} framing={data.framing} viewing={viewing} onView={setViewing} selection={selection} />;
     const editPanels = (
         <>
             <FlashbackTimingPanel detail={data} />
@@ -111,7 +150,8 @@ export const FlashbackPage = () => {
         </>
     );
     return (
-        <Box sx={{ pr: wide ? 1 : 0 }}>
+        // Room to scroll the last row of photos clear of what floats at the bottom: the cast bar, and while selecting the action bar with its Undo.
+        <Box sx={{ pr: wide ? 1 : 0, pb: `${castOffset + (selection.active ? SELECTION_BAR_SPACE : 0)}px` }}>
             <PageHeader
                 title={data.name ?? FLASHBACK_LABEL}
                 subtitle={`${data.photos.length} photos · ${formatDuration(data.timing.lengthSec)}`}
@@ -125,6 +165,7 @@ export const FlashbackPage = () => {
                     { label: "Clear photos and music", color: "error", disabled: empty, onClick: () => void clearWithUndo() },
                     { label: "Delete this Flashback", color: "error", onClick: () => setDeleting(true) },
                 ]}
+                selection={{ active: selection.active, onStart: selection.start }}
                 help={{ title: `${FLASHBACK_LABEL} workbench`, sections: HELP }}
             />
             {data.trashedCount > 0 && (
@@ -142,17 +183,26 @@ export const FlashbackPage = () => {
                 <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", mt: 1 }}>
                     <Box sx={{ flex: 1, minWidth: 0 }}>{photosPanel}</Box>
                     <Box
+                        ref={panel}
                         sx={{
                             width: 380,
                             flexShrink: 0,
                             position: "sticky",
-                            top: APP_BAR.sm + 8,
+                            top: stickyTop(),
                             display: "flex",
                             flexDirection: "column",
                             gap: 2,
-                            maxHeight: `calc(100vh - ${APP_BAR.sm + 16}px)`,
+                            // maxHeight is set by fitPanel; this is the height before it has run.
+                            maxHeight: `calc(100vh - ${stickyTop() + PANEL_GAP + castOffset}px)`,
                             overflowY: "auto",
                             pr: 0.5,
+                            // A slim scrollbar, so it does not look like a second page scrollbar next to the real one.
+                            scrollbarWidth: "thin",
+                            scrollbarColor: `${theme.palette.action.disabled} transparent`,
+                            "&::-webkit-scrollbar": { width: 6 },
+                            "&::-webkit-scrollbar-thumb": { backgroundColor: theme.palette.action.disabled, borderRadius: 3 },
+                            "&::-webkit-scrollbar-track": { background: "transparent" },
+                            pb: 3,
                         }}
                     >
                         {editPanels}

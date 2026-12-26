@@ -45,6 +45,11 @@ export const flashbackApi = picApi.injectEndpoints({
             query: (photoId) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}`), method: "DELETE" }),
             invalidatesTags: ["Flashback"],
         }),
+        /** Several photos out in one request (a selection). */
+        removeFlashbackPhotos: builder.mutation<void, number[]>({
+            query: (photoIds) => ({ url: apiUrl(`${WORKBENCH}/photos/remove`), method: "POST", data: { photoIds } }),
+            invalidatesTags: ["Flashback"],
+        }),
         setFlashbackFraming: builder.mutation<void, { photoId: number } & FlashbackFramingRequest>({
             query: ({ photoId, ...data }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/framing`), method: "PUT", data }),
             invalidatesTags: ["Flashback"],
@@ -155,6 +160,7 @@ export const {
     useLazyCheckWorkbenchMusicQuery,
     useAddFlashbackPhotosMutation,
     useRemoveFlashbackPhotoMutation,
+    useRemoveFlashbackPhotosMutation,
     useOrderFlashbackPhotosMutation,
     useSetFlashbackFramingMutation,
     useUpdateFlashbackSettingsMutation,

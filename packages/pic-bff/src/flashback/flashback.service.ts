@@ -224,6 +224,14 @@ class FlashbackService {
         await this.touch(fb.id);
     }
 
+    /** Takes several photos out at once (a selection). */
+    async removePhotos(userId: string, photoIds: number[]): Promise<void> {
+        const fb = await this.getOpen(userId);
+        if (!photoIds.length) return;
+        await flashbackPhotoRepo().delete({ flashbackId: fb.id, photoId: In(photoIds) });
+        await this.touch(fb.id);
+    }
+
     /** Sets the order of the photos. The list must be exactly the photos in the project (the ones in the trash keep to the end). */
     async setPhotoOrder(userId: string, photoIds: number[]): Promise<void> {
         const fb = await this.getOpen(userId);

@@ -49,6 +49,9 @@ menu: Highlight in timeline, Rename, Copy as a new Flashback, Sort photos by dat
 **Photos.** Drag one to a new place (a mouse starts at once, a finger after a short hold, and the page scrolls when
 the photo is held near the top or bottom edge). The ✕ takes one out (on hover with a mouse, always on a touch screen).
 A click opens it in the viewer, for zoom and the original.
+**Selecting.** The circle in a photo's corner (on hover, always on a touch screen) or the tick button at the top starts
+selecting; Shift-click picks a range. The bar has To start, To end and Take out (all with Undo); dragging one of the selected
+photos moves them all as a block. Esc or the count in the bar cancels.
 
 **In the viewer.** A photo opened from the workbench has two extra buttons in the top bar (and keys). **X** (or the
 button) takes the photo out of the Flashback with Undo, and the viewer goes on to the next photo, so you can step through

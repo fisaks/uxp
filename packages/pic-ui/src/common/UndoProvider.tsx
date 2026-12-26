@@ -11,6 +11,19 @@ const UndoContext = createContext<(message: string, undo: Undo["undo"]) => void>
 
 const DismissContext = createContext<() => void>(() => undefined);
 
+const LiftContext = createContext<(px: number) => void>(() => undefined);
+
+/** While mounted, the Undo message sits `px` higher: for a bar at the bottom of the screen that stays open (the selection bar). Pass 0 for no lift. */
+export const useLiftUndo = (px: number) => {
+    const lift = useContext(LiftContext);
+    useEffect(() => {
+        lift(px);
+        return () => lift(0);
+    }, [lift, px]);
+};
+
+const SWIPE_AWAY_PX = 80;
+
 /** Closes the Undo at once; the selection bar does it when it opens, since both live at the bottom of the screen. */
 export const useDismissUndo = () => useContext(DismissContext);
 
@@ -21,6 +34,9 @@ export const useUndo = () => useContext(UndoContext);
 export const UndoProvider = ({ children }: { children: ReactNode }) => {
     const [current, setCurrent] = useState<Undo | null>(null);
     const castOffset = useCastOffset();
+    const [lift, setLift] = useState(0);
+    // A swipe to the left or right sends the message away (a phone has no hover or Esc to close it).
+    const [swipe, setSwipe] = useState<{ x: number; startX: number; startY: number } | null>(null);
     const [open, setOpen] = useState(false);
     // One clock drives both the bar and the closing, so they cannot disagree. Hovering pauses it.
     const [remaining, setRemaining] = useState(HIDE_MS);
@@ -70,6 +86,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
     return (
         <UndoContext.Provider value={value}>
             <DismissContext.Provider value={dismiss}>
+              <LiftContext.Provider value={setLift}>
                 {children}
                 <Snackbar
                     open={open}
@@ -77,6 +94,31 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                     autoHideDuration={null}
                     onMouseEnter={() => (paused.current = true)}
                     onMouseLeave={() => (paused.current = false)}
+                    slotProps={{
+                        content: {
+                            onTouchStart: (e: React.TouchEvent) => {
+                                paused.current = true;
+                                setSwipe({ x: 0, startX: e.touches[0].clientX, startY: e.touches[0].clientY });
+                            },
+                            onTouchMove: (e: React.TouchEvent) =>
+                                setSwipe((sw) => (sw ? { ...sw, x: e.touches[0].clientX - sw.startX } : sw)),
+                            onTouchEnd: () => {
+                                paused.current = false;
+                                if (swipe && Math.abs(swipe.x) > SWIPE_AWAY_PX) setOpen(false);
+                                setSwipe(null);
+                            },
+                            onTouchCancel: () => {
+                                paused.current = false;
+                                setSwipe(null);
+                            },
+                            style: {
+                                transform: swipe ? `translateX(${swipe.x}px)` : undefined,
+                                opacity: swipe ? Math.max(0.3, 1 - Math.abs(swipe.x) / 250) : undefined,
+                                transition: swipe ? "none" : "transform 0.15s, opacity 0.15s",
+                                touchAction: "pan-y",
+                            },
+                        },
+                    }}
                     message={
                         <>
                             {current?.message}
@@ -104,7 +146,10 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                             position: "relative",
                             overflow: "hidden",
                         },
-                        bottom: { xs: `calc(72px + ${castOffset}px + env(safe-area-inset-bottom))`, md: 24 + castOffset },
+                        bottom: {
+                            xs: `calc(72px + ${castOffset + lift}px + env(safe-area-inset-bottom))`,
+                            md: 24 + castOffset + lift,
+                        },
                     }}
                     action={
                         <Button
@@ -125,6 +170,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                         </Button>
                     }
                 />
+              </LiftContext.Provider>
             </DismissContext.Provider>
         </UndoContext.Provider>
     );
