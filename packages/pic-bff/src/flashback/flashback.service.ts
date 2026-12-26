@@ -27,6 +27,7 @@ import { PhotoEntity } from "../db/entities/PhotoEntity";
 import { flashbackPhotoRepo, flashbackRepo, photoRepo } from "../db/repositories";
 import { toTimelinePhoto } from "../library/photo-view";
 import { fileExists, outputPath, removeOutputs } from "./flashback-files";
+import { cardBackgroundPhoto, cardVersion } from "./flashback-card";
 import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
@@ -149,7 +150,10 @@ class FlashbackService {
             video,
             photos: photos.map(toTimelinePhoto),
             items: items.map(
-                (i): FlashbackItem => (i.card ? { id: i.id, kind: "card", card: i.card } : { id: i.id, kind: "photo", photoId: i.photo!.id })
+                (i, index): FlashbackItem =>
+                    i.card
+                        ? { id: i.id, kind: "card", card: i.card, version: cardVersion(i.card, fb.style, cardBackgroundPhoto(items, index)) }
+                        : { id: i.id, kind: "photo", photoId: i.photo!.id }
             ),
             style: fb.style,
             framing: items.flatMap((i) => i.framing ?? []),

@@ -38,7 +38,17 @@ export type FlashbackStyleId = (typeof FLASHBACK_STYLES)[number]["id"];
  * One slot of the video, in order: a photo (by its photo id; the same photo is there once) or a card. `id` is the id of the item, it stays when the
  * item is moved. Photos in the trash are not listed.
  */
-export type FlashbackItem = { id: number; kind: "photo"; photoId: number } | { id: number; kind: "card"; card: FlashbackCard };
+export type FlashbackItem =
+    | { id: number; kind: "photo"; photoId: number }
+    /** `version` goes in the `?v=` of the card's picture (it changes with the text, the style and the photo behind it). */
+    | { id: number; kind: "card"; card: FlashbackCard; version: string };
+
+/** The sizes of a card's picture (all 16:9): the tiles, the viewer, and the video's. */
+export type FlashbackCardImageSize = "thumb" | "preview" | "full";
+
+export type FlashbackCardImageParams = { itemId: number; size: FlashbackCardImageSize };
+
+export type FlashbackStylePreviewParams = { id: number; style: FlashbackStyleId };
 
 /** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
 export type FlashbackSong = {

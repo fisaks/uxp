@@ -1,4 +1,8 @@
 import {
+    FlashbackCardImageParams,
+    FlashbackCardImageSchema,
+    FlashbackStylePreviewParams,
+    FlashbackStylePreviewSchema,
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
     AddFlashbackCardsSchema,
@@ -45,7 +49,9 @@ import {
 import { AppDataSource } from "../db/typeorm.config";
 import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
+import { cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
 import { outputPath } from "../flashback/flashback-files";
+import { createReadStream } from "fs";
 import { flashbackRenderService } from "../flashback/flashback-render.service";
 import { flashbackService } from "../flashback/flashback.service";
 import { musicService } from "../flashback/music/music.service";
@@ -115,6 +121,24 @@ export class FlashbackController {
     @UseQueryRunner({ transactional: true })
     async removeCards(req: FastifyRequest<{ Body: RemoveFlashbackCardsRequest }>): Promise<void> {
         await flashbackService.removeCards(userOf(req), req.body.itemIds);
+    }
+
+    /** The picture of a card. The URL carries the version of the card (`?v=`), so the browser may keep it for good. */
+    @Route("get", "/flashback/cards/:itemId/image/:size", { authenticate: true, schema: FlashbackCardImageSchema })
+    @UseQueryRunner()
+    async getCardImage(req: FastifyRequest<{ Params: FlashbackCardImageParams }>, reply: FastifyReply) {
+        const file = await cardImageFile(userOf(req), req.params.itemId, req.params.size);
+        reply.header("Cache-Control", "private, max-age=31536000, immutable").header("Content-Type", "image/jpeg");
+        return reply.send(createReadStream(file));
+    }
+
+    /** A style on the Flashback's own content, for the style picker. Not kept by the browser: the cards and photos can change. */
+    @Route("get", "/flashbacks/:id/styles/:style/preview", { authenticate: true, schema: FlashbackStylePreviewSchema })
+    @UseQueryRunner()
+    async getStylePreview(req: FastifyRequest<{ Params: FlashbackStylePreviewParams }>, reply: FastifyReply) {
+        const file = await stylePreviewFile(userOf(req), req.params.id, req.params.style);
+        reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
+        return reply.send(createReadStream(file));
     }
 
     @Route("put", "/flashback/workbench/photos/:photoId/framing", { authenticate: true, schema: FlashbackFramingSchema })

@@ -6,6 +6,8 @@ import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, R
 import {
     AddFlashbackCardsRequest,
     AddFlashbackPhotosRequest,
+    FlashbackCardImageParams,
+    FlashbackStylePreviewParams,
     FLASHBACK_CARD_TITLE_MAX,
     FLASHBACK_STYLES,
     FlashbackCard,
@@ -418,6 +420,27 @@ export const FlashbackItemParamsSchema = {
     params: { type: "object", properties: { itemId: { type: "integer", minimum: 1 } }, required: ["itemId"], additionalProperties: false },
     body: cardSchema,
 } as unknown as SchemaValidate<FlashbackCard, undefined, FlashbackItemParams>;
+
+const versionQuery = { type: "object", properties: { v: { type: "string", maxLength: 100, nullable: true } }, additionalProperties: false };
+
+export const FlashbackCardImageSchema = {
+    params: {
+        type: "object",
+        properties: { itemId: { type: "integer", minimum: 1 }, size: { type: "string", enum: ["thumb", "preview", "full"] } },
+        required: ["itemId", "size"],
+        additionalProperties: false,
+    },
+    querystring: versionQuery,
+} as unknown as SchemaValidate<undefined, { v?: string }, FlashbackCardImageParams>;
+
+export const FlashbackStylePreviewSchema = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 }, style: { type: "string", enum: FLASHBACK_STYLES.map((x) => x.id) } },
+        required: ["id", "style"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, undefined, FlashbackStylePreviewParams>;
 
 export const AddFlashbackCardsSchema = {
     body: {
