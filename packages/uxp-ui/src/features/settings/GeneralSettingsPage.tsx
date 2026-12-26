@@ -1,6 +1,6 @@
 import { Box, FormControlLabel, MenuItem, Paper, Radio, RadioGroup, Select, Switch, Typography } from "@mui/material";
 
-import { ThemeEffectMode, ThemeKeys, UserSettingsPayload } from "@uxp/common";
+import { DEFAULT_USER_LOCALE, ThemeEffectMode, ThemeKeys, USER_LOCALES, UserLocale, UserSettingsPayload } from "@uxp/common";
 import { CenteredBox, LoadingButton, Show, THEME_EFFECTS } from "@uxp/ui-lib";
 import React, { useMemo, useState } from "react";
 import { useSelector } from "react-redux";
@@ -17,8 +17,11 @@ type SettingsDataProps = {
 };
 
 
+export type SettingsPageId = "general" | "theme";
+
 type SettingsSection = {
     title: string;
+    page: SettingsPageId;
     /** When provided, section is only rendered if this returns true */
     visible?: (staleData: UserSettingsPayload) => boolean;
     content: React.FC<SettingsDataProps>;
@@ -26,7 +29,28 @@ type SettingsSection = {
 
 const settingsData: SettingsSection[] = [
     {
+        title: "Language",
+        page: "general",
+        content: ({ staleData, setStaleData }) => (
+            <>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Used by apps for dates and other texts they create for you.
+                </Typography>
+                <Select
+                    size="small"
+                    value={staleData.locale ?? DEFAULT_USER_LOCALE}
+                    onChange={(e) => setStaleData((d) => ({ ...d, locale: e.target.value as UserLocale }))}
+                >
+                    {USER_LOCALES.map((l) => (
+                        <MenuItem key={l.code} value={l.code}>{l.label}</MenuItem>
+                    ))}
+                </Select>
+            </>
+        ),
+    },
+    {
         title: "Theme",
+        page: "theme",
         content: ({ staleData, setStaleData }) => {
             const handleThemeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                 setStaleData((data) => ({ ...data, theme: event.target.value as ThemeKeys }));
@@ -61,6 +85,7 @@ const settingsData: SettingsSection[] = [
     },
     {
         title: "Auto Effect",
+        page: "theme",
         visible: (staleData) => !!(staleData.theme && THEME_EFFECTS[staleData.theme]),
         content: ({ staleData, setStaleData }) => {
             const updateEffectSetting = (changes: Partial<NonNullable<UserSettingsPayload["themeEffect"]>>) =>
@@ -125,17 +150,20 @@ const settingsData: SettingsSection[] = [
     },
 ];
 
-const GeneralSettingsPage: React.FC = () => {
+const PAGE_TITLES: Record<SettingsPageId, string> = { general: "General", theme: "Theme" };
+
+const GeneralSettingsPage: React.FC<{ page: SettingsPageId }> = ({ page }) => {
     const mySetting = useSelector(selectMySetting());
     const isLoading = useSelector(selectIsLoading("mysettings/update"));
     const isProcessed = useSelector(selectIsProcessed("mysettings/update"));
     const user = useSelector(selectCurrentUser());
     const [staleData, setStaleData] = useState<UserSettingsPayload>({
         theme: mySetting?.theme,
+        locale: mySetting?.locale ?? DEFAULT_USER_LOCALE,
         themeEffect: mySetting?.themeEffect ?? { autoTrigger: false, mode: "silent", frequency: 15, duration: 0 },
     });
     const dispatch = useAppDispatch();
-    const EffectPreview = mySetting?.theme ? EFFECT_COMPONENTS[mySetting.theme] : undefined;
+    const EffectPreview = page === "theme" && mySetting?.theme ? EFFECT_COMPONENTS[mySetting.theme] : undefined;
     const effectPreview = useMemo(() => EffectPreview ? <EffectPreview /> : null, [EffectPreview]);
     const update = () => {
         dispatch(updateMySettings(staleData));
@@ -143,10 +171,11 @@ const GeneralSettingsPage: React.FC = () => {
     return (
         <CenteredBox maxWidth={600}>
             <Typography variant="h4" component="h1" sx={{ marginBottom: 3 }}>
-                Theme ({user?.username})
+                {PAGE_TITLES[page]} ({user?.username})
             </Typography>
 
             {settingsData.map((setting, index) => {
+                if (setting.page !== page) return null;
                 if (setting.visible && !setting.visible(staleData)) return null;
                 return (
                     <Paper

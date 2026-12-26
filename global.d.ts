@@ -6,6 +6,7 @@ declare global {
             defaultTheme: string;
             updateTheme: (mode: unknown) => void;
             getUser: () => unknown | undefined;
+            locale?: string;
             // Remote → UXP
             signal: {
                 health: (snapshot: unknown) => void;

@@ -21,11 +21,18 @@ const MySettingsPage: React.FC<MySettingsPageProps> = ({ basePath }) => {
     const menuItems: SidebarMenuItems[] = useMemo(
         () => [
             {
-                label: "Theme",
+                label: "General",
                 link: generateFullLink(basePath, "general"),
                 component: Link,
                 componentProp: "to",
                 active: location.pathname === generateFullLink(basePath, "general") || location.pathname === basePath,
+            },
+            {
+                label: "Theme",
+                link: generateFullLink(basePath, "theme"),
+                component: Link,
+                componentProp: "to",
+                active: location.pathname === generateFullLink(basePath, "theme"),
             },
             ...settingsApps.map((app) => {
                 const link = generateFullLink(basePath, app.appId);
@@ -54,7 +61,8 @@ const MySettingsPage: React.FC<MySettingsPageProps> = ({ basePath }) => {
                     {settingsApps.map((app) => (
                         <Route key={app.appId} path={app.appId} element={<SettingsPanelRemoteApp appIdentifier={app.appId} />} />
                     ))}
-                    <Route path="*" element={<GeneralSettingsPage />} />
+                    <Route path="theme" element={<GeneralSettingsPage page="theme" />} />
+                    <Route path="*" element={<GeneralSettingsPage page="general" />} />
                 </Routes>
             </AppBodyContent>
         </>

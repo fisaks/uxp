@@ -123,6 +123,19 @@ window.dispatchEvent(new CustomEvent("uxp:theme:effect:stop"));
 
 See [Theme Effects](theme-effects.md) for full documentation.
 
+### Locale (user setting, read-only)
+
+```ts
+window.uxp.locale?: string   // BCP 47 tag, e.g. "sv"; "en" by default
+```
+
+The user's language, chosen in My Settings → General. Use it for text an app
+creates for the user (month names, generated titles), for example with
+`Intl` or Luxon `toLocaleString`. When it changes UXP updates
+`window.uxp.locale` and broadcasts a `uxpLocaleChange` browser event
+(`detail` = the new tag). Helper: `getUxpLocale()` from `@uxp/ui-lib`
+returns `"en"` when `window.uxp` is missing (standalone).
+
 ------------------------------------------------------------------------
 
 ## Remote → UXP Signals
@@ -287,6 +300,7 @@ When loaded inside UXP, this script is removed.
 | UXP → Remote   | User         | `getUser()` + `uxpUserChange` |
 | UXP → Remote   | Theme        | `updateTheme()` + `uxpThemeChange` |
 | UXP → Remote   | Theme Effect | `themeEffect` (read-only) |
+| UXP → Remote   | Locale       | `locale` (read-only) + `uxpLocaleChange` |
 | UXP → Remote   | Navigation   | `updateRemoteSubRoute()` |
 | Remote → UXP   | Health       | `signal.health(snapshot)` |
 | Remote → UXP   | Navigation   | `requestBaseNavigation()` |

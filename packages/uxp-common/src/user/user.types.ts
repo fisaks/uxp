@@ -80,8 +80,26 @@ export type ThemeEffectSettings = {
     duration: number;
 };
 
+/** Languages a user can pick in My Settings (BCP 47 tags, used with Intl/Luxon by apps). */
+export const USER_LOCALES = [
+    { code: "en", label: "English" },
+    { code: "sv", label: "Svenska" },
+    { code: "fi", label: "Suomi" },
+    { code: "nb", label: "Norsk (bokmål)" },
+    { code: "da", label: "Dansk" },
+    { code: "de", label: "Deutsch" },
+    { code: "fr", label: "Français" },
+    { code: "es", label: "Español" },
+    { code: "nl", label: "Nederlands" },
+    { code: "it", label: "Italiano" },
+] as const;
+export type UserLocale = (typeof USER_LOCALES)[number]["code"];
+export const DEFAULT_USER_LOCALE: UserLocale = "en";
+
 export type UserSettingsData = {
     theme?: ThemeKeys;
+    /** Language for text apps generate for the user (dates, titles). Default "en". */
+    locale?: UserLocale;
     themeEffect?: ThemeEffectSettings;
 };
 

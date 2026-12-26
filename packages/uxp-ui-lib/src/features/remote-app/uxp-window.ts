@@ -9,6 +9,8 @@ export type UxpWindowApi = {
     defaultTheme: string;
     updateTheme: (mode: Theme) => void;
     getUser: () => UserPublic | undefined;
+    /** The user's language (BCP 47 tag, e.g. "sv"). Read-only; changes are broadcast with `uxpLocaleChange`. */
+    locale?: string;
     /** Current theme's effect metadata, or undefined if no effect available */
     themeEffect?: ThemeEffectMeta;
     signal: {
@@ -19,6 +21,13 @@ export type UxpWindowApi = {
         requestBaseNavigation: (type: "route" | "hash", identifier: string, subRoute?: string) => void;
     };
 };
+
+export const UXP_LOCALE_CHANGE_EVENT = "uxpLocaleChange";
+
+/** The user's language from UXP, "en" when running standalone. */
+export function getUxpLocale(): string {
+    return getUxpWindow()?.locale ?? "en";
+}
 
 export function getUxpWindow(): UxpWindowApi | undefined {
     // We trust the UXP runtime to provide this shape.

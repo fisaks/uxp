@@ -1,6 +1,7 @@
 // uxpBrowserContract.ts
 import {
     UXP_NAVIGATION_EVENT,
+    UXP_LOCALE_CHANGE_EVENT,
     UXP_THEME_CHANGE_EVENT,
     UxpNavigationEvent
 } from "@uxp/ui-lib";
@@ -25,6 +26,12 @@ const updateTheme = (theme: unknown) => {
             detail: theme,
         })
     );
+};
+
+export const updateLocale = (locale: string) => {
+    if (!window.uxp || window.uxp.locale === locale) return;
+    window.uxp.locale = locale;
+    window.dispatchEvent(new CustomEvent(UXP_LOCALE_CHANGE_EVENT, { detail: locale }));
 };
 
 const updateRemoteSubRoute = (rootPath: string, subRoute: string) => {

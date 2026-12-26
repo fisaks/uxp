@@ -1,13 +1,20 @@
 import { defaultTheme, draculaTheme, getUxpWindow, godzillaTheme, rebelAllianceTheme, starWarsDarkSideTheme, sunsetTheme, tatooineTheme, THEME_EFFECTS, windsOfWinterTheme, witcherTheme, wizardTheme } from "@uxp/ui-lib";
 
+import { DEFAULT_USER_LOCALE } from "@uxp/common";
 import React, { useEffect } from "react";
 import { useSelector } from "react-redux";
+import { updateLocale } from "../../app/uxpBrowserContract";
 import { selectMySetting } from "../settings/mySettingSelector";
 
 const DEFAULT_TEHME = "dracula";
 export const useUxpTheme = () => {
     const mySettings = useSelector(selectMySetting());
     const themeKey = mySettings?.theme ?? DEFAULT_TEHME;
+
+    const locale = mySettings?.locale ?? DEFAULT_USER_LOCALE;
+    useEffect(() => {
+        updateLocale(locale);
+    }, [locale]);
 
     const theme = React.useMemo(
         () => {

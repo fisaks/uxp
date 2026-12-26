@@ -8,6 +8,7 @@ import {
     UpdateUserRolesPayload,
     UserSearchRequest,
     UserSettingsPayload,
+    USER_LOCALES,
 } from "../user/user.types";
 import { SchemaValidate } from "./schemaValidate";
 
@@ -135,6 +136,7 @@ export const UserSettingsSchema: SchemaValidate<Required<UserSettingsPayload>> =
         properties: {
             //theme: { type: "string", enum: ["dracula", "light"] },
             theme: { type: "string", enum: ["dracula", "light", "starWarsDarkSide", "tatooine", "rebelAlliance", "sunset","windsOfWinter","godzilla","wizard","witcher"] },
+            locale: { type: "string", enum: USER_LOCALES.map((l) => l.code) },
             themeEffect: {
                 type: "object",
                 properties: {

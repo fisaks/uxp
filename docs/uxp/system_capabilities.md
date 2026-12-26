@@ -71,7 +71,7 @@ Declare it in the app configuration:
 - `settingsSortOrder` – optional, lower numbers first
 
 Behavior:
-- My Settings is a left-navigation page. **Theme** (theme, effects) is always first,
+- My Settings is a left-navigation page. **General** (language) and **Theme** (theme, effects) are always first,
   followed by one entry per app that declares `settingsEntry`, named by `settingsLabel`, else the app name
   (route `/my-settings/<appId>`).
 - The navigation response lists these apps in `settings` (`appId`, `appName`);
