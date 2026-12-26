@@ -59,6 +59,7 @@ export const useFlashbackViewerTools = ({
 
     return {
         locked: editing,
+        status: label ?? undefined,
         trashNote: "This moves the photo to the Trash, it is not the same as taking it out of the Flashback (X). In the Trash it stays out of the video; restoring it puts it back in the Flashback.",
         bottomInset: editing ? BAR_INSET : 0,
         help: [
@@ -67,7 +68,7 @@ export const useFlashbackViewerTools = ({
         buttons: photo && (
             <>
                 {label && (
-                    <Typography variant="caption" sx={{ color: "common.white", mr: 0.5 }}>
+                    <Typography variant="caption" sx={{ color: "common.white", mr: 0.5, display: { xs: "none", sm: "block" } }}>
                         {label}
                     </Typography>
                 )}

@@ -67,6 +67,8 @@ export type ViewerPosition = { date: string; index: number };
  * the viewer only draws the parts and asks the keys.
  */
 export type ViewerTools = {
+    /** A short word about the photo ("Whole photo"): in the top bar next to the buttons, on a phone (no room there) in the pill under it. */
+    status?: string;
     /** Buttons for the top bar, before the usual ones. */
     buttons?: React.ReactNode;
     /** Drawn over the photo itself: it moves and zooms with the photo. Fills its box. */
@@ -532,6 +534,7 @@ export const ListPhotoViewer = ({
             <ViewerFrame
                 inTrash={inTrash}
                 tools={tools}
+                counter={{ index, total: photos.length }}
                 photo={photos[index]}
                 next={photos[index + 1]}
                 previous={photos[index - 1]}
@@ -673,7 +676,10 @@ const ViewerFrame = ({
     inTrash,
     onSlideshow,
     tools,
+    counter,
 }: {
+    /** "3 / 105": where this photo is in the list being stepped through (not for the timeline, which goes by day). */
+    counter?: { index: number; total: number };
     tools?: ViewerTools;
     photo?: TimelinePhoto;
     next?: TimelinePhoto;
@@ -937,6 +943,29 @@ const ViewerFrame = ({
                         setActivity((a) => a + 1);
                     }}
                 />
+                {counter && (
+                    <Typography
+                        variant="caption"
+                        aria-hidden
+                        sx={{
+                            display: { xs: "block", sm: "none" },
+                            position: "absolute",
+                            top: 52,
+                            left: "50%",
+                            transform: "translateX(-50%)",
+                            px: 1,
+                            borderRadius: 3,
+                            color: "common.white",
+                            bgcolor: "rgba(0,0,0,0.45)",
+                            whiteSpace: "nowrap",
+                            ...fade,
+                            pointerEvents: "none",
+                        }}
+                    >
+                        {counter.index + 1} / {counter.total}
+                        {tools?.status && photo && !inTrash ? ` · ${tools.status}` : ""}
+                    </Typography>
+                )}
                 <Box
                     sx={{
                         position: "absolute",
@@ -953,6 +982,16 @@ const ViewerFrame = ({
                     <TooltipIconButton tooltip="Back" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={close}>
                         <ArrowBackIcon />
                     </TooltipIconButton>
+                    {counter && (
+                        <Typography
+                            variant="body2"
+                            aria-label={`Photo ${counter.index + 1} of ${counter.total}`}
+                            // On a phone the bar has no room: the pill under it shows the number instead.
+                            sx={{ ml: 1, color: "common.white", opacity: 0.75, whiteSpace: "nowrap", display: { xs: "none", sm: "block" } }}
+                        >
+                            {counter.index + 1} / {counter.total}
+                        </Typography>
+                    )}
                     <Box sx={{ flex: 1 }} />
                     {photo && !inTrash && tools?.buttons}
                     {photo && !inTrash && <FavoriteButton photoId={photo.id} keyRef={favoriteKey} />}
