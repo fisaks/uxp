@@ -178,6 +178,8 @@ export const MusicPickerDialog = ({
             <SongPreviewBar
                 song={preview.song}
                 status={preview.status}
+                slow={preview.slow}
+                timedOut={preview.timedOut}
                 position={preview.position}
                 length={preview.length}
                 added={!!preview.song && isAdded(preview.song)}

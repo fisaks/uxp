@@ -11,6 +11,8 @@ import { PreviewStatus } from "./useSongPreview";
 export const SongPreviewBar = ({
     song,
     status,
+    slow,
+    timedOut,
     position,
     length,
     added,
@@ -20,6 +22,10 @@ export const SongPreviewBar = ({
 }: {
     song?: FlashbackMusicTrack;
     status: PreviewStatus;
+    /** Still waiting for the first sound after a few seconds. */
+    slow?: boolean;
+    /** The wait was given up. */
+    timedOut?: boolean;
     position: number;
     length: number;
     added: boolean;
@@ -40,9 +46,13 @@ export const SongPreviewBar = ({
                     </Typography>
                     <Typography variant="caption" color={status === "error" ? "error" : "text.secondary"} noWrap component="div">
                         {status === "error"
-                            ? "The song could not be played"
+                            ? timedOut
+                                ? "Fetching took too long. Press play to try again"
+                                : "The song could not be played. Press play to try again"
                             : status === "loading" && !position
-                              ? "Fetching…"
+                              ? slow
+                                  ? "Fetching the song, a new one can take a minute…"
+                                  : "Fetching…"
                               : song.artist}
                     </Typography>
                 </Box>
@@ -51,7 +61,7 @@ export const SongPreviewBar = ({
                 </Button>
             </Box>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <IconButton aria-label={status === "playing" ? "Pause" : "Play"} disabled={status === "error"} onClick={onToggle}>
+                <IconButton aria-label={status === "playing" ? "Pause" : "Play"} onClick={onToggle}>
                     {status === "loading" ? <CircularProgress size={24} /> : status === "playing" ? <PauseIcon /> : <PlayArrowIcon />}
                 </IconButton>
                 <Typography variant="caption" sx={{ minWidth: 36, textAlign: "right" }}>
