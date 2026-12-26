@@ -1,4 +1,14 @@
 import {
+    AddFlashbackCardsRequest,
+    AddFlashbackCardsResult,
+    AddFlashbackCardsSchema,
+    FlashbackCard,
+    FlashbackItemOrderRequest,
+    FlashbackItemOrderSchema,
+    FlashbackItemParams,
+    FlashbackItemParamsSchema,
+    RemoveFlashbackCardsRequest,
+    RemoveFlashbackCardsSchema,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     AddFlashbackPhotosSchema,
@@ -80,6 +90,31 @@ export class FlashbackController {
     @UseQueryRunner({ transactional: true })
     async setPhotoOrder(req: FastifyRequest<{ Body: FlashbackPhotoOrderRequest }>): Promise<void> {
         await flashbackService.setPhotoOrder(userOf(req), req.body.photoIds);
+    }
+
+    /** The order of all items, cards included. */
+    @Route("put", "/flashback/workbench/items/order", { authenticate: true, schema: FlashbackItemOrderSchema })
+    @UseQueryRunner({ transactional: true })
+    async setItemOrder(req: FastifyRequest<{ Body: FlashbackItemOrderRequest }>): Promise<void> {
+        await flashbackService.setItemOrder(userOf(req), req.body.itemIds);
+    }
+
+    @Route("post", "/flashback/workbench/cards", { authenticate: true, schema: AddFlashbackCardsSchema })
+    @UseQueryRunner({ transactional: true })
+    async addCards(req: FastifyRequest<{ Body: AddFlashbackCardsRequest }>): Promise<AddFlashbackCardsResult> {
+        return flashbackService.addCards(userOf(req), req.body);
+    }
+
+    @Route("put", "/flashback/workbench/cards/:itemId", { authenticate: true, schema: FlashbackItemParamsSchema })
+    @UseQueryRunner({ transactional: true })
+    async setCard(req: FastifyRequest<{ Params: FlashbackItemParams; Body: FlashbackCard }>): Promise<void> {
+        await flashbackService.setCard(userOf(req), req.params.itemId, req.body);
+    }
+
+    @Route("post", "/flashback/workbench/cards/remove", { authenticate: true, schema: RemoveFlashbackCardsSchema })
+    @UseQueryRunner({ transactional: true })
+    async removeCards(req: FastifyRequest<{ Body: RemoveFlashbackCardsRequest }>): Promise<void> {
+        await flashbackService.removeCards(userOf(req), req.body.itemIds);
     }
 
     @Route("put", "/flashback/workbench/photos/:photoId/framing", { authenticate: true, schema: FlashbackFramingSchema })

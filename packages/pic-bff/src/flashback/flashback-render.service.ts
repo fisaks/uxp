@@ -20,7 +20,7 @@ import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 import { musicSources } from "./music/music-source";
 import { musicService } from "./music/music.service";
-import { flashbackService } from "./flashback.service";
+import { LiveItem, flashbackService } from "./flashback.service";
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +42,8 @@ type Job = {
     username: string;
     mode: FlashbackRenderMode;
     fb: FlashbackEntity;
+    /** Photos and cards as the render took them. */
+    items: LiveItem[];
     photos: PhotoEntity[];
     /** How the photos are framed (the ones framed the usual way are not in it). */
     framing: Map<number, FlashbackPhotoFraming>;
@@ -73,12 +75,16 @@ class FlashbackRenderService {
 
     /** Takes the project as it is now, queues a render of it and answers at once; the state tells how it goes. */
     async enqueue(userId: string, username: string, id: number | null, mode: FlashbackRenderMode): Promise<FlashbackRenderState> {
-        const { fb, photos, framing } = await flashbackService.snapshot(userId, id);
+        const { fb, items, photos, framing } = await flashbackService.snapshot(userId, id);
+        // TODO(K3): cards are drawn into the video; until then a video would come out without them and with the wrong length.
+        if (items.some((i) => i.card)) {
+            throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "Cards cannot be rendered yet" });
+        }
         if (photos.length === 0) {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "There are no photos to make a video of" });
         }
         const state: FlashbackRenderState = { flashbackId: fb.id, mode, state: "queued", percent: 0 };
-        const job: Job = { flashbackId: fb.id, userId, username, mode, fb, photos, framing, hash: flashbackService.hashOf(fb, photos, mode, framing), state };
+        const job: Job = { flashbackId: fb.id, userId, username, mode, fb, items, photos, framing, hash: flashbackService.hashOf(fb, items, mode), state };
         // A render of the same project and kind that has not started is replaced by this one, which is newer.
         this.queue = this.queue.filter((j) => !(j.flashbackId === fb.id && j.mode === mode));
         this.queue.push(job);
@@ -349,13 +355,7 @@ class FlashbackRenderService {
                 {
                     previewSettingsHash: job.hash,
                     // The project as the render took it (the job holds a copy), not as it is when the render ends.
-                    previewSnapshot: {
-                        photoIds: job.photos.map((p) => p.id),
-                        songs: job.fb.songs,
-                        slotSec: job.fb.slotSec,
-                        seed: job.fb.seed,
-                        framing: [...job.framing.values()],
-                    },
+                    previewSnapshot: flashbackService.previewSnapshotOf(job.fb, job.items),
                 }
             )
         );

@@ -11,6 +11,35 @@ export type FlashbackPhotoFraming = { photoId: number; fit: boolean; focusX: num
 
 export type FlashbackFramingRequest = { fit: boolean; focusX: number | null; focusY: number | null };
 
+/** The text of a card (a title card in the video). The look comes from the Flashback's style. */
+export type FlashbackCard = { title: string; subline?: string };
+
+export const FLASHBACK_CARD_TITLE_MAX = 200;
+
+/** The look of the cards of a Flashback (fonts, background, colours). `null` on the Flashback = the default look. The drawing is in pic-bff. */
+export const FLASHBACK_STYLES = [
+    { id: "classic", label: "Classic" },
+    { id: "elegant", label: "Elegant" },
+    { id: "modern", label: "Modern" },
+    { id: "clean", label: "Clean" },
+    { id: "bold", label: "Bold" },
+    { id: "editorial", label: "Editorial" },
+    { id: "nordic", label: "Nordic" },
+    { id: "film", label: "Film" },
+    { id: "romantic", label: "Romantic" },
+    { id: "handwritten", label: "Handwritten" },
+    { id: "playful", label: "Playful" },
+    { id: "script", label: "Script" },
+] as const;
+
+export type FlashbackStyleId = (typeof FLASHBACK_STYLES)[number]["id"];
+
+/**
+ * One slot of the video, in order: a photo (by its photo id; the same photo is there once) or a card. `id` is the id of the item, it stays when the
+ * item is moved. Photos in the trash are not listed.
+ */
+export type FlashbackItem = { id: number; kind: "photo"; photoId: number } | { id: number; kind: "card"; card: FlashbackCard };
+
 /** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
 export type FlashbackSong = {
     source: string;
@@ -28,6 +57,7 @@ export type FlashbackMusicMode = "none" | "ends-together" | "loops" | "fades";
 
 /** The timing of a project, as the page shows it. All times are seconds in the video. */
 export type FlashbackTiming = {
+    /** The items (photos and cards): each gets one slot. */
     photoCount: number;
     /** The time one photo gets (start to start): the chosen one, else `autoSlotSec`. */
     slotSec: number;
@@ -60,6 +90,10 @@ export type FlashbackDetail = {
     /** The video the last render put in VID Home videos. Null when there is none (never rendered, or removed in VID). */
     video: FlashbackVideoInfo | null;
     photos: TimelinePhoto[];
+    /** Photos and cards in video order (the photos of `photos`, with the cards between). */
+    items: FlashbackItem[];
+    /** The look of the cards; null = the default. */
+    style: FlashbackStyleId | null;
     /** The photos that are not framed the usual way (cropped around the centre); the others are not listed. */
     framing: FlashbackPhotoFraming[];
     trashedCount: number;
@@ -84,6 +118,7 @@ export type FlashbackSummary = {
     id: number;
     name: string | null;
     photoCount: number;
+    cardCount: number;
     lengthSec: number;
     vidClipId: string | null;
     /** With a video: the project changed since it was made. Not asked of Video, so a clip deleted there still counts until the project is opened. Null without a video. */
@@ -109,10 +144,26 @@ export type FlashbackIdParams = { id: number };
 export type FlashbackSongQuery = { source: string; id: string };
 
 export type FlashbackPhotoOrderRequest = { photoIds: number[] };
+
+/** The order of all items. Must be exactly the items in the project (photos and cards, the ones in the trash left out). */
+export type FlashbackItemOrderRequest = { itemIds: number[] };
+
+export type FlashbackItemParams = { itemId: number };
+
+/** A new card; it goes before the item `beforeItemId`, null = at the end. */
+export type AddFlashbackCardRequest = { card: FlashbackCard; beforeItemId: number | null };
+
+/** Several cards at once (chapter cards): each goes before the item it names, null = at the end; the order given is kept for equal places. */
+export type AddFlashbackCardsRequest = { cards: AddFlashbackCardRequest[] };
+
+/** The ids of the cards made, in the order of the request (for Undo). */
+export type AddFlashbackCardsResult = { itemIds: number[] };
+
+export type RemoveFlashbackCardsRequest = { itemIds: number[] };
 export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 
 /** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions); `seed` sets one (Undo of a reshuffle). */
-export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight };
+export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight; style?: FlashbackStyleId | null };
 
 export type FlashbackNameRequest = { name: string };
 

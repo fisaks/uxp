@@ -4,7 +4,14 @@ import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest,
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, RedEyeRequest, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
 import {
+    AddFlashbackCardsRequest,
     AddFlashbackPhotosRequest,
+    FLASHBACK_CARD_TITLE_MAX,
+    FLASHBACK_STYLES,
+    FlashbackCard,
+    FlashbackItemOrderRequest,
+    FlashbackItemParams,
+    RemoveFlashbackCardsRequest,
     FlashbackIdParams,
     FlashbackMusicSearchQuery,
     FlashbackWorkbenchQuery,
@@ -391,6 +398,52 @@ export const FlashbackPhotoOrderSchema = {
     },
 } as unknown as SchemaValidate<FlashbackPhotoOrderRequest, undefined, undefined>;
 
+const itemIdsSchema = { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 4000, uniqueItems: true };
+
+const cardSchema = {
+    type: "object",
+    properties: {
+        title: { type: "string", minLength: 1, maxLength: FLASHBACK_CARD_TITLE_MAX },
+        subline: { type: "string", minLength: 1, maxLength: FLASHBACK_CARD_TITLE_MAX },
+    },
+    required: ["title"],
+    additionalProperties: false,
+};
+
+export const FlashbackItemOrderSchema = {
+    body: { type: "object", properties: { itemIds: itemIdsSchema }, required: ["itemIds"], additionalProperties: false },
+} as unknown as SchemaValidate<FlashbackItemOrderRequest, undefined, undefined>;
+
+export const FlashbackItemParamsSchema = {
+    params: { type: "object", properties: { itemId: { type: "integer", minimum: 1 } }, required: ["itemId"], additionalProperties: false },
+    body: cardSchema,
+} as unknown as SchemaValidate<FlashbackCard, undefined, FlashbackItemParams>;
+
+export const AddFlashbackCardsSchema = {
+    body: {
+        type: "object",
+        properties: {
+            cards: {
+                type: "array",
+                minItems: 1,
+                maxItems: 500,
+                items: {
+                    type: "object",
+                    properties: { card: cardSchema, beforeItemId: { type: ["integer", "null"], minimum: 1 } },
+                    required: ["card", "beforeItemId"],
+                    additionalProperties: false,
+                },
+            },
+        },
+        required: ["cards"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddFlashbackCardsRequest, undefined, undefined>;
+
+export const RemoveFlashbackCardsSchema = {
+    body: { type: "object", properties: { itemIds: { ...itemIdsSchema, minItems: 1 } }, required: ["itemIds"], additionalProperties: false },
+} as unknown as SchemaValidate<RemoveFlashbackCardsRequest, undefined, undefined>;
+
 /** A song without a duration is refused here: the timing cannot be made without it. */
 export const AddFlashbackSongSchema = {
     body: {
@@ -429,6 +482,7 @@ export const FlashbackSettingsSchema = {
             reshuffle: { type: "boolean" },
             seed: { type: "integer", minimum: 0, maximum: 4294967295 },
             outputHeight: { type: "integer", enum: [1080, 2160] },
+            style: { type: ["string", "null"], enum: [...FLASHBACK_STYLES.map((x) => x.id), null] },
         },
         additionalProperties: false,
     },

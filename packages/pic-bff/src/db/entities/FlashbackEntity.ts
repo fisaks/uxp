@@ -1,11 +1,19 @@
-import { FlashbackOutputHeight, FlashbackSong } from "@pic/common";
+import { FlashbackCard, FlashbackOutputHeight, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { luxonTransformer } from "@uxp/bff-common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 /** What a preview was made from, which "Undo changes" puts back. The resolution is not in it: a draft has one size, so changing the resolution does not make a preview out of date. */
+export type FlashbackSnapshotItem =
+    | { photoId: number; fit: boolean; focusX: number | null; focusY: number | null }
+    | { card: FlashbackCard };
+
 export type FlashbackPreviewSnapshot = {
+    /** The photos only (kept for snapshots read by the code before cards); `items` has everything. */
     photoIds: number[];
+    /** Photos and cards in order; left out in snapshots made before cards existed (then `photoIds` and `framing` are the project). */
+    items?: FlashbackSnapshotItem[];
+    style?: FlashbackStyleId | null;
     songs: FlashbackSong[];
     slotSec: number | null;
     seed: number;
@@ -49,6 +57,10 @@ export class FlashbackEntity {
     /** The resolution (height) of the final render, chosen in the render dialog. */
     @Column({ type: "smallint", unsigned: true, default: 1080 })
     outputHeight!: FlashbackOutputHeight;
+
+    /** The look of the cards; null = the default. */
+    @Column({ type: "varchar", length: 20, nullable: true })
+    style!: FlashbackStyleId | null;
 
     /** The clip in VID Home videos made by the last render. */
     @Column({ type: "varchar", length: 64, nullable: true })

@@ -1,10 +1,15 @@
-import { FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong } from "@pic/common";
+import { FlashbackCard, FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { createHash } from "crypto";
 
 export type HashInput = {
     mode: FlashbackRenderMode;
-    /** Photo id and image version (file hash plus the look) in video order. */
-    photos: { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null } }[];
+    /** Photos (id and image version: file hash plus the look) and cards in video order. */
+    items: (
+        | { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null } }
+        | { card: FlashbackCard }
+    )[];
+    /** The look of the cards; null or left out = the default. Only counts when there are cards. */
+    style?: FlashbackStyleId | null;
     songs: Pick<FlashbackSong, "source" | "id" | "durationSec" | "gainDb">[];
     slotSec: number | null;
     seed: number;
@@ -14,12 +19,20 @@ export type HashInput = {
 /** What a video was made from: when it differs from the project now, the video is out of date. A draft has one size, so the resolution is not part of its hash. */
 export const settingsHash = (input: HashInput): string => {
     const parts = {
-        // Framing only when it is not the usual one, so videos made before it existed stay up to date.
-        photos: input.photos.map((p) => (p.framing ? [p.id, p.version, p.framing.fit, p.framing.focusX, p.framing.focusY] : [p.id, p.version])),
+        // Framing only when it is not the usual one, and cards only when there are some, so videos made before they existed stay up to date.
+        photos: input.items.map((p) =>
+            "card" in p
+                ? ["card", p.card.title, p.card.subline ?? null]
+                : p.framing
+                  ? [p.id, p.version, p.framing.fit, p.framing.focusX, p.framing.focusY]
+                  : [p.id, p.version]
+        ),
         songs: input.songs.map((s) => [s.source, s.id, s.durationSec, s.gainDb ?? 0]),
         slotSec: input.slotSec,
         seed: input.seed,
         height: input.mode === "draft" ? 0 : input.outputHeight,
+        // Last and only when set, so videos made before cards existed stay up to date.
+        ...(input.style && input.items.some((p) => "card" in p) ? { style: input.style } : {}),
     };
     return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 };
