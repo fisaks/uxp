@@ -33,7 +33,10 @@ export const FlashbackPhotos = ({
     viewing,
     onView,
     selection,
+    title,
 }: {
+    /** The name of the Flashback, shown in the viewer. */
+    title?: string;
     /** Which photos are selected (the page owns it: the header has the button that starts selecting). */
     selection: Selection;
     photos: TimelinePhoto[];
@@ -235,7 +238,7 @@ export const FlashbackPhotos = ({
                     }}
                 />
             )}
-            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} tools={tools} />}
+            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} tools={tools} title={title} />}
         </>
     );
 };

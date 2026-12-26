@@ -514,7 +514,10 @@ export const ListPhotoViewer = ({
     onClose,
     inTrash,
     tools,
+    title,
 }: {
+    /** Name of what is being stepped through (the album, the tag, the Flashback): shown next to the counter where there is room. */
+    title?: string;
     photos: TimelinePhoto[];
     index: number;
     onChange: (index: number) => void;
@@ -534,7 +537,7 @@ export const ListPhotoViewer = ({
             <ViewerFrame
                 inTrash={inTrash}
                 tools={tools}
-                counter={{ index, total: photos.length }}
+                counter={{ index, total: photos.length, title }}
                 photo={photos[index]}
                 next={photos[index + 1]}
                 previous={photos[index - 1]}
@@ -679,7 +682,7 @@ const ViewerFrame = ({
     counter,
 }: {
     /** "3 / 105": where this photo is in the list being stepped through (not for the timeline, which goes by day). */
-    counter?: { index: number; total: number };
+    counter?: { index: number; total: number; title?: string };
     tools?: ViewerTools;
     photo?: TimelinePhoto;
     next?: TimelinePhoto;
@@ -990,6 +993,16 @@ const ViewerFrame = ({
                             sx={{ ml: 1, color: "common.white", opacity: 0.75, whiteSpace: "nowrap", display: { xs: "none", sm: "block" } }}
                         >
                             {counter.index + 1} / {counter.total}
+                        </Typography>
+                    )}
+                    {counter?.title && (
+                        // Only where there is room (the buttons need about 400 px): the name of the album, tag or Flashback.
+                        <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{ ml: 1, minWidth: 0, color: "common.white", opacity: 0.55, display: { xs: "none", md: "block" } }}
+                        >
+                            {counter.title}
                         </Typography>
                     )}
                     <Box sx={{ flex: 1 }} />

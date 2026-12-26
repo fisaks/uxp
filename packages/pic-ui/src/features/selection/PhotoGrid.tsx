@@ -135,7 +135,7 @@ export const PhotoGrid = ({
             )}
             {slideshow && <Slideshow photos={slideshow} startIndex={0} onClose={closeSlideshow} />}
             {viewing !== null && (
-                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} tools={tools} />
+                <ListPhotoViewer photos={photos} index={viewing} onChange={setViewing} onClose={closeViewer} inTrash={inTrash} tools={tools} title={header?.title} />
             )}
         </Box>
     );
