@@ -45,8 +45,10 @@ type Job = {
     photos: PhotoEntity[];
     hash: string;
     state: FlashbackRenderState;
-    /** The user pressed Cancel: the render stops at its next step (the next photo frame or chunk); a running ffmpeg is left to finish its chunk. */
+    /** The user pressed Cancel: a running ffmpeg is killed at once and the render stops at its next step. */
     cancelled?: boolean;
+    /** The ffmpeg this render runs right now. */
+    child?: ChildProcess;
 };
 
 const failure = (code: keyof typeof ErrorCodes, message: string): AppErrorV2 => new AppErrorV2({ code, message });
@@ -85,8 +87,7 @@ class FlashbackRenderService {
     }
 
     /**
-     * Stops a render of the user: one that waits is dropped at once, one that runs stops after the step it is in (the chunk
-     * ffmpeg is making is finished, nothing is killed) and its files are removed. Not while the video is being sent to VID: that is nearly done.
+     * Stops a render of the user: one that waits is dropped at once, one that runs has its ffmpeg killed and its files are removed. Not while the video is being sent to VID: that is nearly done.
      */
     cancel(userId: string, flashbackId: number, mode: FlashbackRenderMode): FlashbackRenderState {
         const same = (j: Job | undefined): j is Job => !!j && j.userId === userId && j.flashbackId === flashbackId && j.mode === mode;
@@ -104,6 +105,7 @@ class FlashbackRenderService {
             throw new AppErrorV2({ code: ErrorCodes.INVALID_STATE, message: "The video is already being sent to Video" });
         }
         job.cancelled = true;
+        job.child?.kill("SIGKILL");
         const state: FlashbackRenderState = { ...job.state, cancelling: true };
         this.publish(job, state);
         return state;
@@ -279,7 +281,7 @@ class FlashbackRenderService {
                 await this.letDraftsGo(job);
                 this.checkCancelled(job);
                 const base = done;
-                await this.ffmpeg(run, (frame) =>
+                await this.ffmpeg(job, run, (frame) =>
                     this.update(job, { percent: PREPARE_SHARE + ((100 - PREPARE_SHARE) * (base + frame * weight)) / total })
                 );
                 done += run.frames * weight;
@@ -460,12 +462,14 @@ class FlashbackRenderService {
     }
 
     /** Runs ffmpeg at low priority; `onFrame` gets the frame count it reports. */
-    private async ffmpeg(run: FfmpegRun, onFrame: (frame: number) => void): Promise<void> {
+    private async ffmpeg(job: Job, run: FfmpegRun, onFrame: (frame: number) => void): Promise<void> {
         if (this.stopped) throw failure(ErrorCodes.DISCONNECTED, "The server is stopping");
         for (const file of run.files) await writeFile(file.path, file.text);
+        this.checkCancelled(job);
         await new Promise<void>((resolve, reject) => {
             const child = spawn("nice", ["-n", "10", "ffmpeg", ...run.args], { stdio: ["ignore", "pipe", "pipe"] });
             this.child = child;
+            job.child = child;
             let errors = "";
             child.stderr.on("data", (chunk: Buffer) => (errors = (errors + chunk.toString()).slice(-2000)));
             let pending = "";
@@ -481,7 +485,9 @@ class FlashbackRenderService {
             child.on("error", reject);
             child.on("close", (code) => {
                 this.child = undefined;
-                if (code === 0) resolve();
+                job.child = undefined;
+                if (job.cancelled) reject(failure(ErrorCodes.INVALID_STATE, "Cancelled"));
+                else if (code === 0) resolve();
                 else reject(failure(ErrorCodes.INTERNAL_SERVER_ERROR, `ffmpeg stopped with code ${code}: ${errors.trim()}`));
             });
         });

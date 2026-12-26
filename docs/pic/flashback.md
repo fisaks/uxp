@@ -76,7 +76,7 @@ together. With a number, the video is photos × seconds; music that is shorter l
 - Renders run **one at a time** on the server, in a line shared by every Flashback. A waiting render says how many
   come before it. A preview goes ahead of full renders: it starts after the step the running render is in (a photo or
   a chunk), and the full render goes on afterwards.
-- **Cancel** stops a render after its current step ("Cancelling after this step…") and removes what it made; nothing is
+- **Cancel** stops a render at once (a running ffmpeg is killed) and removes what it made; nothing is
   sent to VID. It is not offered while the video is being sent to VID.
 
 ## Undo
@@ -179,7 +179,7 @@ flowchart LR
   the loop and the final fade.
 - **Queue.** One ffmpeg at a time for the whole server (`nice -n 10`), in a line shared by every Flashback and user. A
   waiting render of the same Flashback and kind is replaced by a newer request. A draft runs between the steps of a
-  full render. **Cancel** sets a flag the render checks at its next step; nothing is killed.
+  full render. **Cancel** sets a flag and kills the job's running ffmpeg; the render then stops with "Cancelled".
 - **Progress** goes over the WebSocket (`flashback_subscribe`, `flashback_render`) to the owner's devices only.
 - **After a full render** the file goes to VID in 8 MB chunks as the user who pressed Render, PIC sets the clip's title,
   date (of the first photo), tag "Flashback" and poster with two requests, and stores the clip id and the fingerprint. The

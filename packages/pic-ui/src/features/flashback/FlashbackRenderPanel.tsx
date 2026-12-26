@@ -103,7 +103,7 @@ const Progress = ({ s, onCancel }: { s: FlashbackRenderState; onCancel: () => vo
     <Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
-                {s.cancelling ? "Cancelling after this step…" : waitingText(s)}
+                {s.cancelling ? "Cancelling…" : waitingText(s)}
                 {!s.cancelling && (s.state === "rendering" || s.state === "uploading") && ` ${Math.round(s.percent)} %`}
             </Typography>
             {/* Not while the video is being sent to Video: that is nearly done. */}
