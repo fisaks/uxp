@@ -1,6 +1,10 @@
 import {
     FlashbackCardImageParams,
     FlashbackCardImageSchema,
+    FlashbackCardDraftSchema,
+    FlashbackCardDraftQuery,
+    FlashbackCardSuggestionSchema,
+    FlashbackCardSuggestionRequest,
     FlashbackStylePreviewParams,
     FlashbackStylePreviewSchema,
     AddFlashbackCardsRequest,
@@ -123,6 +127,13 @@ export class FlashbackController {
         return flashbackService.addChapterCards(userOf(req), req.body);
     }
 
+    /** The text a card in front of some photos would get (for the "+" between tiles and "Make chapter"). */
+    @Route("post", "/flashback/workbench/card-suggestion", { authenticate: true, schema: FlashbackCardSuggestionSchema })
+    @UseQueryRunner()
+    async suggestCard(req: FastifyRequest<{ Body: FlashbackCardSuggestionRequest }>): Promise<FlashbackCard> {
+        return flashbackService.suggestCard(userOf(req), req.body);
+    }
+
     /** The text of the end card for the whole install (templates). Admin: the Control Panel page of PIC. */
     @Route("get", "/settings/end-card", { authenticate: true, roles: ["admin"] })
     @UseQueryRunner()
@@ -161,6 +172,15 @@ export class FlashbackController {
     async getCardImage(req: FastifyRequest<{ Params: FlashbackCardImageParams }>, reply: FastifyReply) {
         const file = await cardImageFile(userOf(req), req.params.itemId, req.params.size);
         reply.header("Cache-Control", "private, max-age=31536000, immutable").header("Content-Type", "image/jpeg");
+        return reply.send(createReadStream(file));
+    }
+
+    /** The card as it would look with the text typed so far (not saved): the live preview of the card editor. Not kept by the browser. */
+    @Route("get", "/flashback/cards/:itemId/draft/:size", { authenticate: true, schema: FlashbackCardDraftSchema })
+    @UseQueryRunner()
+    async getCardDraft(req: FastifyRequest<{ Params: FlashbackCardImageParams; Querystring: FlashbackCardDraftQuery }>, reply: FastifyReply) {
+        const file = await cardImageFile(userOf(req), req.params.itemId, req.params.size, req.query);
+        reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
         return reply.send(createReadStream(file));
     }
 

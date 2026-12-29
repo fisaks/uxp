@@ -2,6 +2,8 @@ import {
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
     AddFlashbackChapterCardsRequest,
+    FlashbackCard,
+    FlashbackCardSuggestionRequest,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackDetail,
@@ -94,6 +96,14 @@ export const flashbackApi = picApi.injectEndpoints({
         /** Chapter cards from the dates and album names (only gaps are filled). The answer lists the cards made. */
         addFlashbackChapterCards: builder.mutation<AddFlashbackCardsResult, AddFlashbackChapterCardsRequest>({
             query: (data) => ({ url: apiUrl(`${WORKBENCH}/chapter-cards`), method: "POST", data }),
+            invalidatesTags: ["Flashback"],
+        }),
+        /** The text a card in front of some photos would get (a POST, but it changes nothing). */
+        suggestFlashbackCard: builder.mutation<FlashbackCard, FlashbackCardSuggestionRequest>({
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/card-suggestion`), method: "POST", data }),
+        }),
+        updateFlashbackCard: builder.mutation<void, { itemId: number; card: FlashbackCard }>({
+            query: ({ itemId, card }) => ({ url: apiUrl(`${WORKBENCH}/cards/${itemId}`), method: "PUT", data: card }),
             invalidatesTags: ["Flashback"],
         }),
         removeFlashbackCards: builder.mutation<void, number[]>({
@@ -199,6 +209,8 @@ export const {
     useAddFlashbackCardsMutation,
     useAddFlashbackChapterCardsMutation,
     useRemoveFlashbackCardsMutation,
+    useSuggestFlashbackCardMutation,
+    useUpdateFlashbackCardMutation,
     useUpdateFlashbackSettingsMutation,
     useAddFlashbackSongMutation,
     useRemoveFlashbackSongMutation,

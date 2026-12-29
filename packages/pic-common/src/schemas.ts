@@ -6,6 +6,8 @@ import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, R
 import {
     AddFlashbackCardsRequest,
     AddFlashbackChapterCardsRequest,
+    FlashbackCardSuggestionRequest,
+    FlashbackCardDraftQuery,
     PicEndCardSettings,
     AddFlashbackPhotosRequest,
     FlashbackCardImageParams,
@@ -425,15 +427,41 @@ export const FlashbackItemParamsSchema = {
 
 const versionQuery = { type: "object", properties: { v: { type: "string", maxLength: 100, nullable: true } }, additionalProperties: false };
 
+const cardImageParams = {
+    type: "object",
+    properties: { itemId: { type: "integer", minimum: 1 }, size: { type: "string", enum: ["thumb", "preview", "full"] } },
+    required: ["itemId", "size"],
+    additionalProperties: false,
+};
+
 export const FlashbackCardImageSchema = {
-    params: {
-        type: "object",
-        properties: { itemId: { type: "integer", minimum: 1 }, size: { type: "string", enum: ["thumb", "preview", "full"] } },
-        required: ["itemId", "size"],
-        additionalProperties: false,
-    },
+    params: cardImageParams,
     querystring: versionQuery,
 } as unknown as SchemaValidate<undefined, { v?: string }, FlashbackCardImageParams>;
+
+export const FlashbackCardDraftSchema = {
+    params: cardImageParams,
+    querystring: {
+        type: "object",
+        properties: { title: { type: "string", minLength: 1, maxLength: FLASHBACK_CARD_TITLE_MAX }, subline: { type: "string", maxLength: FLASHBACK_CARD_TITLE_MAX } },
+        required: ["title"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, FlashbackCardDraftQuery, FlashbackCardImageParams>;
+
+export const FlashbackCardSuggestionSchema = {
+    body: {
+        type: "object",
+        properties: {
+            itemIds: itemIdsSchema,
+            locale: { type: "string", pattern: "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", maxLength: 35 },
+            end: { type: "boolean" },
+            name: { type: "string", maxLength: 100 },
+        },
+        required: ["itemIds", "locale"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackCardSuggestionRequest, undefined, undefined>;
 
 export const FlashbackStylePreviewSchema = {
     params: {

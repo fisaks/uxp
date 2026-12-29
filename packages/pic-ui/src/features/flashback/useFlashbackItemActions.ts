@@ -1,4 +1,4 @@
-import { FlashbackDetail, FlashbackItem, FlashbackPhotoFraming } from "@pic/common";
+import { FlashbackCard, FlashbackDetail, FlashbackItem, FlashbackPhotoFraming } from "@pic/common";
 import { getUxpLocale, getUxpWindow } from "@uxp/ui-lib";
 import { useCallback } from "react";
 import { useUndo } from "../../common/UndoProvider";
@@ -11,6 +11,8 @@ import {
     useOrderFlashbackItemsMutation,
     useRemoveFlashbackCardsMutation,
     useRemoveFlashbackPhotosMutation,
+    useSuggestFlashbackCardMutation,
+    useUpdateFlashbackCardMutation,
     useSetFlashbackFramingMutation,
 } from "./flashback.api";
 
@@ -33,6 +35,28 @@ export const itemsByDate = (items: FlashbackItem[], takenAt: Map<number, number>
 export const photosInDateOrder = (detail: FlashbackDetail): boolean =>
     detail.photos.every((p, i) => i === 0 || Date.parse(detail.photos[i - 1].takenAt) <= Date.parse(p.takenAt));
 
+/** The photos (item ids) from `from` on, up to the next card: what a card put in front of `from` introduces. */
+const photosUntilCard = (items: FlashbackItem[], from: number): number[] => {
+    const ids: number[] = [];
+    for (let i = from; i < items.length && items[i].kind === "photo"; i++) ids.push(items[i].id);
+    return ids;
+};
+
+/** The photos just before `to`, back to the previous card. */
+const photosBefore = (items: FlashbackItem[], to: number): number[] => {
+    const ids: number[] = [];
+    for (let i = to - 1; i >= 0 && items[i].kind === "photo"; i--) ids.unshift(items[i].id);
+    return ids;
+};
+
+/** True when the selected items are all photos and sit next to each other (a chapter is a stretch of photos). */
+export const isChapterSelection = (items: FlashbackItem[], selected: ReadonlySet<number>): boolean => {
+    const at = items.flatMap((item, i) => (selected.has(item.id) ? [i] : []));
+    return at.length > 0 && at[at.length - 1] - at[0] === at.length - 1 && at.every((i) => items[i].kind === "photo");
+};
+
+const FALLBACK_TITLE = "Title";
+
 const NONE: FlashbackItem[] = [];
 const NO_FRAMING_LIST: FlashbackPhotoFraming[] = [];
 const NO_PHOTOS: FlashbackDetail["photos"] = [];
@@ -50,6 +74,8 @@ export const useFlashbackItemActions = (detail: FlashbackDetail | undefined) => 
     const [addCards] = useAddFlashbackCardsMutation();
     const [removeCards] = useRemoveFlashbackCardsMutation();
     const [addChapters] = useAddFlashbackChapterCardsMutation();
+    const [suggest] = useSuggestFlashbackCardMutation();
+    const [updateCard] = useUpdateFlashbackCardMutation();
     const [setFraming] = useSetFlashbackFramingMutation();
     const items = detail?.items ?? NONE;
     const framing = detail?.framing ?? NO_FRAMING_LIST;
@@ -138,5 +164,75 @@ export const useFlashbackItemActions = (detail: FlashbackDetail | undefined) => 
         return itemIds.length;
     }, [addChapters, removeCards, showUndo]);
 
-    return { takeOut, move, removeAllCards, sortByDate, addChapterCards, cardCount };
+    /** The text for a card for some photos (item ids): their shared album or their date, in the language of the user. */
+    const suggestText = useCallback(
+        async (photoItemIds: number[]): Promise<FlashbackCard> =>
+            photoItemIds.length ? await suggest({ itemIds: photoItemIds, locale: getUxpLocale() }).unwrap() : { title: FALLBACK_TITLE },
+        [suggest]
+    );
+
+    /** A card in front of an item ("+" between tiles), with the suggested text for the photos after it (else the ones before it). Returns the id of the card. */
+    const addCardBefore = useCallback(
+        async (itemId: number): Promise<number> => {
+            const at = items.findIndex((i) => i.id === itemId);
+            if (at < 0) return -1;
+            const forPhotos = photosUntilCard(items, at);
+            const card = await suggestText(forPhotos.length ? forPhotos : photosBefore(items, at));
+            const { itemIds } = await addCards({ cards: [{ card, beforeItemId: itemId }] }).unwrap();
+            showUndo("Card added", async () => void (await removeCards(itemIds).unwrap()));
+            return itemIds[0];
+        },
+        [items, suggestText, addCards, removeCards, showUndo]
+    );
+
+    /** A card after an item (the "add card" button on a card), with the suggested text for the photos that follow it. Returns the id of the card. */
+    const addCardAfter = useCallback(
+        async (itemId: number): Promise<number> => {
+            const at = items.findIndex((i) => i.id === itemId);
+            if (at < 0) return -1;
+            // At the very end the card is an end card: the text the install has set for it.
+            const atEnd = at === items.length - 1;
+            const card = atEnd
+                ? await suggest({ itemIds: [], locale: getUxpLocale(), end: true, name: getUxpWindow()?.getUser()?.firstName ?? "" }).unwrap()
+                : await suggestText(photosUntilCard(items, at + 1));
+            const { itemIds } = await addCards({ cards: [{ card, beforeItemId: items[at + 1]?.id ?? null }] }).unwrap();
+            showUndo("Card added", async () => void (await removeCards(itemIds).unwrap()));
+            return itemIds[0];
+        },
+        [items, suggest, suggestText, addCards, removeCards, showUndo]
+    );
+
+    /**
+     * "Make chapter" for photos that sit together: a card in front of the first one (text from the selected photos) and, when the selection is more
+     * than one photo and other photos follow, a card after the last one that starts the next chapter (text from the photos after it).
+     * One Undo takes out both. Returns the id of the first card.
+     */
+    const makeChapter = useCallback(
+        async (selected: ReadonlySet<number>): Promise<number> => {
+            if (!isChapterSelection(items, selected)) return -1;
+            const first = items.findIndex((i) => selected.has(i.id));
+            const last = first + selected.size - 1;
+            const cards = [{ card: await suggestText([...selected]), beforeItemId: items[first].id as number | null }];
+            const next = items[last + 1];
+            if (selected.size > 1 && next && next.kind === "photo") {
+                cards.push({ card: await suggestText(photosUntilCard(items, last + 1)), beforeItemId: next.id });
+            }
+            const { itemIds } = await addCards({ cards }).unwrap();
+            showUndo(itemIds.length === 1 ? "Chapter card added" : "Chapter cards added", async () => void (await removeCards(itemIds).unwrap()));
+            return itemIds[0];
+        },
+        [items, suggestText, addCards, removeCards, showUndo]
+    );
+
+    /** Saves the text of a card; Undo puts the old text back. */
+    const editCard = useCallback(
+        async (itemId: number, card: FlashbackCard) => {
+            const old = items.find((i) => i.id === itemId);
+            await updateCard({ itemId, card }).unwrap();
+            if (old?.kind === "card") showUndo("Card text changed", async () => void (await updateCard({ itemId, card: old.card }).unwrap()));
+        },
+        [items, updateCard, showUndo]
+    );
+
+    return { takeOut, move, removeAllCards, sortByDate, addChapterCards, addCardBefore, addCardAfter, makeChapter, editCard, cardCount };
 };

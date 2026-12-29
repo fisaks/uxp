@@ -1,7 +1,7 @@
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import PlaylistRemoveIcon from "@mui/icons-material/PlaylistRemove";
 import SortIcon from "@mui/icons-material/Sort";
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, Tab, Tabs, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, Tab, Tabs, useMediaQuery, useTheme } from "@mui/material";
 import { ConfirmDialog, TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -40,7 +40,7 @@ const HELP = {
     touch: [
         "Photos and Edit are two tabs: the photos in video order, and the timing, music, preview and render",
         "Tap a photo to open it in the viewer; the cross takes it out",
-        "The buttons at the top, next to Select: Add chapter cards (a title card for each chapter, from the dates and album names), Remove all cards, Sort by date",
+        "The ⋯ menu: Add chapter cards (a title card for each chapter, from the dates and album names), Remove all cards, Sort by date",
         "The tick button at the top (or the circle on a photo) starts selecting; tap photos to pick them, then use the bar: To start, To end, Take out",
         "Press and hold a photo or a song for a moment, then drag it to a new place (while selecting, dragging a selected photo moves them all)",
         "Seconds per photo empty: the music decides the length",
@@ -49,6 +49,7 @@ const HELP = {
     desktop: [
         "The Add chapter cards button at the top makes a title card for each chapter (a trip, a month, a year), an opening card and an end card, from the dates and album names. The button next to it takes them out; Undo brings them back",
         "Drag a photo or a card to a new place; the cross takes it out",
+        "Click a card to change its text (Enter in the title goes to the next card). Between two photos a + appears: it makes a card right there, with the date or album name as text. Selecting photos that sit together gives Make chapter: a card in front of them (and one after them)",
         "Click a photo: open it in the viewer (zoom, the original)",
         "Click the circle in the corner of a photo (or the tick button at the top) to select; Shift-click picks a range; drag a selected photo to move all selected, or use To start / To end / Take out in the bar; Esc cancels",
         "Drag a song to change the play order",
@@ -84,15 +85,23 @@ export const FlashbackPage = () => {
         const el = panel.current;
         if (!el) return;
         const top = Math.max(el.getBoundingClientRect().top, stickyTop());
-        el.style.maxHeight = `${Math.max(160, window.innerHeight - top - PANEL_GAP - castOffset)}px`;
+        const height = Math.round(Math.max(160, window.innerHeight - top - PANEL_GAP - castOffset));
+        // Setting a height moves the layout (a scrollbar comes or goes), which fires the scroll event again: a change of a pixel or two must not
+        // start that round again, or the panel flickers between two heights.
+        if (Math.abs(height - (parseFloat(el.style.maxHeight) || 0)) <= 2) return;
+        el.style.maxHeight = `${height}px`;
     }, [castOffset]);
     useEffect(() => {
         if (!wide) return;
         fitPanel();
-        window.addEventListener("scroll", fitPanel, true); // capture: whatever element the page scrolls in
+        // The panel's own scrolling (reading the Edit panel) does not move it: only the page does.
+        const onScroll = (e: Event) => {
+            if (e.target !== panel.current) fitPanel();
+        };
+        window.addEventListener("scroll", onScroll, true); // capture: whatever element the page scrolls in
         window.addEventListener("resize", fitPanel);
         return () => {
-            window.removeEventListener("scroll", fitPanel, true);
+            window.removeEventListener("scroll", onScroll, true);
             window.removeEventListener("resize", fitPanel);
         };
     });
@@ -166,7 +175,7 @@ export const FlashbackPage = () => {
     );
 
     const empty = !data.photos.length && !data.songs.length;
-    const photosPanel = <FlashbackPhotos detail={data} actions={actions} viewing={viewing} onView={setViewing} selection={selection} title={data.name ?? FLASHBACK_LABEL} />;
+    const photosPanel = <FlashbackPhotos detail={data} actions={actions} viewing={viewing} onView={setViewing} selection={selection} title={data.name ?? FLASHBACK_LABEL} gapAdd={wide} />;
     const editPanels = (
         <>
             <FlashbackTimingPanel detail={data} />
@@ -185,13 +194,21 @@ export const FlashbackPage = () => {
                 backTo="/flashbacks"
                 titleExtra={<FlashbackProjectMenu canCreate={!empty || !!data.video || data.trashedCount > 0} />}
                 menu={[
+                    // On a phone the card actions are in this menu (no room for the buttons); on a computer they are the buttons at the top.
+                    ...(wide
+                        ? []
+                        : [
+                              { label: "Add chapter cards", disabled: data.photos.length < 2, onClick: onChapterCards },
+                              ...(cardCount > 0 ? [{ label: "Remove all cards", onClick: () => void actions.removeAllCards() }] : []),
+                              { label: "Sort by date", disabled: data.photos.length < 2 || sorted, onClick: () => void actions.sortByDate() },
+                          ]),
                     highlightEntry(data.id),
                     { label: "Rename…", onClick: () => setRenaming(true) },
                     { label: "Copy as a new Flashback", onClick: () => void duplicate(data.id) },
                     { label: "Clear photos and music", color: "error", disabled: empty, onClick: () => void clearWithUndo() },
                     { label: "Delete this Flashback", color: "error", onClick: () => setDeleting(true) },
                 ]}
-                extra={cardButtons}
+                extra={wide ? cardButtons : undefined}
                 selection={{ active: selection.active, onStart: selection.start }}
                 help={{ title: `${FLASHBACK_LABEL} workbench`, sections: HELP }}
             />
@@ -227,6 +244,9 @@ export const FlashbackPage = () => {
                             // maxHeight is set by fitPanel; this is the height before it has run.
                             maxHeight: `calc(100vh - ${stickyTop() + PANEL_GAP + castOffset}px)`,
                             overflowY: "auto",
+                            // The scrollbar's room is always kept: a bar that comes and goes changes the width, so the text wraps differently and
+                            // the height moves across the limit again (it flickered at a browser zoom of 110%, where heights are fractions).
+                            scrollbarGutter: "stable",
                             pr: 0.5,
                             // A slim scrollbar, so it does not look like a second page scrollbar next to the real one.
                             scrollbarWidth: "thin",
@@ -252,7 +272,6 @@ export const FlashbackPage = () => {
                         <Tab value="edit" label="Edit" />
                     </Tabs>
                     <Box sx={{ mt: 1, px: 1, display: "flex", flexDirection: "column", gap: 2 }}>
-                        {tab === "photos" && cardCount > 0 && <Typography variant="caption" color="text.secondary">Edit the text of the cards on a computer.</Typography>}
                         {tab === "photos" ? photosPanel : editPanels}
                     </Box>
                 </>

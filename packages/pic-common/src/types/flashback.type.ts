@@ -177,6 +177,12 @@ export type RemoveFlashbackCardsRequest = { itemIds: number[] };
  */
 export type AddFlashbackChapterCardsRequest = { locale: string; name: string; opening?: boolean; end?: boolean };
 
+/** The text a card for some photos would get (a shared album name, else their date), in the language `locale`. `itemIds` are items of the Flashback; cards among them are ignored. */
+export type FlashbackCardSuggestionRequest = { itemIds: number[]; locale: string; /** The end card text of the install instead (`name` is the user's name); `itemIds` is then empty. */ end?: boolean; name?: string };
+
+/** The card text typed so far, drawn at once (the live preview of the card editor). */
+export type FlashbackCardDraftQuery = { title: string; subline?: string };
+
 /** The text of the end card of every Flashback as templates: `{name}` is the user's name, `{date}` the month and year in the user's language. */
 export type PicEndCardSettings = { title: string; subline: string };
 export type PicEndCardSettingsResponse = PicEndCardSettings & {

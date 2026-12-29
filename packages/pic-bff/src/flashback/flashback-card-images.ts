@@ -1,4 +1,4 @@
-import { FlashbackCardImageSize, FlashbackStyleId } from "@pic/common";
+import { FlashbackCard, FlashbackCardImageSize, FlashbackStyleId } from "@pic/common";
 import { randomUUID } from "crypto";
 import { mkdir, rename, writeFile } from "fs/promises";
 import path from "path";
@@ -29,8 +29,8 @@ const ensureFile = async (file: string, draw: () => Promise<Buffer>): Promise<st
     return file;
 };
 
-/** The picture of a card of one of the user's Flashbacks. */
-export const cardImageFile = async (userId: string, itemId: number, size: FlashbackCardImageSize): Promise<string> => {
+/** The picture of a card of one of the user's Flashbacks; with `draft` the picture of the card as it would look with that text (not saved). */
+export const cardImageFile = async (userId: string, itemId: number, size: FlashbackCardImageSize, draft?: FlashbackCard): Promise<string> => {
     const row = await flashbackPhotoRepo().findOneBy({ id: itemId });
     if (!row?.card) throw notFound();
     const fb = await flashbackService.findOwn(userId, row.flashbackId).catch(() => {
@@ -40,7 +40,7 @@ export const cardImageFile = async (userId: string, itemId: number, size: Flashb
     const index = items.findIndex((i) => i.id === itemId);
     if (index < 0) throw notFound();
     const background = cardBackgroundPhoto(items, index);
-    const card = row.card;
+    const card = draft ? { title: draft.title.trim(), ...(draft.subline?.trim() ? { subline: draft.subline.trim() } : {}) } : row.card;
     return ensureFile(cacheFile(cardVersion(card, fb.style, background), WIDTHS[size]), () => drawCard(card, fb.style, WIDTHS[size], background));
 };
 

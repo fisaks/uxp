@@ -2,6 +2,7 @@ import {
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
     AddFlashbackChapterCardsRequest,
+    FlashbackCardSuggestionRequest,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackCard,
@@ -29,7 +30,7 @@ import { albumPhotoRepo, albumRepo, flashbackPhotoRepo, flashbackRepo, photoRepo
 import { toTimelinePhoto } from "../library/photo-view";
 import { fileExists, outputPath, removeOutputs } from "./flashback-files";
 import { cardBackgroundPhoto, cardVersion } from "./flashback-card";
-import { ChapterItem, endCardFrom, planChapterCards } from "./flashback-chapters";
+import { ChapterItem, chooseGranularity, endCardFrom, openingCard, planChapterCards, suggestCardText } from "./flashback-chapters";
 import { picSettingsService } from "./pic-settings.service";
 import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
@@ -377,6 +378,27 @@ class FlashbackService {
         );
         if (!plan.length) return { itemIds: [] };
         return this.addCards(userId, { cards: plan.map((p) => ({ card: p.card, beforeItemId: p.beforeItemId })) });
+    }
+
+    /** The text a card in front of some photos would get: their shared album name (the date as subline), else their date. Cards among the ids are ignored. */
+    async suggestCard(userId: string, req: FlashbackCardSuggestionRequest): Promise<FlashbackCard> {
+        const fb = await this.getOpen(userId);
+        if (req.end) {
+            const locale = Intl.DateTimeFormat.supportedLocalesOf([req.locale])[0] ?? "en";
+            return endCardFrom(await picSettingsService.getEndCard(), (req.name ?? "").trim(), locale, DateTime.now());
+        }
+        const items = await this.liveItems(fb.id);
+        const wanted = new Set(req.itemIds);
+        const photos = items.flatMap((i) => (wanted.has(i.id) && i.photo ? [i.photo] : []));
+        if (!photos.length) throw new AppErrorV2({ code: ErrorCodes.VALIDATION, message: "There are no photos to suggest a text for" });
+        // The rules of "Add chapter cards": the date level comes from the whole Flashback, and a card in front of the first photo is the opening card.
+        const everyPhoto = items.flatMap((i) => (i.photo ? [i.photo] : []));
+        const links = await albumPhotoRepo().find({ where: { photoId: In(everyPhoto.map((p) => p.id)) } });
+        const albums = links.length ? await albumRepo().find({ where: { id: In([...new Set(links.map((l) => l.albumId))]) } }) : [];
+        const asChapterPhoto = (p: (typeof everyPhoto)[number]) => ({ itemId: 0, takenAt: p.takenAt, albumIds: links.filter((l) => l.photoId === p.id).map((l) => l.albumId) });
+        const locale = Intl.DateTimeFormat.supportedLocalesOf([req.locale])[0] ?? "en";
+        if (items[0]?.photo && wanted.has(items[0].id)) return openingCard(fb.name ?? "Flashback", everyPhoto.map(asChapterPhoto), locale);
+        return suggestCardText(photos.map(asChapterPhoto), { locale, granularity: chooseGranularity(everyPhoto.map(asChapterPhoto)), albumNames: new Map(albums.map((a) => [a.id, a.name])) });
     }
 
     async setCard(userId: string, itemId: number, card: FlashbackCard): Promise<void> {

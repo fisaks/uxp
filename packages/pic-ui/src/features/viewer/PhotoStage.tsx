@@ -16,7 +16,10 @@ const SWIPE_START_PX = 8;
 const SWIPE_FRACTION = 0.2;
 const FLICK_PX_PER_MS = 0.5;
 
-export const previewUrl = (photo: TimelinePhoto) => apiUrl(`photos/${photo.id}/image/preview?v=${photo.sha256}`);
+/** A photo, or (in a Flashback) a card: a drawn picture with its own URL, no photo behind it. */
+export type ViewerPhoto = TimelinePhoto & { cardUrl?: string };
+
+export const previewUrl = (photo: ViewerPhoto) => photo.cardUrl ?? apiUrl(`photos/${photo.id}/image/preview?v=${photo.sha256}`);
 
 export type PhotoStageHandle = {
     /** Slide to the next (1) or previous (-1) photo with the same animation as a swipe. */
@@ -30,9 +33,9 @@ export type PhotoStageHandle = {
 };
 
 type Props = {
-    photo?: TimelinePhoto;
-    next?: TimelinePhoto;
-    previous?: TimelinePhoto;
+    photo?: ViewerPhoto;
+    next?: ViewerPhoto;
+    previous?: ViewerPhoto;
     onNext?: () => void;
     onPrevious?: () => void;
     /** A tap on the photo (not a double tap): the viewer shows or hides its bars. */
@@ -404,7 +407,7 @@ export const PhotoStage = forwardRef<PhotoStageHandle, Props>(({ photo, next, pr
                         }}
                     >
                         <img ref={photoImgRef} key={photo.id} src={previewOverride ?? previewUrl(photo)} alt="" draggable={false} style={imgStyle} />
-                        {scale > ORIGINAL_SCALE && !previewOverride && (
+                        {scale > ORIGINAL_SCALE && !previewOverride && !photo.cardUrl && (
                             // The original loads on top of the preview; it stays hidden until it is there (and for formats a browser cannot show).
                             <img
                                 src={apiUrl(`photos/${photo.id}/image/full?v=${photo.sha256}`)}

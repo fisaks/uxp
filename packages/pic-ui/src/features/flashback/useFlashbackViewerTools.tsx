@@ -1,9 +1,12 @@
 import CropIcon from "@mui/icons-material/Crop";
+import BookmarkAddOutlinedIcon from "@mui/icons-material/BookmarkAddOutlined";
+import EditIcon from "@mui/icons-material/Edit";
 import PlaylistRemoveIcon from "@mui/icons-material/PlaylistRemove";
-import { Box, Button, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import { FlashbackFramingRequest, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
+import { Box, Button, TextField, useMediaQuery, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { FLASHBACK_CARD_TITLE_MAX, FlashbackCard, FlashbackFramingRequest, FlashbackItem, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { apiUrl } from "../../api/pic-urls";
 import { ViewerTools } from "../viewer/PhotoViewer";
 import { NO_FRAMING, canFrame, cutOf, isMovable } from "./framing";
 import { FramingOverlay } from "./FramingOverlay";
@@ -11,24 +14,112 @@ import { FramingOverlay } from "./FramingOverlay";
 const BAR_INSET = 72;
 const NUDGE = 0.01;
 
+/** Room kept under the card for the edit bar: one row on a wide screen, the two fields and the buttons on three on a phone. */
+const CARD_BAR_INSET = 90;
+const CARD_BAR_INSET_NARROW = 190;
+const DRAFT_DELAY_MS = 350;
+
+/** The card with the text typed so far, drawn by the server in the style of the Flashback: the picture the viewer shows while the text is edited. */
+const draftUrl = (itemId: number, title: string, subline: string): string => {
+    const query = new URLSearchParams({ title });
+    if (subline.trim()) query.set("subline", subline);
+    return apiUrl(`flashback/cards/${itemId}/draft/preview?${query.toString()}`);
+};
+
 const same = (a: FlashbackFramingRequest, b: FlashbackFramingRequest) => a.fit === b.fit && a.focusX === b.focusX && a.focusY === b.focusY;
 
 /**
- * What the viewer gets when it is opened from a Flashback: take the photo out (X), and framing (C): a faint 16:9 outline while stepping, and a mode
- * where the outline is dragged (or moved with the arrow keys) and Crop / Fit chosen, left with Done or Cancel.
+ * What the viewer gets when it is opened from a Flashback. On a photo: take it out (X), add a card in front of it (N), and framing (C): a faint
+ * 16:9 outline while stepping, and a mode where the outline is dragged (or moved with the arrow keys) and Crop / Fit chosen, left with Done or
+ * Cancel. On a card: edit its text (E or Enter) in a bar at the foot with the card itself as the live preview, add a card after it (N) and
+ * remove it (X).
  */
 export const useFlashbackViewerTools = ({
+    item,
     photo,
     framing,
+    editRequest,
     takeOut,
     saveFraming,
+    saveCard,
+    addCard,
+    onEditRequestHandled,
 }: {
+    /** The item shown: a photo or a card. */
+    item: FlashbackItem | undefined;
+    /** The photo of that item (undefined for a card). */
     photo: TimelinePhoto | undefined;
     framing: FlashbackPhotoFraming[];
-    takeOut: (photoId: number) => void;
+    /** The id of a card that has just been made: it opens in edit mode when it is the one shown. */
+    editRequest: number | null;
+    onEditRequestHandled: () => void;
+    takeOut: (item: FlashbackItem) => void;
     saveFraming: (photoId: number, request: FlashbackFramingRequest) => void;
+    saveCard: (itemId: number, card: FlashbackCard) => Promise<void>;
+    /** A card in front of a photo, after a card. */
+    addCard: (item: FlashbackItem) => void;
 }): ViewerTools => {
     const portalContainer = usePortalContainerRef();
+    const narrow = useMediaQuery("(max-width: 700px)");
+    const card = item?.kind === "card" ? item : undefined;
+    const [cardEditing, setCardEditing] = useState(false);
+    const [title, setTitle] = useState("");
+    const [subline, setSubline] = useState("");
+    const [draftText, setDraftText] = useState({ title: "", subline: "" });
+    const titleInput = useRef<HTMLInputElement>(null);
+    const startCard = () => {
+        if (!card) return;
+        setTitle(card.card.title);
+        setSubline(card.card.subline ?? "");
+        setDraftText({ title: card.card.title, subline: card.card.subline ?? "" });
+        setCardEditing(true);
+    };
+    // Another item: the edit ends without saving.
+    useEffect(() => setCardEditing(false), [item?.id]);
+    // A card that was just made opens in edit mode.
+    useEffect(() => {
+        if (card && editRequest === card.id) {
+            onEditRequestHandled();
+            startCard();
+        }
+        // startCard reads the card, which is the one in editRequest
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [card?.id, editRequest]);
+    // The text is selected when the mode starts (after a moment: the bar is not in the page before).
+    useEffect(() => {
+        if (!cardEditing) return;
+        const timer = setTimeout(() => titleInput.current?.select(), 50);
+        return () => clearTimeout(timer);
+    }, [cardEditing]);
+    // The picture follows the typing after a short pause.
+    useEffect(() => {
+        if (!cardEditing || !title.trim()) return;
+        const timer = setTimeout(() => setDraftText({ title, subline }), DRAFT_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [cardEditing, title, subline]);
+    const cardValid = title.trim().length > 0;
+    const cardChanged = !!card && (title.trim() !== card.card.title || subline.trim() !== (card.card.subline ?? ""));
+    const saveText = async () => {
+        if (card && cardChanged && cardValid) await saveCard(card.id, subline.trim() ? { title: title.trim(), subline: subline.trim() } : { title: title.trim() });
+    };
+    const finishCard = async (then?: () => void) => {
+        if (!cardValid) return;
+        await saveText();
+        setCardEditing(false);
+        then?.();
+    };
+    const cardKeys = (e: React.KeyboardEvent) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        void finishCard();
+    };
+    const fieldSx = {
+        flex: "1 1 220px", minWidth: 0,
+        "& .MuiInputBase-input": { color: "common.white" },
+        "& .MuiInputLabel-root": { color: "rgba(255,255,255,0.7)" },
+        "& .MuiOutlinedInput-notchedOutline": { borderColor: "rgba(255,255,255,0.4)" },
+    };
+
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState<FlashbackFramingRequest>(NO_FRAMING);
     // Another photo, or none: the mode ends without saving.
@@ -57,13 +148,104 @@ export const useFlashbackViewerTools = ({
         setDraft({ fit: false, focusX: next.x, focusY: next.y });
     };
 
+    if (card) {
+        return {
+            locked: cardEditing,
+            bottomInset: cardEditing ? (narrow ? CARD_BAR_INSET_NARROW : CARD_BAR_INSET) : 0,
+            previewOverride: cardEditing && draftText.title.trim() ? draftUrl(card.id, draftText.title, draftText.subline) : undefined,
+            help: ["Flashback card: e or Enter changes its text (Enter saves), n adds a card after it, x removes it"],
+            buttons: (
+                <>
+                    {(
+                        <TooltipIconButton tooltip={cardEditing ? "Done (Enter)" : "Edit the text (E)"} tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => (cardEditing ? void finishCard() : startCard())}>
+                            <EditIcon color={cardEditing ? "primary" : "inherit"} />
+                        </TooltipIconButton>
+                    )}
+                    {(
+                        <TooltipIconButton tooltip="Add a card after this one (N)" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => addCard(card)}>
+                            <BookmarkAddOutlinedIcon />
+                        </TooltipIconButton>
+                    )}
+                    <TooltipIconButton tooltip="Remove the card (X)" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => takeOut(card)}>
+                        <PlaylistRemoveIcon />
+                    </TooltipIconButton>
+                </>
+            ),
+            bar: cardEditing && (
+                <Box
+                    sx={{
+                        position: "absolute",
+                        bottom: 12,
+                        left: 0,
+                        right: 0,
+                        mx: "auto",
+                        width: "min(94%, 900px)",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 1.5,
+                        px: 2,
+                        py: 1,
+                        borderRadius: 2,
+                        bgcolor: "rgba(0,0,0,0.75)",
+                        color: "common.white",
+                    }}
+                >
+                    <TextField
+                        size="small"
+                        label="Title"
+                        value={title}
+                        inputRef={titleInput}
+                        onChange={(e) => setTitle(e.target.value)}
+                        onKeyDown={cardKeys}
+                        error={!cardValid}
+                        slotProps={{ htmlInput: { maxLength: FLASHBACK_CARD_TITLE_MAX } }}
+                        sx={fieldSx}
+                    />
+                    <TextField
+                        size="small"
+                        label="Subline (optional)"
+                        value={subline}
+                        onChange={(e) => setSubline(e.target.value)}
+                        onKeyDown={cardKeys}
+                        slotProps={{ htmlInput: { maxLength: FLASHBACK_CARD_TITLE_MAX } }}
+                        sx={fieldSx}
+                    />
+                    {/* The two buttons stay together, on the right, whatever the width. */}
+                    <Box sx={{ display: "flex", gap: 1, ml: "auto", flexShrink: 0 }}>
+                        <Button size="small" onClick={() => setCardEditing(false)}>
+                            Cancel
+                        </Button>
+                        <Button size="small" variant="contained" disabled={!cardValid} onClick={() => void finishCard()}>
+                            Done
+                        </Button>
+                    </Box>
+                </Box>
+            ),
+            onEscape: () => {
+                if (!cardEditing) return false;
+                setCardEditing(false);
+                return true;
+            },
+            onKeyDown: (e) => {
+                if (e.ctrlKey || e.metaKey || e.altKey || cardEditing) return false;
+                const key = e.key.toLowerCase();
+                if ((key === "e" || key === "enter") ) startCard();
+                else if (key === "n" ) addCard(card);
+                else if (key === "x") takeOut(card);
+                else return false;
+                return true;
+            },
+        };
+    }
+
     return {
         locked: editing,
         status: label ?? undefined,
         trashNote: "This moves the photo to the Trash, it is not the same as taking it out of the Flashback (X). In the Trash it stays out of the video; restoring it puts it back in the Flashback.",
         bottomInset: editing ? BAR_INSET : 0,
         help: [
-            "Flashback: x takes the photo out of the Flashback (Undo shows), c frames it: drag the outline to choose what the 16:9 video keeps, or Fit whole photo",
+            "Flashback: x takes the photo out of the Flashback (Undo shows), n adds a card in front of it, c frames it: drag the outline to choose what the 16:9 video keeps, or Fit whole photo",
         ],
         buttons: photo && (
             <>
@@ -82,11 +264,16 @@ export const useFlashbackViewerTools = ({
                         <CropIcon color={editing || label ? "primary" : "inherit"} />
                     </TooltipIconButton>
                 )}
+                {item && (
+                    <TooltipIconButton tooltip="Add a card in front of this photo (N)" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => addCard(item)}>
+                        <BookmarkAddOutlinedIcon />
+                    </TooltipIconButton>
+                )}
                 <TooltipIconButton
                     tooltip="Take out of the Flashback (X)"
                     tooltipPortal={portalContainer}
                     sx={{ color: "common.white" }}
-                    onClick={() => takeOut(photo.id)}
+                    onClick={() => item && takeOut(item)}
                 >
                     <PlaylistRemoveIcon />
                 </TooltipIconButton>
@@ -172,7 +359,8 @@ export const useFlashbackViewerTools = ({
                 return true;
             }
             if (key === "c" && framable) start();
-            else if (key === "x") takeOut(photo.id);
+            else if (key === "x" && item) takeOut(item);
+            else if (key === "n" && item) addCard(item);
             else return false;
             return true;
         },

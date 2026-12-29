@@ -28,7 +28,7 @@ import { RedEyeStrength, TimelineDay, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { PhotoStage, PhotoStageHandle } from "./PhotoStage";
+import { PhotoStage, ViewerPhoto, PhotoStageHandle } from "./PhotoStage";
 import { Slideshow } from "../slideshow/Slideshow";
 import { useTimelineSlideshow } from "../slideshow/useTimelineSlideshow";
 import { useRotate } from "../selection/useRotate";
@@ -77,6 +77,8 @@ export type ViewerTools = {
     bar?: React.ReactNode;
     /** A tool mode has the photo: swipe, zoom and taps are off and the bars stay. */
     locked?: boolean;
+    /** A picture shown instead of the current one (the card being edited, drawn with the text typed so far). */
+    previewOverride?: string;
     /** Pixels kept free at the foot of the photo (for `bar`). */
     bottomInset?: number;
     /** Every key (except Esc) first; true when the tool used it. Not called with a menu or picker open. */
@@ -518,7 +520,7 @@ export const ListPhotoViewer = ({
 }: {
     /** Name of what is being stepped through (the album, the tag, the Flashback): shown next to the counter where there is room. */
     title?: string;
-    photos: TimelinePhoto[];
+    photos: ViewerPhoto[];
     index: number;
     onChange: (index: number) => void;
     onClose: () => void;
@@ -670,7 +672,7 @@ const useViewerRoute = (photoId: number | undefined, onClose: () => void) => {
 };
 
 const ViewerFrame = ({
-    photo,
+    photo: shown,
     next,
     previous,
     onNext,
@@ -684,9 +686,9 @@ const ViewerFrame = ({
     /** "3 / 105": where this photo is in the list being stepped through (not for the timeline, which goes by day). */
     counter?: { index: number; total: number; title?: string };
     tools?: ViewerTools;
-    photo?: TimelinePhoto;
-    next?: TimelinePhoto;
-    previous?: TimelinePhoto;
+    photo?: ViewerPhoto;
+    next?: ViewerPhoto;
+    previous?: ViewerPhoto;
     onNext?: () => void;
     onPrevious?: () => void;
     onClose: () => void;
@@ -696,6 +698,10 @@ const ViewerFrame = ({
     onSlideshow?: () => void;
 }) => {
     const portalContainer = usePortalContainerRef();
+    // A card (a picture drawn for a Flashback) is shown like a photo but is not one: `photo` is what the photo features work on, and is
+    // undefined for a card, so none of them show. The page's tools (`tools`) still do.
+    const isCard = !!shown?.cardUrl;
+    const photo = isCard ? undefined : shown;
     // The open panel is in the URL (`?info=1`) so it comes back with the photo, also after a visit to a tag page.
     const [viewerParams, setViewerParams] = useSearchParams();
     const showInfo = viewerParams.has("info");
@@ -827,7 +833,7 @@ const ViewerFrame = ({
         }
         setAdjustPreview(undefined);
     };
-    const stagePhoto = photo && adjustVersion ? { ...photo, sha256: adjustVersion } : photo;
+    const stagePhoto = photo && adjustVersion ? { ...photo, sha256: adjustVersion } : shown;
     const startAdjust = (on: boolean) => {
         if (on) setRedEyeMode(false);
         setAdjustMode(on);
@@ -936,7 +942,7 @@ const ViewerFrame = ({
                     // Showing the bars goes through the activity count, so the hide timer starts over.
                     // A finger down counts as activity and shows the bars, so the tap goes by how they were before it.
                     onPick={redEyeMode ? pickRedEye : undefined}
-                    previewOverride={adjustMode ? adjustPreview : undefined}
+                    previewOverride={adjustMode ? adjustPreview : tools?.previewOverride}
                     bottomInset={adjustMode && !hasMouse ? ADJUST_PANEL_HEIGHT : (tools?.bottomInset ?? 0)}
                     overlay={tools?.overlay}
                     locked={tools?.locked}
@@ -966,7 +972,7 @@ const ViewerFrame = ({
                         }}
                     >
                         {counter.index + 1} / {counter.total}
-                        {tools?.status && photo && !inTrash ? ` · ${tools.status}` : ""}
+                        {tools?.status && shown && !inTrash ? ` · ${tools.status}` : ""}
                     </Typography>
                 )}
                 <Box
@@ -1006,19 +1012,21 @@ const ViewerFrame = ({
                         </Typography>
                     )}
                     <Box sx={{ flex: 1 }} />
-                    {photo && !inTrash && tools?.buttons}
+                    {shown && !inTrash && tools?.buttons}
                     {photo && !inTrash && <FavoriteButton photoId={photo.id} keyRef={favoriteKey} />}
                     {photo && !inTrash && <TagButton photoId={photo.id} onHold={setPickerOpen} keyRef={tagKey} />}
                     {photo && !inTrash && <AlbumButton photoId={photo.id} onHold={setPickerOpen} keyRef={albumKey} />}
                     {photo && !inTrash && <DeleteButton photoId={photo.id} keyRef={deleteKey} note={tools?.trashNote} />}
-                    <TooltipIconButton
-                        tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
-                        tooltipPortal={portalContainer}
-                        sx={{ color: "common.white" }}
-                        onClick={() => setShowInfo((v) => !v)}
-                    >
-                        <InfoOutlinedIcon color={showInfo ? "primary" : "inherit"} />
-                    </TooltipIconButton>
+                    {!isCard && (
+                        <TooltipIconButton
+                            tooltip={showInfo ? "Hide information (i)" : "Information (i)"}
+                            tooltipPortal={portalContainer}
+                            sx={{ color: "common.white" }}
+                            onClick={() => setShowInfo((v) => !v)}
+                        >
+                            <InfoOutlinedIcon color={showInfo ? "primary" : "inherit"} />
+                        </TooltipIconButton>
+                    )}
                     <TooltipIconButton
                         tooltip="More"
                         tooltipPortal={portalContainer}
@@ -1245,7 +1253,7 @@ const ViewerFrame = ({
                         </Button>
                     </Box>
                 )}
-                {photo && !inTrash && tools?.bar}
+                {shown && !inTrash && tools?.bar}
                 {photo && adjustMode && (
                     <AdjustPanel key={photo.id} photoId={photo.id} saved={info?.adjust ?? null} onPreview={setAdjustPreview} onSaved={onAdjustSaved} onDone={() => setAdjustMode(false)} />
                 )}

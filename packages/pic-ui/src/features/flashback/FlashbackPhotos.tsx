@@ -2,18 +2,21 @@ import CloseIcon from "@mui/icons-material/Close";
 import RemoveCircleOutlineIcon from "@mui/icons-material/RemoveCircleOutline";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import VerticalAlignTopIcon from "@mui/icons-material/VerticalAlignTop";
+import AddIcon from "@mui/icons-material/Add";
+import BookmarkAddOutlinedIcon from "@mui/icons-material/BookmarkAddOutlined";
 import TitleIcon from "@mui/icons-material/Title";
 import { Box } from "@mui/material";
 import { FlashbackDetail, FlashbackFramingRequest, FlashbackItem, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { BarAction, SelectionActionBar } from "../selection/SelectionActionBar";
 import { Selection } from "../selection/useSelection";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
+import { ViewerPhoto } from "../viewer/PhotoStage";
 import { useSetFlashbackFramingMutation } from "./flashback.api";
-import { useFlashbackItemActions } from "./useFlashbackItemActions";
+import { isChapterSelection, useFlashbackItemActions } from "./useFlashbackItemActions";
 import { useFlashbackViewerTools } from "./useFlashbackViewerTools";
 import { SortableItems } from "./SortableItems";
 
@@ -32,6 +35,30 @@ const withSelected = (before: number[], next: number[], moved: number, selected:
     return [...rest.slice(0, at), ...block, ...rest.slice(at + 1)];
 };
 
+/** A strip over the gap beside a tile: hovering it shows a "+", which makes a card right there. */
+const GapAdd = ({ side, onAdd }: { side: "left" | "right"; onAdd: () => void }) => {
+    const portalContainer = usePortalContainerRef();
+    return (
+        <Box
+            className="gap"
+            sx={{ position: "absolute", [side]: -8, top: 0, bottom: 0, width: 12, zIndex: 2, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0, transition: "opacity 0.1s" }}
+        >
+            <TooltipIconButton
+                size="small"
+                tooltip="Add a card here"
+                tooltipPortal={portalContainer}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onAdd();
+                }}
+                sx={{ p: 0.25, color: "primary.contrastText", bgcolor: "primary.main", boxShadow: 2, "&:hover": { bgcolor: "primary.dark" } }}
+            >
+                <AddIcon fontSize="small" />
+            </TooltipIconButton>
+        </Box>
+    );
+};
+
 /** The photos and cards of the project in video order: drag one to move it, the cross takes it out, a click opens a photo in the viewer (zoom, the original). */
 export const FlashbackPhotos = ({
     detail,
@@ -40,21 +67,30 @@ export const FlashbackPhotos = ({
     onView,
     selection,
     title,
+    gapAdd,
 }: {
+    /** The "+" between tiles (it shows on hover, so a computer only). */
+    gapAdd: boolean;
     /** The name of the Flashback, shown in the viewer. */
     title?: string;
     /** Which items are selected (the page owns it: the header has the button that starts selecting). */
     selection: Selection;
     detail: FlashbackDetail;
     actions: ReturnType<typeof useFlashbackItemActions>;
-    /** The index (among the photos) of the photo open in the viewer, if any (the page leaves its own keys alone then). */
+    /** The index (among the items) of the photo or card open in the viewer, if any (the page leaves its own keys alone then). */
     viewing: number | null;
     onView: (index: number | null) => void;
 }) => {
     const { photos, items, framing } = detail;
     const [setFraming] = useSetFlashbackFramingMutation();
     const photoById = new Map(photos.map((p) => [p.id, p]));
-    const photoIndexOf = (photoId: number) => photos.findIndex((p) => p.id === photoId);
+    const itemIndexOf = (itemId: number) => items.findIndex((i) => i.id === itemId);
+    /** What the viewer steps through: the photos and the cards in video order. A card is a picture with its own URL (and a negative id, so it cannot be taken for a photo). */
+    const viewerList: ViewerPhoto[] = items.map((i) =>
+        i.kind === "photo"
+            ? (photoById.get(i.photoId) as ViewerPhoto)
+            : { id: -i.id, sha256: i.version, width: 1920, height: 1080, takenAt: "", cardUrl: apiUrl(`flashback/cards/${i.id}/image/preview?v=${i.version}`) }
+    );
     const framingOf = (photoId: number) => framing.find((f) => f.photoId === photoId);
     /** Saves the framing of a photo; Undo puts the one it had back. */
     const saveFraming = async (photoId: number, request: FlashbackFramingRequest) => {
@@ -94,15 +130,48 @@ export const FlashbackPhotos = ({
             cards === picked.length ? `${cards} cards removed` : cards ? `${picked.length - cards} photos and ${cards} cards taken out` : `${picked.length} photos taken out`
         );
     };
+    /** A card just made: the viewer opens on it, in edit mode, as soon as the list has it. */
+    const [openCard, setOpenCard] = useState<number | null>(null);
+    const [editRequest, setEditRequest] = useState<number | null>(null);
+    useEffect(() => {
+        if (openCard === null) return;
+        const at = itemIndexOf(openCard);
+        if (at < 0) return;
+        setOpenCard(null);
+        setEditRequest(openCard);
+        onView(at);
+        // itemIndexOf reads `items`
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openCard, items]);
+    /** A card in the gap in front of an item, then it opens in the viewer. */
+    const addCardBefore = async (itemId: number) => {
+        const id = await actions.addCardBefore(itemId);
+        if (id > 0) setOpenCard(id);
+    };
+    const addCardAfter = async (itemId: number) => {
+        const id = await actions.addCardAfter(itemId);
+        if (id > 0) setOpenCard(id);
+    };
+    const makeChapter = async () => {
+        const id = await actions.makeChapter(selection.ids);
+        if (id > 0) {
+            selection.clear();
+            setOpenCard(id);
+        }
+    };
+    const chapterReady = isChapterSelection(items, selection.ids);
     const closeViewer = useCallback(() => onView(null), [onView]);
+    const current = viewing === null ? undefined : items[viewing];
     const tools = useFlashbackViewerTools({
-        photo: viewing === null ? undefined : photos[viewing],
+        item: current,
+        photo: current?.kind === "photo" ? photoById.get(current.photoId) : undefined,
         framing,
-        takeOut: (photoId) => {
-            const item = items.find((i) => i.kind === "photo" && i.photoId === photoId);
-            if (item) void takeOut(item);
-        },
+        editRequest,
+        onEditRequestHandled: () => setEditRequest(null),
+        takeOut: (item) => void takeOut(item),
         saveFraming: (photoId, request) => void saveFraming(photoId, request),
+        saveCard: (itemId, card) => actions.editCard(itemId, card),
+        addCard: (item) => void (item.kind === "card" ? actions.addCardAfter(item.id) : actions.addCardBefore(item.id)).then((id) => id > 0 && setOpenCard(id)),
     });
     return (
         <>
@@ -119,7 +188,7 @@ export const FlashbackPhotos = ({
                     selection.ids.size > 1 && selection.ids.has(Number(key)) ? items.filter((p) => selection.ids.has(p.id)).map((p) => String(p.id)) : []
                 }
                 onItemKey={(e, p) => {
-                    if (e.key === "Enter") (selection.active ? selection.toggle(p.id) : p.kind === "photo" && onView(photoIndexOf(p.photoId)));
+                    if (e.key === "Enter") (selection.active ? selection.toggle(p.id) : onView(itemIndexOf(p.id)));
                     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
                         e.preventDefault(); // the browser would bookmark the page
                         void takeOut(p);
@@ -130,13 +199,14 @@ export const FlashbackPhotos = ({
                     <Box
                         onClick={(e) => {
                             if (selection.active) (e.shiftKey ? selection.selectRange : selection.toggle)(p.id);
-                            else if (p.kind === "photo") onView(photoIndexOf(p.photoId));
+                            else onView(itemIndexOf(p.id));
                         }}
                         sx={{
                             position: "relative",
                             width: SIZE,
                             height: SIZE,
                             "&:hover .remove, &:hover .check": { opacity: 1 },
+                            "& .gap:hover, & .gap:focus-within": { opacity: 1 },
                             "@media (hover: none)": { "& .remove": { opacity: selection.active ? 0 : 1 }, "& .check": { opacity: 1 } },
                         }}
                     >
@@ -177,6 +247,13 @@ export const FlashbackPhotos = ({
                         >
                             {i + 1}
                         </Box>
+                        {gapAdd && !selection.active && (
+                            <>
+                                <GapAdd side="left" onAdd={() => void addCardBefore(p.id)} />
+                                {/* After the last item too: a card at the very end. */}
+                                {i === items.length - 1 && <GapAdd side="right" onAdd={() => void addCardAfter(p.id)} />}
+                            </>
+                        )}
                         <Box
                             className="check"
                             onClick={(e) => {
@@ -241,13 +318,14 @@ export const FlashbackPhotos = ({
                             <>
                                 <BarAction label="To start" icon={<VerticalAlignTopIcon />} disabled={!selection.ids.size} onClick={() => void moveSelected("start")} />
                                 <BarAction label="To end" icon={<VerticalAlignBottomIcon />} disabled={!selection.ids.size} onClick={() => void moveSelected("end")} />
+                                {chapterReady && <BarAction label="Make chapter" icon={<BookmarkAddOutlinedIcon />} onClick={() => void makeChapter()} />}
                                 <BarAction label="Take out" icon={<RemoveCircleOutlineIcon />} color="error" disabled={!selection.ids.size} onClick={takeOutSelected} />
                             </>
                         ),
                     }}
                 />
             )}
-            {viewing !== null && <ListPhotoViewer photos={photos} index={viewing} onChange={onView} onClose={closeViewer} tools={tools} title={title} />}
+            {viewing !== null && <ListPhotoViewer photos={viewerList} index={viewing} onChange={onView} onClose={closeViewer} tools={tools} title={title} />}
         </>
     );
 };
