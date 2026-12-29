@@ -11,6 +11,14 @@ export type FlashbackPhotoFraming = { photoId: number; fit: boolean; focusX: num
 
 export type FlashbackFramingRequest = { fit: boolean; focusX: number | null; focusY: number | null };
 
+/** Text over a photo in the video (the look comes from the Flashback's style). Only photos with a caption are listed. */
+export type FlashbackPhotoCaption = { photoId: number; text: string };
+
+/** An empty text takes the caption away. */
+export type FlashbackCaptionRequest = { text: string };
+
+export const FLASHBACK_CAPTION_MAX = 300;
+
 /** The text of a card (a title card in the video). The look comes from the Flashback's style. */
 export type FlashbackCard = { title: string; subline?: string };
 
@@ -106,6 +114,8 @@ export type FlashbackDetail = {
     style: FlashbackStyleId | null;
     /** The photos that are not framed the usual way (cropped around the centre); the others are not listed. */
     framing: FlashbackPhotoFraming[];
+    /** The photos that have text over them; the others are not listed. */
+    captions: FlashbackPhotoCaption[];
     trashedCount: number;
     songs: FlashbackSong[];
     timing: FlashbackTiming;

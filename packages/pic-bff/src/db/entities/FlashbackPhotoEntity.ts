@@ -49,4 +49,8 @@ export class FlashbackPhotoEntity {
 
     @Column({ type: "double", nullable: true })
     focusY!: number | null;
+
+    /** Text over the photo in the video; null = none. Only on photos. */
+    @Column({ type: "varchar", length: 300, nullable: true })
+    caption!: string | null;
 }

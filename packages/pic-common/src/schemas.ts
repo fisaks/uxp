@@ -23,6 +23,8 @@ import {
     FlashbackWorkbenchQuery,
     FlashbackPhotoOrderRequest,
     FlashbackFramingRequest,
+    FlashbackCaptionRequest,
+    FLASHBACK_CAPTION_MAX,
     FlashbackPhotoParams,
     FlashbackNameRequest,
     FlashbackCreateRequest,
@@ -394,6 +396,21 @@ export const FlashbackFramingSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<FlashbackFramingRequest, undefined, FlashbackPhotoParams>;
+
+export const FlashbackCaptionSchema = {
+    params: {
+        type: "object",
+        properties: { photoId: { type: "integer", minimum: 1 } },
+        required: ["photoId"],
+        additionalProperties: false,
+    },
+    body: {
+        type: "object",
+        properties: { text: { type: "string", maxLength: FLASHBACK_CAPTION_MAX } },
+        required: ["text"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<FlashbackCaptionRequest, undefined, FlashbackPhotoParams>;
 
 export const FlashbackPhotoOrderSchema = {
     body: {

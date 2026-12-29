@@ -38,6 +38,8 @@ import {
     FlashbackMusicTrack,
     FlashbackWorkbenchQuery,
     FlashbackWorkbenchSchema,
+    FlashbackCaptionRequest,
+    FlashbackCaptionSchema,
     FlashbackFramingRequest,
     FlashbackFramingSchema,
     FlashbackPhotoOrderRequest,
@@ -197,6 +199,12 @@ export class FlashbackController {
     @UseQueryRunner({ transactional: true })
     async setFraming(req: FastifyRequest<{ Params: FlashbackPhotoParams; Body: FlashbackFramingRequest }>): Promise<void> {
         await flashbackService.setFraming(userOf(req), req.params.photoId, req.body);
+    }
+
+    @Route("put", "/flashback/workbench/photos/:photoId/caption", { authenticate: true, schema: FlashbackCaptionSchema })
+    @UseQueryRunner({ transactional: true })
+    async setCaption(req: FastifyRequest<{ Params: FlashbackPhotoParams; Body: FlashbackCaptionRequest }>): Promise<void> {
+        await flashbackService.setCaption(userOf(req), req.params.photoId, req.body);
     }
 
     /** Several at once: one request instead of one per photo. */

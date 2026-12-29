@@ -59,6 +59,11 @@ export const flashbackApi = picApi.injectEndpoints({
             query: ({ photoId, ...data }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/framing`), method: "PUT", data }),
             invalidatesTags: ["Flashback"],
         }),
+        /** An empty text takes the text over the photo away. */
+        setFlashbackCaption: builder.mutation<void, { photoId: number; text: string }>({
+            query: ({ photoId, text }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/caption`), method: "PUT", data: { text } }),
+            invalidatesTags: ["Flashback"],
+        }),
         /** The new order shows at once; the server answer replaces it. */
         orderFlashbackPhotos: builder.mutation<FlashbackDetail, number[]>({
             query: (photoIds) => ({ url: apiUrl(`${WORKBENCH}/photos/order`), method: "PUT", data: { photoIds } }),
@@ -205,6 +210,7 @@ export const {
     useRemoveFlashbackPhotosMutation,
     useOrderFlashbackPhotosMutation,
     useSetFlashbackFramingMutation,
+    useSetFlashbackCaptionMutation,
     useOrderFlashbackItemsMutation,
     useAddFlashbackCardsMutation,
     useAddFlashbackChapterCardsMutation,

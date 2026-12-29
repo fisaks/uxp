@@ -5,7 +5,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Update
 
 /** What a preview was made from, which "Undo changes" puts back. The resolution is not in it: a draft has one size, so changing the resolution does not make a preview out of date. */
 export type FlashbackSnapshotItem =
-    | { photoId: number; fit: boolean; focusX: number | null; focusY: number | null }
+    | { photoId: number; fit: boolean; focusX: number | null; focusY: number | null; caption?: string | null }
     | { card: FlashbackCard };
 
 export type FlashbackPreviewSnapshot = {

@@ -5,7 +5,7 @@ export type HashInput = {
     mode: FlashbackRenderMode;
     /** Photos (id and image version: file hash plus the look) and cards in video order. */
     items: (
-        | { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null } }
+        | { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null }; caption?: string }
         | { card: FlashbackCard }
     )[];
     /** The look of the cards; null or left out = the default. Only counts when there are cards. */
@@ -19,13 +19,16 @@ export type HashInput = {
 /** What a video was made from: when it differs from the project now, the video is out of date. A draft has one size, so the resolution is not part of its hash. */
 export const settingsHash = (input: HashInput): string => {
     const parts = {
-        // Framing only when it is not the usual one, and cards only when there are some, so videos made before they existed stay up to date.
+        // Framing only when it is not the usual one, a caption only when there is one, and cards only when there are some, so videos made before they existed stay up to date.
         photos: input.items.map((p) =>
             "card" in p
                 ? ["card", p.card.title, p.card.subline ?? null]
-                : p.framing
-                  ? [p.id, p.version, p.framing.fit, p.framing.focusX, p.framing.focusY]
-                  : [p.id, p.version]
+                : [
+                      p.id,
+                      p.version,
+                      ...(p.framing ? [p.framing.fit, p.framing.focusX, p.framing.focusY] : []),
+                      ...(p.caption ? [{ caption: p.caption }] : []),
+                  ]
         ),
         songs: input.songs.map((s) => [s.source, s.id, s.durationSec, s.gainDb ?? 0]),
         slotSec: input.slotSec,

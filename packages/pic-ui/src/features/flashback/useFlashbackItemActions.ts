@@ -1,4 +1,4 @@
-import { FlashbackCard, FlashbackDetail, FlashbackItem, FlashbackPhotoFraming } from "@pic/common";
+import { FlashbackCard, FlashbackDetail, FlashbackItem, FlashbackPhotoCaption, FlashbackPhotoFraming } from "@pic/common";
 import { getUxpLocale, getUxpWindow } from "@uxp/ui-lib";
 import { useCallback } from "react";
 import { useUndo } from "../../common/UndoProvider";
@@ -13,6 +13,7 @@ import {
     useRemoveFlashbackPhotosMutation,
     useSuggestFlashbackCardMutation,
     useUpdateFlashbackCardMutation,
+    useSetFlashbackCaptionMutation,
     useSetFlashbackFramingMutation,
 } from "./flashback.api";
 
@@ -59,6 +60,7 @@ const FALLBACK_TITLE = "Title";
 
 const NONE: FlashbackItem[] = [];
 const NO_FRAMING_LIST: FlashbackPhotoFraming[] = [];
+const NO_CAPTIONS: FlashbackPhotoCaption[] = [];
 const NO_PHOTOS: FlashbackDetail["photos"] = [];
 
 /**
@@ -77,13 +79,15 @@ export const useFlashbackItemActions = (detail: FlashbackDetail | undefined) => 
     const [suggest] = useSuggestFlashbackCardMutation();
     const [updateCard] = useUpdateFlashbackCardMutation();
     const [setFraming] = useSetFlashbackFramingMutation();
+    const [setCaption] = useSetFlashbackCaptionMutation();
     const items = detail?.items ?? NONE;
     const framing = detail?.framing ?? NO_FRAMING_LIST;
+    const captions = detail?.captions ?? NO_CAPTIONS;
     const photos = detail?.photos ?? NO_PHOTOS;
 
     /** Puts items taken out back where they were: the photos and cards are added again (at the end), then everything is put in the old order. */
     const restore = useCallback(
-        async (before: FlashbackItem[], gone: FlashbackItem[], framed: FlashbackPhotoFraming[]) => {
+        async (before: FlashbackItem[], gone: FlashbackItem[], framed: FlashbackPhotoFraming[], captioned: FlashbackPhotoCaption[]) => {
             const goneIds = new Set(gone.map((i) => i.id));
             const photoIds = gone.flatMap((i) => (i.kind === "photo" ? [i.photoId] : []));
             const cards = gone.flatMap((i) => (i.kind === "card" ? [i] : []));
@@ -101,8 +105,9 @@ export const useFlashbackItemActions = (detail: FlashbackDetail | undefined) => 
             const known = new Set(ids);
             await orderItems([...ids, ...fresh.items.map((i) => i.id).filter((id) => !known.has(id))]).unwrap();
             for (const f of framed) await setFraming({ photoId: f.photoId, fit: f.fit, focusX: f.focusX, focusY: f.focusY }).unwrap();
+            for (const c of captioned) await setCaption(c).unwrap();
         },
-        [addPhotos, addCards, dispatch, orderItems, setFraming]
+        [addPhotos, addCards, dispatch, orderItems, setFraming, setCaption]
     );
 
     /** Takes photos and cards out of the Flashback (a card is deleted, a photo only leaves the list). */
@@ -114,11 +119,12 @@ export const useFlashbackItemActions = (detail: FlashbackDetail | undefined) => 
             const photoIds = gone.flatMap((i) => (i.kind === "photo" ? [i.photoId] : []));
             const cardIds = gone.filter((i) => i.kind === "card").map((i) => i.id);
             const framed = framing.filter((f) => photoIds.includes(f.photoId));
+            const captioned = captions.filter((c) => photoIds.includes(c.photoId));
             if (photoIds.length) await removePhotos(photoIds).unwrap();
             if (cardIds.length) await removeCards(cardIds).unwrap();
-            showUndo(message, () => restore(before, gone, framed));
+            showUndo(message, () => restore(before, gone, framed, captioned));
         },
-        [items, framing, removePhotos, removeCards, restore, showUndo]
+        [items, framing, captions, removePhotos, removeCards, restore, showUndo]
     );
 
     /** A new order of the items; Undo puts the old one back. */
