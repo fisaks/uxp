@@ -143,9 +143,8 @@ export const captionOverlayPlace = (position: FlashbackCaptionPosition): { x: st
 };
 
 /** Where the block (w x h) goes in a W x H frame, in pixels: the same place as `captionOverlayPlace`. */
-export const captionCorner = (position: FlashbackCaptionPosition, W: number, H: number, w: number, h: number): { left: number; top: number } => {
+export const captionCorner = (position: FlashbackCaptionPosition, W: number, H: number, w: number, h: number, m = H * CAPTION_MARGIN): { left: number; top: number } => {
     const { h: horizontal, v: vertical } = placeOf(position);
-    const m = H * CAPTION_MARGIN;
     return {
         left: Math.max(0, Math.round(horizontal === "left" ? m : horizontal === "right" ? W - w - m : (W - w) / 2)),
         top: Math.max(0, Math.round(vertical === "top" ? m : vertical === "bottom" ? H - h - m : (H - h) / 2)),
@@ -164,10 +163,10 @@ const isLight = (hex: string): boolean => {
  * the colour are the style's. `H` is the frame height the video is made at; the block is placed by the render plan (see `captionOverlayPlace`).
  * Lines are aligned to the side the text sits on (left, centre, right).
  */
-export const drawCaptionText = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition): Promise<{ input: Buffer; width: number; height: number }> => {
+export const drawCaptionText = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition, boxW = W): Promise<{ input: Buffer; width: number; height: number }> => {
     const font = FONTS[look.titleFont];
     const px = H * CAPTION_SIZE * (font.script ? SCRIPT_FACTOR : 1);
-    const maxWidth = W * CAPTION_MAX_WIDTH;
+    const maxWidth = boxW * CAPTION_MAX_WIDTH;
     const align = placeOf(position).h === "left" ? "left" : placeOf(position).h === "right" ? "right" : "centre";
     const front = await textImage(text, look.titleFont, px, look.colour, maxWidth, align);
     const outlineColour = isLight(look.colour) ? "#000000" : "#ffffff";
@@ -190,10 +189,20 @@ export const drawCaptionText = async (W: number, H: number, text: string, look: 
 };
 
 /** The caption as the video has it, on a transparent W x H canvas (what the viewer lays over the 16:9 area while the text is typed). */
-export const drawCaptionPreview = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition): Promise<Buffer> => {
-    const block = await drawCaptionText(W, H, text, look, position);
+export const drawCaptionPreview = async (
+    W: number,
+    H: number,
+    text: string,
+    look: TextLook,
+    position: FlashbackCaptionPosition,
+    /** Only this part of the frame (fractions) can be seen, as when a portrait photo fills a phone: the text goes inside it, wrapped to its width. */
+    visible?: { x: number; y: number; w: number; h: number }
+): Promise<Buffer> => {
+    const box = visible ? { x: visible.x * W, y: visible.y * H, w: visible.w * W, h: visible.h * H } : { x: 0, y: 0, w: W, h: H };
+    const block = await drawCaptionText(W, H, text, look, position, box.w);
+    const corner = captionCorner(position, box.w, box.h, block.width, block.height, H * CAPTION_MARGIN);
     return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-        .composite([{ input: block.input, ...captionCorner(position, W, H, block.width, block.height) }])
+        .composite([{ input: block.input, left: Math.round(box.x) + corner.left, top: Math.round(box.y) + corner.top }])
         .png()
         .toBuffer();
 };

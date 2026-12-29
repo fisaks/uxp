@@ -195,7 +195,9 @@ export class FlashbackController {
     @UseQueryRunner()
     async getCaptionPreview(req: FastifyRequest<{ Querystring: FlashbackCaptionPreviewQuery }>, reply: FastifyReply) {
         const style = await flashbackService.workbenchStyle(userOf(req));
-        const image = await drawCaptionPreview(960, 540, req.query.text.trim(), STYLE_LOOKS[style ?? DEFAULT_STYLE].text, req.query.position);
+        const { wx, wy, ww, wh } = req.query;
+        const visible = wx !== undefined && wy !== undefined && ww !== undefined && wh !== undefined ? { x: wx, y: wy, w: ww, h: wh } : undefined;
+        const image = await drawCaptionPreview(960, 540, req.query.text.trim(), STYLE_LOOKS[style ?? DEFAULT_STYLE].text, req.query.position, visible);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/png");
         return reply.send(image);
     }

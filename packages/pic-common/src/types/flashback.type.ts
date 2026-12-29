@@ -40,7 +40,7 @@ export type FlashbackCaptionRequest = FlashbackCaption;
 export const FLASHBACK_CAPTION_MAX = 300;
 
 /** The text typed so far, for the live preview of a caption. */
-export type FlashbackCaptionPreviewQuery = { text: string; position: FlashbackCaptionPosition; /** The style, only so that the browser asks again when it changes. */ v?: string };
+export type FlashbackCaptionPreviewQuery = { text: string; position: FlashbackCaptionPosition; /** The part of the frame that can be seen, as fractions of it (the text is then drawn inside it); left out = all of it. */ wx?: number; wy?: number; ww?: number; wh?: number; /** The style, only so that the browser asks again when it changes. */ v?: string };
 
 /** The text of a card (a title card in the video). The look comes from the Flashback's style. */
 export type FlashbackCard = { title: string; subline?: string };

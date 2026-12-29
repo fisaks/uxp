@@ -116,6 +116,8 @@ offered as the starting text. A photo with text has a small subtitles icon on it
   for a short time always keeps its text for the whole slot.
 - All texts of a Flashback look the same (the style); the size and the distance to the edge are fixed. Only the place
   is chosen per photo.
+- A portrait photo, or a photo shown whole, is narrower than the video's frame, so on a phone part of the frame is off the
+  screen. The viewer then shows the text inside the part that can be seen; the video always has it in the frame.
 - Changing the text, its place or the style makes the preview and the video out of date.
 
 ### Preview and Render

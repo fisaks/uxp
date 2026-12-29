@@ -12,6 +12,7 @@ import { apiUrl } from "../../api/pic-urls";
 import { ViewerTools } from "../viewer/PhotoViewer";
 import { useGetPhotoInfoQuery } from "../timeline/timeline.api";
 import { NO_FRAMING, canFrame, cutOf, isMovable } from "./framing";
+import { CaptionPreview } from "./CaptionPreview";
 import { FramingOverlay } from "./FramingOverlay";
 
 const BAR_INSET = 72;
@@ -28,10 +29,6 @@ const draftUrl = (itemId: number, title: string, subline: string): string => {
     if (subline.trim()) query.set("subline", subline);
     return apiUrl(`flashback/cards/${itemId}/draft/preview?${query.toString()}`);
 };
-
-/** The caption as the server draws it (transparent, 16:9, in the style of the Flashback): what the viewer lays over the video's area while the text is typed. */
-const captionPreviewUrl = (text: string, position: FlashbackCaptionPosition, style: string): string =>
-    apiUrl(`flashback/workbench/caption-preview?${new URLSearchParams({ text, position, v: style }).toString()}`);
 
 /** Where the video's 16:9 frame is, as fractions of the shown photo (it can reach outside the photo: a portrait or a whole photo stands on a blurred background). */
 const frameOf = (photo: TimelinePhoto, framing: FlashbackFramingRequest) => {
@@ -357,19 +354,7 @@ export const useFlashbackViewerTools = ({
                         onChange={(focusX, focusY) => setDraft((d) => ({ ...d, fit: false, focusX, focusY }))}
                     />
                 )}
-                {shownCaption && (
-                    <Box
-                        component="img"
-                        src={captionPreviewUrl(shownCaption, shownPosition, style ?? "")}
-                        alt=""
-                        draggable={false}
-                        sx={{
-                            position: "absolute",
-                            pointerEvents: "none",
-                            ...Object.fromEntries(Object.entries(frameOf(photo, shown)).map(([k, v]) => [k, `${v * 100}%`])),
-                        }}
-                    />
-                )}
+                {shownCaption && <CaptionPreview frame={frameOf(photo, shown)} text={shownCaption} position={shownPosition} style={style ?? ""} />}
             </>
         ),
         bar: photo && captionEditing ? (
