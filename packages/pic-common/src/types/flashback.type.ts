@@ -170,6 +170,34 @@ export type AddFlashbackCardsRequest = { cards: AddFlashbackCardRequest[] };
 export type AddFlashbackCardsResult = { itemIds: number[] };
 
 export type RemoveFlashbackCardsRequest = { itemIds: number[] };
+
+/**
+ * "Add chapter cards": chapter cards from the dates and album names, in the language of the user (`locale`, a BCP 47 tag; the texts are
+ * made once and stored). `name` is the name of the person for the end card. Only gaps are filled: a second press adds nothing.
+ */
+export type AddFlashbackChapterCardsRequest = { locale: string; name: string; opening?: boolean; end?: boolean };
+
+/** The text of the end card of every Flashback as templates: `{name}` is the user's name, `{date}` the month and year in the user's language. */
+export type PicEndCardSettings = { title: string; subline: string };
+export type PicEndCardSettingsResponse = PicEndCardSettings & {
+    /** True while an admin has not set the text (the neutral English text is used). */
+    isDefault: boolean;
+};
+export const PIC_END_CARD_DEFAULT: PicEndCardSettings = { title: "Thank you", subline: "Made by {name}, {date}" };
+
+/** The default end card text in each language of `USER_LOCALES`: what the admin page fills in when a language is picked (the admin then saves it; there is still only one text). */
+export const PIC_END_CARD_TRANSLATIONS: Record<string, PicEndCardSettings> = {
+    en: PIC_END_CARD_DEFAULT,
+    sv: { title: "Tack!", subline: "Skapad av {name}, {date}" },
+    fi: { title: "Kiitos!", subline: "Tekijä: {name}, {date}" },
+    nb: { title: "Takk!", subline: "Laget av {name}, {date}" },
+    da: { title: "Tak!", subline: "Lavet af {name}, {date}" },
+    de: { title: "Danke!", subline: "Erstellt von {name}, {date}" },
+    fr: { title: "Merci !", subline: "Réalisé par {name}, {date}" },
+    es: { title: "Gracias", subline: "Hecho por {name}, {date}" },
+    nl: { title: "Bedankt!", subline: "Gemaakt door {name}, {date}" },
+    it: { title: "Grazie", subline: "Realizzato da {name}, {date}" },
+};
 export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 
 /** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions); `seed` sets one (Undo of a reshuffle). */

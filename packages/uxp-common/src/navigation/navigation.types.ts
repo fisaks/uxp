@@ -5,6 +5,8 @@ export type NavigationResponse = {
     tags: NavigationTags;
     system: SystemAppMeta[];
     settings: SettingsAppMeta[];
+    /** Apps with a page in the Control Panel; empty unless the user is an admin. */
+    admin: AdminAppMeta[];
 };
 export type NavigationRoute = {
     routePattern: string;
@@ -34,6 +36,11 @@ export type SystemAppMeta = {
 };
 
 export type SettingsAppMeta = {
+    appId: string;
+    appName: string;
+};
+
+export type AdminAppMeta = {
     appId: string;
     appName: string;
 };

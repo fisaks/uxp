@@ -84,6 +84,32 @@ Behavior:
 
 ---
 
+### App pages in the Control Panel
+
+An app can also contribute an **admin page** to the **Control Panel** (admins only).
+This is a third thing, separate from both of the above: the Control Panel is for
+**configuration of the whole install**, My Settings is per user, and the System
+Center shows live status and actions.
+
+Declare it in the app configuration:
+- `adminEntry` – HTML entry (e.g. `admin.html`) whose root has
+  `data-app-option='{"main": "AdminView"}'`
+- `adminLabel` – optional, the name in the navigation (default: the app name)
+- `adminSortOrder` – optional, lower numbers first
+
+Behavior:
+- The Control Panel shows its own pages first (Global Settings, Notifications, Health Checks,
+  New User Requests, Users), then one entry per app that declares `adminEntry`
+  (route `/control-panel/<appId>`).
+- The navigation response lists these apps in `admin` (`appId`, `appName`); it is empty
+  unless the user is an admin.
+- UXP fetches the entry HTML from `GET /system/index/<appId>/admin` (refused for non-admins)
+  and mounts it like the My Settings view. The page is a leaf: UXP owns the router.
+- The settings are owned by the remote app and stored by its own BFF; the app's routes must
+  check the `admin` role themselves.
+
+---
+
 ### Design intent
 
 System capabilities intentionally:

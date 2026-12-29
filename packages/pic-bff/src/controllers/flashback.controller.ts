@@ -6,6 +6,11 @@ import {
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
     AddFlashbackCardsSchema,
+    AddFlashbackChapterCardsRequest,
+    AddFlashbackChapterCardsSchema,
+    PicEndCardSettings,
+    PicEndCardSettingsResponse,
+    PicEndCardSettingsSchema,
     FlashbackCard,
     FlashbackItemOrderRequest,
     FlashbackItemOrderSchema,
@@ -54,6 +59,7 @@ import { outputPath } from "../flashback/flashback-files";
 import { createReadStream } from "fs";
 import { flashbackRenderService } from "../flashback/flashback-render.service";
 import { flashbackService } from "../flashback/flashback.service";
+import { picSettingsService } from "../flashback/pic-settings.service";
 import { musicService } from "../flashback/music/music.service";
 
 const userOf = (req: FastifyRequest) => (req.user as Token).uuid;
@@ -109,6 +115,32 @@ export class FlashbackController {
     @UseQueryRunner({ transactional: true })
     async addCards(req: FastifyRequest<{ Body: AddFlashbackCardsRequest }>): Promise<AddFlashbackCardsResult> {
         return flashbackService.addCards(userOf(req), req.body);
+    }
+
+    @Route("post", "/flashback/workbench/chapter-cards", { authenticate: true, schema: AddFlashbackChapterCardsSchema })
+    @UseQueryRunner({ transactional: true })
+    async addChapterCards(req: FastifyRequest<{ Body: AddFlashbackChapterCardsRequest }>): Promise<AddFlashbackCardsResult> {
+        return flashbackService.addChapterCards(userOf(req), req.body);
+    }
+
+    /** The text of the end card for the whole install (templates). Admin: the Control Panel page of PIC. */
+    @Route("get", "/settings/end-card", { authenticate: true, roles: ["admin"] })
+    @UseQueryRunner()
+    async getEndCard(): Promise<PicEndCardSettingsResponse> {
+        return picSettingsService.getEndCard();
+    }
+
+    @Route("put", "/settings/end-card", { authenticate: true, roles: ["admin"], schema: PicEndCardSettingsSchema })
+    @UseQueryRunner()
+    async setEndCard(req: FastifyRequest<{ Body: PicEndCardSettings }>): Promise<PicEndCardSettingsResponse> {
+        return picSettingsService.setEndCard(req.body);
+    }
+
+    /** Back to the neutral English end card text. */
+    @Route("delete", "/settings/end-card", { authenticate: true, roles: ["admin"] })
+    @UseQueryRunner()
+    async resetEndCard(): Promise<PicEndCardSettingsResponse> {
+        return picSettingsService.resetEndCard();
     }
 
     @Route("put", "/flashback/workbench/cards/:itemId", { authenticate: true, schema: FlashbackItemParamsSchema })

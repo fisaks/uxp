@@ -1,5 +1,5 @@
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { Collapse, IconButton, List, ListItem, ListItemText } from "@mui/material";
+import { Collapse, IconButton, List, ListItem, ListItemText, ListSubheader } from "@mui/material";
 import React from "react";
 import { SidebarMenuItems } from "./Sidebar";
 
@@ -17,7 +17,18 @@ interface SidebarMenuProps {
 export const SidebarMenu: React.FC<SidebarMenuProps> = ({ items, openMenus, onToggleSubmenu, toggleSidebar }) => {
     return (
         <>
-            {items.map(({ label, link, component, componentProp, active, children }, index) => {
+            {items.map(({ label, link, component, componentProp, active, children, heading }, index) => {
+                if (heading) {
+                    return (
+                        <ListSubheader
+                            key={index}
+                            disableSticky
+                            sx={{ bgcolor: "transparent", lineHeight: 2.5, fontSize: "0.7rem", letterSpacing: "0.08em", textTransform: "uppercase", mt: index === 0 ? 0 : 1 }}
+                        >
+                            {label}
+                        </ListSubheader>
+                    );
+                }
                 const hasChildren = !!children?.length;
                 return (
                     <React.Fragment key={index}>

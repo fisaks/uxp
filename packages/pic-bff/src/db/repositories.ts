@@ -4,6 +4,7 @@ import { AlbumPhotoEntity } from "./entities/AlbumPhotoEntity";
 import { FavoriteEntity } from "./entities/FavoriteEntity";
 import { FlashbackEntity } from "./entities/FlashbackEntity";
 import { FlashbackPhotoEntity } from "./entities/FlashbackPhotoEntity";
+import { PicSettingsEntity } from "./entities/PicSettingsEntity";
 import { PhotoEntity } from "./entities/PhotoEntity";
 import { PhotoTagEntity } from "./entities/PhotoTagEntity";
 import { TagEntity } from "./entities/TagEntity";
@@ -24,3 +25,5 @@ export const albumPhotoRepo = () => getRequestContext(true).queryRunner!.manager
 export const flashbackRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(FlashbackEntity);
 
 export const flashbackPhotoRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(FlashbackPhotoEntity);
+
+export const picSettingsRepo = () => getRequestContext(true).queryRunner!.manager.getRepository(PicSettingsEntity);

@@ -64,6 +64,14 @@ function getTargetUrlForSystemEntry(config: RemoteAppConfiguration) {
     return buildUrlWithParams({ hostname: baseUrl, contextPath, resourceParts: [systemEntry] });
 }
 
+function getTargetUrlForAdminEntry(config: RemoteAppConfiguration) {
+    const { baseUrl, config: { contextPath, adminEntry } } = config
+    if (!adminEntry) {
+        return undefined;
+    }
+    return buildUrlWithParams({ hostname: baseUrl, contextPath, resourceParts: [adminEntry] });
+}
+
 function getTargetUrlForSettingsEntry(config: RemoteAppConfiguration) {
     const { baseUrl, config: { contextPath, settingsEntry } } = config
     if (!settingsEntry) {
@@ -186,6 +194,7 @@ export const RemoteAppService = {
     getTargetUrlForHealthEntry,
     getTargetUrlForSystemEntry,
     getTargetUrlForSettingsEntry,
+    getTargetUrlForAdminEntry,
     fetchRemoteAppEntryHtml,
     fetchRemoteAppResource,
     getRemoteAppConfiguration

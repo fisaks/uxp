@@ -110,6 +110,26 @@ export type AppConfigData = {
     settingsSortOrder?: number;
 
     /**
+     * Optional entry point used by UXP to mount the application's admin page
+     * inside the Control Panel (admins only): configuration for the whole
+     * install, not per user (that is `settingsEntry`) and not live status
+     * (that is `systemEntry`).
+     *
+     * The page is rendered by UXP in a left-navigation entry of the Control
+     * Panel. The settings belong to the remote app (stored by its own BFF),
+     * UXP only renders the UI. The HTML root should have e.g.:
+     *
+     *   data-app-option='{"main": "AdminView"}'
+     *
+     * If not defined, the app has no entry in the Control Panel.
+     */
+    adminEntry?: string;
+    /** The name of the app in the Control Panel navigation. If not defined, the name of the app is used. */
+    adminLabel?: string;
+    /** Sort order of the app in the Control Panel (after the built-in pages). Lower numbers first; the rest alphabetically. */
+    adminSortOrder?: number;
+
+    /**
      * Additional options passed to the remote app via the root mount element.
      *
      * These are usually predefined in the remote app's `index.html`

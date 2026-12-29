@@ -1,7 +1,7 @@
 import { getRequestContext, Token } from "@uxp/bff-common";
 
 
-import { AccessType, NavigationRoute, NavigationTags, SettingsAppMeta, SystemAppMeta, UserRole } from "@uxp/common";
+import { AccessType, AdminAppMeta, NavigationRoute, NavigationTags, SettingsAppMeta, SystemAppMeta, UserRole } from "@uxp/common";
 import { QueryRunner } from "typeorm";
 import { AppEntity } from "../db/entities/AppEntity";
 import { RouteEntity } from "../db/entities/RouteEntity";
@@ -172,6 +172,30 @@ export class NavigationService {
                 return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
             })
             .map((app) => ({ appId: app.identifier, appName: app.config?.settingsLabel ?? app.name }));
+    }
+
+    /** Apps with a page in the Control Panel. Only for admins. */
+    async getAdminApps(): Promise<AdminAppMeta[]> {
+        if (!this.user?.roles.includes("admin")) {
+            return [];
+        }
+        const apps = await this.queryRunner.manager.getRepository(AppEntity).find({ where: { isActive: true }, order: { name: "ASC" } });
+
+        return apps
+            .filter((app) => Boolean(app.config?.adminEntry))
+            .sort((a, b) => {
+                const aSort = a.config?.adminSortOrder;
+                const bSort = b.config?.adminSortOrder;
+                const aHas = typeof aSort === "number";
+                const bHas = typeof bSort === "number";
+
+                if (aHas && bHas) return aSort - bSort!;
+                if (aHas) return -1;
+                if (bHas) return 1;
+
+                return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+            })
+            .map((app) => ({ appId: app.identifier, appName: app.config?.adminLabel ?? app.name }));
     }
 
 }

@@ -11,18 +11,20 @@ export class NavigationController {
     async getNavigation(req: FastifyRequest, reply: FastifyReply, queryRunner: QueryRunner) {
         const service = new NavigationService(queryRunner);
 
-        const [routes, tags, system, settings] = await Promise.all([
+        const [routes, tags, system, settings, admin] = await Promise.all([
             service.getRoutes(),
             service.getTags(),
             service.getSystemCapabilities(),
-            service.getSettingsApps()
+            service.getSettingsApps(),
+            service.getAdminApps()
         ]);
 
         return {
             routes,
             tags,
             system: system,
-            settings
+            settings,
+            admin
         } satisfies NavigationResponse;
     }
 }

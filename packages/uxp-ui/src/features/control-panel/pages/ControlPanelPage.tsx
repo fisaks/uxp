@@ -3,6 +3,9 @@ import { generateFullLink } from "@uxp/common";
 import { AppBodyContent, LeftSideBar, SidebarMenuItems } from "@uxp/ui-lib";
 import React, { useMemo } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { selectAdminApps } from "../../navigation/navigationSelectors";
+import { AdminPanelRemoteApp } from "../../remote-app/AdminPanelRemoteApp";
 import GlobalSettingsPage from "./GlobalSettingsPage";
 import HealthChecksSettingsPage from "./HealthChecksSettingsPage";
 import NewUserRequestsPage from "./NewUserRequestsPage";
@@ -16,6 +19,7 @@ export const ControlPanelPage: React.FC<ControlPanelPageProps> = ({ basePath }) 
     const theme = useTheme();
     const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
     const location = useLocation();
+    const adminApps = useSelector(selectAdminApps);
 
     const [pathGlobalSettings, pathNewUserRequest, pathUsers, pathNotifications, pathHealthChecks] = useMemo(() => {
         return ["global-settings", "new-user-requests", "users", "notifications", "health-checks"];
@@ -32,6 +36,7 @@ export const ControlPanelPage: React.FC<ControlPanelPageProps> = ({ basePath }) 
 
     const controlPanelMenuItems: SidebarMenuItems[] = useMemo(
         () => [
+            ...(adminApps.length ? [{ label: "Platform", link: null, heading: true }] : []),
             {
                 label: "Global Settings",
                 link: fullPathGlobalSettings,
@@ -67,8 +72,13 @@ export const ControlPanelPage: React.FC<ControlPanelPageProps> = ({ basePath }) 
                 componentProp: "to",
                 active: location.pathname === fullPathUsers,
             },
+            ...(adminApps.length ? [{ label: "Applications", link: null, heading: true }] : []),
+            ...adminApps.map((app) => {
+                const link = generateFullLink(basePath, app.appId);
+                return { label: app.appName, link, component: Link, componentProp: "to", active: location.pathname === link };
+            }),
         ],
-        [location.pathname, basePath]
+        [location.pathname, basePath, adminApps]
     );
     return (
         <>
@@ -84,6 +94,9 @@ export const ControlPanelPage: React.FC<ControlPanelPageProps> = ({ basePath }) 
                     <Route path={pathUsers} element={<UsersListPage />} />
                     <Route path={pathNotifications} element={<NotificationSettingsPage />} />
                     <Route path={pathHealthChecks} element={<HealthChecksSettingsPage />} />
+                    {adminApps.map((app) => (
+                        <Route key={app.appId} path={app.appId} element={<AdminPanelRemoteApp appIdentifier={app.appId} />} />
+                    ))}
                     <Route path="*" element={<GlobalSettingsPage />} />
                 </Routes>
             </AppBodyContent>

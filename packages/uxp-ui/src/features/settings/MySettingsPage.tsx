@@ -20,6 +20,7 @@ const MySettingsPage: React.FC<MySettingsPageProps> = ({ basePath }) => {
 
     const menuItems: SidebarMenuItems[] = useMemo(
         () => [
+            ...(settingsApps.length ? [{ label: "Platform", link: null, heading: true }] : []),
             {
                 label: "General",
                 link: generateFullLink(basePath, "general"),
@@ -34,6 +35,7 @@ const MySettingsPage: React.FC<MySettingsPageProps> = ({ basePath }) => {
                 componentProp: "to",
                 active: location.pathname === generateFullLink(basePath, "theme"),
             },
+            ...(settingsApps.length ? [{ label: "Applications", link: null, heading: true }] : []),
             ...settingsApps.map((app) => {
                 const link = generateFullLink(basePath, app.appId);
                 return {

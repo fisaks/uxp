@@ -9,6 +9,8 @@ export type SidebarMenuItems = {
     component?: React.ElementType; // Custom component to render
     componentProp?: string; // Props to pass to the custom component
     children?: SidebarMenuItems[];
+    /** A small heading that groups the items after it. Not a link: only `label` is used. */
+    heading?: boolean;
 };
 
 type SidebarProps = {

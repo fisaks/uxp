@@ -31,6 +31,11 @@ const selectNavigationSystemApps = createSelector(
     navigationState => navigationState.system ?? []
 );
 
+export const selectAdminApps = createSelector(
+    selectNavigationState,
+    navigationState => navigationState.admin ?? []
+);
+
 export const selectSettingsApps = createSelector(
     selectNavigationState,
     navigationState => navigationState.settings ?? []

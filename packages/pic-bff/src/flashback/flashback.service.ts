@@ -1,6 +1,7 @@
 import {
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
+    AddFlashbackChapterCardsRequest,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackCard,
@@ -24,10 +25,12 @@ import { In, IsNull } from "typeorm";
 import { FlashbackEntity, FlashbackPreviewSnapshot } from "../db/entities/FlashbackEntity";
 import { FlashbackPhotoEntity } from "../db/entities/FlashbackPhotoEntity";
 import { PhotoEntity } from "../db/entities/PhotoEntity";
-import { flashbackPhotoRepo, flashbackRepo, photoRepo } from "../db/repositories";
+import { albumPhotoRepo, albumRepo, flashbackPhotoRepo, flashbackRepo, photoRepo } from "../db/repositories";
 import { toTimelinePhoto } from "../library/photo-view";
 import { fileExists, outputPath, removeOutputs } from "./flashback-files";
 import { cardBackgroundPhoto, cardVersion } from "./flashback-card";
+import { ChapterItem, endCardFrom, planChapterCards } from "./flashback-chapters";
+import { picSettingsService } from "./pic-settings.service";
 import { settingsHash } from "./flashback-hash";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
@@ -347,6 +350,33 @@ class FlashbackService {
         await this.renumber(fb.id, [...order.flatMap((id) => [...(before.get(id) ?? []), id]), ...(before.get(null) ?? [])]);
         await this.touch(fb.id);
         return { itemIds };
+    }
+
+    /**
+     * "Add chapter cards": cards from the dates and the album names, in the language of the user, where a chapter has none yet.
+     * `opening` / `end` add the opening card (name and years) and the end card (the install's text) when the Flashback has none there.
+     */
+    async addChapterCards(userId: string, req: AddFlashbackChapterCardsRequest): Promise<AddFlashbackCardsResult> {
+        const fb = await this.getOpen(userId);
+        const items = await this.liveItems(fb.id);
+        const photoIds = items.flatMap((i) => (i.photo ? [i.photo.id] : []));
+        const links = photoIds.length ? await albumPhotoRepo().find({ where: { photoId: In(photoIds) } }) : [];
+        const albumIdsOf = new Map<number, number[]>();
+        for (const l of links) albumIdsOf.set(l.photoId, [...(albumIdsOf.get(l.photoId) ?? []), l.albumId]);
+        const albums = links.length ? await albumRepo().find({ where: { id: In([...new Set(links.map((l) => l.albumId))]) } }) : [];
+        const chapterItems: ChapterItem[] = items.map((i) => ({
+            itemId: i.id,
+            photo: i.photo ? { itemId: i.id, takenAt: i.photo.takenAt, albumIds: albumIdsOf.get(i.photo.id) ?? [] } : null,
+        }));
+        const locale = Intl.DateTimeFormat.supportedLocalesOf([req.locale])[0] ?? "en";
+        const end = req.end ? endCardFrom(await picSettingsService.getEndCard(), req.name.trim(), locale, DateTime.now()) : undefined;
+        const plan = planChapterCards(
+            chapterItems,
+            { locale, albumNames: new Map(albums.map((a) => [a.id, a.name])) },
+            { opening: req.opening ? { name: fb.name ?? "Flashback" } : undefined, end }
+        );
+        if (!plan.length) return { itemIds: [] };
+        return this.addCards(userId, { cards: plan.map((p) => ({ card: p.card, beforeItemId: p.beforeItemId })) });
     }
 
     async setCard(userId: string, itemId: number, card: FlashbackCard): Promise<void> {

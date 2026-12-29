@@ -5,6 +5,8 @@ import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
 import { AdjustSettings, AddTagRequest, AddTagToPhotosRequest, PhotoTagParams, RedEyeRequest, SetCaptionRequest, SetFavoriteRequest, SetFavoritesRequest, TagIdParams, RenameTagRequest, MergeTagRequest, UntagPhotosRequest } from "./types/photo.type";
 import {
     AddFlashbackCardsRequest,
+    AddFlashbackChapterCardsRequest,
+    PicEndCardSettings,
     AddFlashbackPhotosRequest,
     FlashbackCardImageParams,
     FlashbackStylePreviewParams,
@@ -462,6 +464,29 @@ export const AddFlashbackCardsSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<AddFlashbackCardsRequest, undefined, undefined>;
+
+export const AddFlashbackChapterCardsSchema = {
+    body: {
+        type: "object",
+        properties: {
+            locale: { type: "string", pattern: "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", maxLength: 35 },
+            name: { type: "string", maxLength: 100 },
+            opening: { type: "boolean" },
+            end: { type: "boolean" },
+        },
+        required: ["locale", "name"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<AddFlashbackChapterCardsRequest, undefined, undefined>;
+
+export const PicEndCardSettingsSchema = {
+    body: {
+        type: "object",
+        properties: { title: { type: "string", minLength: 1, maxLength: FLASHBACK_CARD_TITLE_MAX }, subline: { type: "string", maxLength: FLASHBACK_CARD_TITLE_MAX } },
+        required: ["title", "subline"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<PicEndCardSettings, undefined, undefined>;
 
 export const RemoveFlashbackCardsSchema = {
     body: { type: "object", properties: { itemIds: { ...itemIdsSchema, minItems: 1 } }, required: ["itemIds"], additionalProperties: false },
