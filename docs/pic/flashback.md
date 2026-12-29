@@ -98,7 +98,25 @@ optional line under it). Its look comes from the **style** of the Flashback, so 
 - **Style.** In the Edit panel the row **Style** shows the current look; **Change** opens twelve previews made from
   this Flashback's own text and photos. Classic (black, serif) is the default. A style is a font and a background:
   black, a colour, a gradient, paper, linen, film grain, or a blurred or darkened photo of the one next to the card
-  (that background moves slowly, the others stand still).
+  (that background moves slowly, the others stand still). The style also gives the font and colour of the text over
+  photos. It is offered once the Flashback has a card or some text over a photo.
+
+### Text over a photo
+
+A photo can have a short text over it, such as a name or a place. Open the photo in the viewer and press **T** (or the
+text button): a bar at the foot has the text field and a small grid of nine squares for where the text goes (corners,
+edges, middle; the filled one is chosen). The text shows over the photo as it will be in the video, in the font and
+colour of the Flashback's style, and follows what you type and choose. **Enter** or **Done** saves; an empty text with
+Done takes the text away; **Esc** or Cancel throws the change away. When the photo has a caption in the library, it is
+offered as the starting text. A photo with text has a small subtitles icon on its tile (point at it to read the text).
+
+- The text is outlined, so it reads on light and dark photos, and it stands still while the photo moves. In the video it
+  either fades in after the transition into the photo and out before the next one, or stays for the whole slot and
+  leaves with the transition. Which one is a seeded random choice by position, like the transitions; a photo shown
+  for a short time always keeps its text for the whole slot.
+- All texts of a Flashback look the same (the style); the size and the distance to the edge are fixed. Only the place
+  is chosen per photo.
+- Changing the text, its place or the style makes the preview and the video out of date.
 
 ### Preview and Render
 
@@ -176,6 +194,7 @@ erDiagram
         bool fit "whole photo on a blurred background"
         float focusX "centre of the 16:9 cut, null = middle"
         float focusY "same, vertical"
+        json caption "text and place over the photo; null = none"
     }
 ```
 
@@ -183,6 +202,9 @@ erDiagram
   no photo. Routes that move or order things work on item ids; take-out and framing still use the photo id. Photos
   from the library are never copied and a card is never a library photo, so cards do not show up in the library, search
   or the timeline.
+- `caption` is `{ text, position }`, `position` one of nine places (`top-left`, `top`, `top-right`, `left`, `middle`,
+  `right`, `bottom-left`, `bottom`, `bottom-right`; `bottom` is the default). It is one object so that a list of texts can
+  come later without a new column. A caption belongs to the photo's row, so it is kept by Undo, Undo changes and Duplicate.
 - A card is drawn by PIC, not stored: `GET /flashback/cards/:itemId/image/thumb|preview|full?v=` makes the picture from
   the text and the style (640, 1920 or 3840 wide), cached under the render directory by a hash of text, style and
   background photo. The style previews use the same drawing.
@@ -191,7 +213,7 @@ erDiagram
 - Every route that says "workbench" works on the user's **active** Flashback; the routes with an id work on any of the
   user's own. Nobody can read or change another user's Flashback (404).
 - `pic_settings` holds the end card text (one row for the install).
-- The two hashes are a fingerprint of photo ids and image versions (file and look), songs, seconds, seed, and cards and style (only when a card exists, so older videos stay up to date) and, for the
+- The two hashes are a fingerprint of photo ids and image versions (file and look), songs, seconds, seed, and cards, captions and style (only when a card or a caption exists, so older videos stay up to date) and, for the
   video only, the resolution. A Flashback is out of date when its fingerprint now differs from the stored one.
   Drafts and videos have their own fingerprint.
 
@@ -234,6 +256,13 @@ flowchart LR
   licence files next to them). It takes one slot. A card on a photo background zooms slowly (1 to 1.05); other cards
   stand still. A card does not use the seeded random picks, so the photos get the same motions with or without cards.
   If the photo behind a card cannot be read the card is black and the log has a warning.
+- **Text over photos.** `drawCaptionText` makes the text as a transparent picture cropped to the text and its outline
+  (the style's font and colour; the outline is dark for light text and light for dark text; lines are aligned to the side
+  of the place). In the render plan a clip with a caption has the picture as an extra looping input and an `overlay` at
+  the place after the photo's motion and scaling (so the text stands still) and before the clip is trimmed (so chunk
+  borders work). Fading in and out is an alpha `fade` on that input. The place table is one list, used by the render
+  (`captionOverlayPlace`) and by the preview (`captionCorner`). A project without captions gets exactly the same
+  ffmpeg arguments as before.
 - **Chunks** keep memory bounded: 4K frames are large, so a chunk is 3 photos at 4K and 12 otherwise.
 - **Audio** is one filter graph: songs fetched from AUD (their real length measured with ffprobe), their gain, crossfades,
   the loop and the final fade.
@@ -313,6 +342,8 @@ All need a login. `workbench` = the active Flashback.
 | `GET /flashback/cards/:itemId/image/:size`, `/draft/:size?title=&subline=` | the card picture; the draft shows typed text |
 | `GET /flashbacks/:id/styles/:style/preview` | one style drawn with this Flashback's text |
 | `GET/PUT/DELETE /settings/end-card` | the end card text (admin) |
+| `PUT /flashback/workbench/photos/:photoId/caption` | `{ text, position }`: the text over the photo (empty text removes it) |
+| `GET /flashback/workbench/caption-preview?text=&position=&v=` | the text as the video has it, a transparent 16:9 picture in the style of the active Flashback (`v` only keeps the browser from reusing an old one) |
 | `PUT /flashback/workbench/photos/:photoId/framing` | `{ fit, focusX, focusY }` (fractions 0-1 or null): the photo's framing |
 | `POST /flashback/workbench/songs`; `PUT .../songs/order`; `DELETE .../songs?source=&id=` | the same for songs |
 | `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution, style |
