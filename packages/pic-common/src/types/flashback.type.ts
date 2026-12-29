@@ -11,13 +11,36 @@ export type FlashbackPhotoFraming = { photoId: number; fit: boolean; focusX: num
 
 export type FlashbackFramingRequest = { fit: boolean; focusX: number | null; focusY: number | null };
 
-/** Text over a photo in the video (the look comes from the Flashback's style). Only photos with a caption are listed. */
-export type FlashbackPhotoCaption = { photoId: number; text: string };
+/** Where the text over a photo goes in the video's frame: a 3 x 3 grid, in reading order (`h` = left / centre / right, `v` = top / middle / bottom). */
+export const FLASHBACK_CAPTION_POSITIONS = [
+    { id: "top-left", h: "left", v: "top" },
+    { id: "top", h: "center", v: "top" },
+    { id: "top-right", h: "right", v: "top" },
+    { id: "left", h: "left", v: "middle" },
+    { id: "middle", h: "center", v: "middle" },
+    { id: "right", h: "right", v: "middle" },
+    { id: "bottom-left", h: "left", v: "bottom" },
+    { id: "bottom", h: "center", v: "bottom" },
+    { id: "bottom-right", h: "right", v: "bottom" },
+] as const;
+
+export type FlashbackCaptionPosition = (typeof FLASHBACK_CAPTION_POSITIONS)[number]["id"];
+
+export const DEFAULT_CAPTION_POSITION: FlashbackCaptionPosition = "bottom";
+
+/** Text over a photo in the video (the look comes from the Flashback's style). Stored as a record so that a list of texts can come later. */
+export type FlashbackCaption = { text: string; position: FlashbackCaptionPosition };
+
+/** Only photos with a caption are listed. */
+export type FlashbackPhotoCaption = { photoId: number } & FlashbackCaption;
 
 /** An empty text takes the caption away. */
-export type FlashbackCaptionRequest = { text: string };
+export type FlashbackCaptionRequest = FlashbackCaption;
 
 export const FLASHBACK_CAPTION_MAX = 300;
+
+/** The text typed so far, for the live preview of a caption. */
+export type FlashbackCaptionPreviewQuery = { text: string; position: FlashbackCaptionPosition; /** The style, only so that the browser asks again when it changes. */ v?: string };
 
 /** The text of a card (a title card in the video). The look comes from the Flashback's style. */
 export type FlashbackCard = { title: string; subline?: string };

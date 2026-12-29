@@ -1,11 +1,11 @@
-import { FlashbackCard, FlashbackOutputHeight, FlashbackSong, FlashbackStyleId } from "@pic/common";
+import { FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { luxonTransformer } from "@uxp/bff-common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 /** What a preview was made from, which "Undo changes" puts back. The resolution is not in it: a draft has one size, so changing the resolution does not make a preview out of date. */
 export type FlashbackSnapshotItem =
-    | { photoId: number; fit: boolean; focusX: number | null; focusY: number | null; caption?: string | null }
+    | { photoId: number; fit: boolean; focusX: number | null; focusY: number | null; caption?: FlashbackCaption | null }
     | { card: FlashbackCard };
 
 export type FlashbackPreviewSnapshot = {

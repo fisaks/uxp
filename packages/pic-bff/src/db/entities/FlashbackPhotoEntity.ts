@@ -1,4 +1,4 @@
-import { FlashbackCard } from "@pic/common";
+import { FlashbackCaption, FlashbackCard } from "@pic/common";
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, PrimaryGeneratedColumn, Unique } from "typeorm";
 import { FlashbackEntity } from "./FlashbackEntity";
 import { PhotoEntity } from "./PhotoEntity";
@@ -51,6 +51,6 @@ export class FlashbackPhotoEntity {
     focusY!: number | null;
 
     /** Text over the photo in the video; null = none. Only on photos. */
-    @Column({ type: "varchar", length: 300, nullable: true })
-    caption!: string | null;
+    @Column({ type: "simple-json", nullable: true })
+    caption!: FlashbackCaption | null;
 }

@@ -15,7 +15,8 @@ import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
-import { cardZooms } from "./flashback-styles";
+import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
+import { drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
@@ -263,7 +264,7 @@ class FlashbackRenderService {
                 mode,
                 outputHeight: fb.outputHeight,
                 seed: fb.seed,
-                items: items.map((i) => (i.card ? { portrait: false, card: { zoom: cardZooms(fb.style) } } : { portrait: this.isPortrait(i.photo!), fit: !!framing.get(i.photo!.id)?.fit })),
+                items: items.map((i) => (i.card ? { portrait: false, card: { zoom: cardZooms(fb.style) } } : { portrait: this.isPortrait(i.photo!), fit: !!framing.get(i.photo!.id)?.fit, caption: i.caption ? { position: i.caption.position } : undefined })),
                 timing,
                 songs,
                 dir: scratch,
@@ -279,6 +280,14 @@ class FlashbackRenderService {
                 if (item.card) await this.makeCardFrame(item, items, i, image, fb.style);
                 else if (!(await this.makeFrame(item.photo!, image, plan, framing.get(item.photo!.id)))) warnings.push({ code: "PHOTO_UNREADABLE", photoId: item.photo!.id });
                 this.update(job, { percent: ((i + 1) / plan.images.length) * PREPARE_SHARE });
+            }
+
+            // The text over photos: one transparent picture each, at the size of the video, in the look of the Flashback's style.
+            const look = STYLE_LOOKS[fb.style ?? DEFAULT_STYLE].text;
+            for (const c of plan.captions) {
+                this.checkCancelled(job);
+                const { input } = await drawCaptionText(plan.width, plan.height, items[c.index].caption!.text, look, c.position);
+                await writeFile(c.file, input);
             }
 
             this.update(job, { state: "rendering" });

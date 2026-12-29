@@ -1,4 +1,4 @@
-import { FlashbackCard } from "@pic/common";
+import { FLASHBACK_CAPTION_POSITIONS, FlashbackCaptionPosition, FlashbackCard } from "@pic/common";
 import path from "path";
 import sharp, { OverlayOptions } from "sharp";
 
@@ -59,7 +59,7 @@ const escapeMarkup = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;
  * One text (wrapped, centred) as RGBA. A space at each end keeps swashes of script fonts inside pango's box (they are cut off at the box otherwise);
  * for centred text the two spaces cancel out.
  */
-const textImage = async (text: string, font: FontKey, px: number, colour: string, maxWidth: number) => {
+const textImage = async (text: string, font: FontKey, px: number, colour: string, maxWidth: number, align: "left" | "centre" | "right" = "centre") => {
     const f = FONTS[font];
     const { data, info } = await sharp({
         text: {
@@ -70,7 +70,7 @@ const textImage = async (text: string, font: FontKey, px: number, colour: string
             dpi: 72,
             width: Math.round(maxWidth),
             wrap: "word",
-            align: "centre",
+            align,
         },
     })
         .png()
@@ -123,4 +123,77 @@ export const drawCardText = async (W: number, H: number, card: FlashbackCard, lo
     layers.push(...stack(front));
     const input = await sharp({ create: transparent }).composite(layers).png().toBuffer();
     return { input, left: Math.max(0, Math.round((W - canvasW) / 2)), top: Math.max(0, Math.round((H - canvasH) / 2)) };
+};
+
+/** Caption size as a fraction of the frame height (the "M" size of the T0 spike), the width the text may take and the room round it. */
+const CAPTION_SIZE = 0.055;
+const CAPTION_MAX_WIDTH = 0.8;
+/** The room between the text and the frame's edge, as a fraction of the frame's height (the sides get the same distance in pixels). */
+export const CAPTION_MARGIN = 0.07;
+
+const placeOf = (position: FlashbackCaptionPosition) => FLASHBACK_CAPTION_POSITIONS.find((p) => p.id === position)!;
+
+/** The ffmpeg `overlay` x and y of a caption block in the frame (W, H = the frame, w, h = the block). One table for the render; `captionCorner` gives the same for the preview. */
+export const captionOverlayPlace = (position: FlashbackCaptionPosition): { x: string; y: string } => {
+    const { h, v } = placeOf(position);
+    return {
+        x: h === "left" ? `H*${CAPTION_MARGIN}` : h === "right" ? `W-w-H*${CAPTION_MARGIN}` : "(W-w)/2",
+        y: v === "top" ? `H*${CAPTION_MARGIN}` : v === "bottom" ? `H-h-H*${CAPTION_MARGIN}` : "(H-h)/2",
+    };
+};
+
+/** Where the block (w x h) goes in a W x H frame, in pixels: the same place as `captionOverlayPlace`. */
+export const captionCorner = (position: FlashbackCaptionPosition, W: number, H: number, w: number, h: number): { left: number; top: number } => {
+    const { h: horizontal, v: vertical } = placeOf(position);
+    const m = H * CAPTION_MARGIN;
+    return {
+        left: Math.max(0, Math.round(horizontal === "left" ? m : horizontal === "right" ? W - w - m : (W - w) / 2)),
+        top: Math.max(0, Math.round(vertical === "top" ? m : vertical === "bottom" ? H - h - m : (H - h) / 2)),
+    };
+};
+
+/** True for a colour that looks light (then the outline is dark, else light). */
+const isLight = (hex: string): boolean => {
+    const n = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    return 0.299 * r + 0.587 * g + 0.114 * b > 140;
+};
+
+/**
+ * The text over a photo as a transparent block cropped to the text and its outline (an outline reads on white and dark photos alike). The font and
+ * the colour are the style's. `H` is the frame height the video is made at; the block is placed by the render plan (see `captionOverlayPlace`).
+ * Lines are aligned to the side the text sits on (left, centre, right).
+ */
+export const drawCaptionText = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition): Promise<{ input: Buffer; width: number; height: number }> => {
+    const font = FONTS[look.titleFont];
+    const px = H * CAPTION_SIZE * (font.script ? SCRIPT_FACTOR : 1);
+    const maxWidth = W * CAPTION_MAX_WIDTH;
+    const align = placeOf(position).h === "left" ? "left" : placeOf(position).h === "right" ? "right" : "centre";
+    const front = await textImage(text, look.titleFont, px, look.colour, maxWidth, align);
+    const outlineColour = isLight(look.colour) ? "#000000" : "#ffffff";
+    const back = await textImage(text, look.titleFont, px, outlineColour, maxWidth, align);
+
+    const pad = Math.ceil(px * 0.3);
+    const width = front.width + pad * 2;
+    const height = front.height + pad * 2;
+    const radius = Math.max(2, Math.round(px * 0.06));
+    // The outline: the outline-coloured text moved round a circle, twice (two radii), then the text on top.
+    const offsets: [number, number][] = [];
+    for (const r of [radius, radius / 2]) for (let a = 0; a < 16; a++) offsets.push([Math.round(Math.cos((a * Math.PI) / 8) * r), Math.round(Math.sin((a * Math.PI) / 8) * r)]);
+    const layers: OverlayOptions[] = offsets.map(([dx, dy]) => ({ input: back.data, left: pad + dx, top: pad + dy }));
+    layers.push({ input: front.data, left: pad, top: pad });
+    const input = await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite(layers)
+        .png()
+        .toBuffer();
+    return { input, width, height };
+};
+
+/** The caption as the video has it, on a transparent W x H canvas (what the viewer lays over the 16:9 area while the text is typed). */
+export const drawCaptionPreview = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition): Promise<Buffer> => {
+    const block = await drawCaptionText(W, H, text, look, position);
+    return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite([{ input: block.input, ...captionCorner(position, W, H, block.width, block.height) }])
+        .png()
+        .toBuffer();
 };

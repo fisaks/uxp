@@ -1,5 +1,6 @@
-import { FlashbackOutputHeight, FlashbackRenderMode, FlashbackTiming } from "@pic/common";
+import { FlashbackCaptionPosition, FlashbackOutputHeight, FlashbackRenderMode, FlashbackTiming } from "@pic/common";
 import path from "path";
+import { captionOverlayPlace } from "./flashback-text";
 import { AUDIO_CROSSFADE_SEC, overlapSec, songLayout } from "./flashback-timing";
 
 /** Pure: turns a project into the ffmpeg runs that render it. Nothing here touches a file or starts a process. */
@@ -50,7 +51,7 @@ export type RenderPlanInput = {
     outputHeight: FlashbackOutputHeight;
     seed: number;
     /** In video order: photos and cards. A card is a ready 16:9 picture; `zoom` (its background is a photo) lets it move slowly, any other card stands still. */
-    items: { portrait: boolean; fit?: boolean; card?: { zoom: boolean } }[];
+    items: { portrait: boolean; fit?: boolean; card?: { zoom: boolean }; caption?: { position: FlashbackCaptionPosition } }[];
     /** From computeTiming with the real song lengths. */
     timing: FlashbackTiming;
     /** In list order, `durationSec` the real length; the same lengths the timing was computed with. */
@@ -63,6 +64,16 @@ export type RenderPlanInput = {
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
 export type FrameImage = { index: number; portrait: boolean; fit: boolean; card: boolean; file: string; maxWidth: number; maxHeight: number };
+
+/**
+ * The picture of the text over a photo (transparent, cropped to the text; the service draws it). `fade`: the text fades in after the transition into
+ * the photo and out before the next one; else it is there for the whole clip and goes with the transitions. Always still, whatever the photo does.
+ */
+export type CaptionImage = { index: number; file: string; fade: boolean; position: FlashbackCaptionPosition };
+
+/** How long a caption takes to fade, and the shortest time it may then stand fully visible (else it stays for the whole clip). */
+const CAPTION_FADE_SEC = 0.5;
+const CAPTION_MIN_HOLD_SEC = 1;
 
 export type FfmpegRun = {
     args: string[];
@@ -80,6 +91,8 @@ export type RenderPlan = {
     /** The transition between photo i and i+1 at index i. */
     transitions: string[];
     images: FrameImage[];
+    /** The photos that have text over them, by index. */
+    captions: CaptionImage[];
     chunks: FfmpegRun[];
     final: FfmpegRun;
 };
@@ -155,17 +168,40 @@ const sec = (frames: number): string => (frames / FPS).toFixed(6);
 
 type Clip = { photo: number; frames: number; fullFrames: number; trim: number };
 
-const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[], plan: Pick<RenderPlan, "effects" | "transitions" | "images">, startFrames: number[], totalFrames: number, transitionFrames: number, isFirst: boolean, isLast: boolean): FfmpegRun => {
+const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[], plan: Pick<RenderPlan, "effects" | "transitions" | "images" | "captions">, startFrames: number[], totalFrames: number, transitionFrames: number, isFirst: boolean, isLast: boolean): FfmpegRun => {
     const base = path.join(input.dir, `chunk${k}`);
     // Where this run's picture begins on the video's frame line: the first run at 0, the others after the part the run before already made (the transition into their first photo).
     const origin = isFirst ? 0 : startFrames[clips[0].photo] + transitionFrames;
     const args: string[] = ["-hide_banner", "-nostdin", "-loglevel", "warning", "-y"];
     const lines: string[] = [];
+    // The pictures of the clips come first (input q is clip q), the caption pictures after them.
+    let inputs = clips.length;
     clips.forEach((clip, q) => {
         const image = plan.images[clip.photo];
         args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", image.file);
+    });
+    clips.forEach((clip, q) => {
+        const image = plan.images[clip.photo];
         const trim = clip.trim ? `,trim=start_frame=${clip.trim},setpts=PTS-STARTPTS` : "";
-        lines.push(`[${q}:v]${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.width}:${s.height}:flags=lanczos,setsar=1,format=yuv420p${trim},fps=${FPS}[c${q}]`);
+        const moved = `${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.width}:${s.height}:flags=lanczos,setsar=1`;
+        const caption = plan.captions.find((c) => c.index === clip.photo);
+        if (!caption) {
+            lines.push(`[${q}:v]${moved},format=yuv420p${trim},fps=${FPS}[c${q}]`);
+            return;
+        }
+        // The text is laid over the moving photo and stands still; it is part of the clip, so the transitions treat it like the photo.
+        args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", caption.file);
+        const fades: string[] = [];
+        if (caption.fade) {
+            const inStart = clip.photo === 0 ? 0.3 : transitionFrames / FPS;
+            const outEnd = (startFrames[clip.photo + 1] - startFrames[clip.photo]) / FPS;
+            fades.push(`fade=t=in:st=${num(inStart)}:d=${CAPTION_FADE_SEC}:alpha=1`, `fade=t=out:st=${num(outEnd - CAPTION_FADE_SEC)}:d=${CAPTION_FADE_SEC}:alpha=1`);
+        }
+        lines.push(`[${q}:v]${moved}[m${q}]`);
+        lines.push(`[${inputs}:v]${["format=rgba", ...fades].join(",")}[t${q}]`);
+        const place = captionOverlayPlace(caption.position);
+        lines.push(`[m${q}][t${q}]overlay=x=${place.x}:y=${place.y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
+        inputs++;
     });
     let current = "[c0]";
     for (let q = 1; q < clips.length; q++) {
@@ -267,9 +303,19 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
         return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
     });
 
+    // A caption fades only when the photo is on long enough to show it fully between the transitions; the pick follows the position (every photo draws one number).
+    const captionRnd = mulberry32((input.seed ^ 0x7f4a7c15) >>> 0);
+    const captions: CaptionImage[] = [];
+    input.items.forEach((item, index) => {
+        const pick = captionRnd();
+        if (!item.caption) return;
+        const hold = slot - transitionFrames / FPS - 2 * CAPTION_FADE_SEC;
+        captions.push({ index, file: path.join(input.dir, `t${index}.png`), fade: pick < 0.5 && !plainFade && hold >= CAPTION_MIN_HOLD_SEC, position: item.caption.position });
+    });
+
     const chunks: FfmpegRun[] = [];
     const perChunk = chunkPhotos(input.mode, input.outputHeight);
-    const partial = { effects, transitions, images };
+    const partial = { effects, transitions, images, captions };
     for (let first = 0, k = 0; first < n; first += perChunk, k++) {
         const last = Math.min(n - 1, first + perChunk - 1);
         const isLast = last === n - 1;
@@ -299,5 +345,5 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     }
     args.push("-movflags", "+faststart", "-progress", "pipe:1", "-nostats", input.outFile);
 
-    return { width: s.width, height: s.height, totalFrames, effects, transitions, images, chunks, final: { args, files, frames: totalFrames } };
+    return { width: s.width, height: s.height, totalFrames, effects, transitions, images, captions, chunks, final: { args, files, frames: totalFrames } };
 };

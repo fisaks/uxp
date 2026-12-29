@@ -181,8 +181,8 @@ export const FlashbackPage = () => {
         <>
             <FlashbackTimingPanel detail={data} />
             <Divider />
-            {/* The style only changes the cards, so it is offered once there are cards. */}
-            {cardCount > 0 && (
+            {/* The style only changes the cards and the text over photos, so it is offered once there are any. */}
+            {(cardCount > 0 || data.captions.length > 0) && (
                 <>
                     <FlashbackStylePicker detail={data} />
                     <Divider />

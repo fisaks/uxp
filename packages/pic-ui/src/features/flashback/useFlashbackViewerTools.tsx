@@ -1,13 +1,16 @@
 import CropIcon from "@mui/icons-material/Crop";
+import SubtitlesOutlinedIcon from "@mui/icons-material/SubtitlesOutlined";
 import BookmarkAddOutlinedIcon from "@mui/icons-material/BookmarkAddOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import PlaylistRemoveIcon from "@mui/icons-material/PlaylistRemove";
 import { Box, Button, TextField, useMediaQuery, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import { FLASHBACK_CARD_TITLE_MAX, FlashbackCard, FlashbackFramingRequest, FlashbackItem, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { DEFAULT_CAPTION_POSITION, FLASHBACK_ASPECT, FLASHBACK_CAPTION_POSITIONS, FlashbackCaptionPosition, FLASHBACK_CAPTION_MAX, FLASHBACK_CARD_TITLE_MAX, FlashbackCard, FlashbackFramingRequest, FlashbackItem, FlashbackPhotoCaption, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
 import { ViewerTools } from "../viewer/PhotoViewer";
+import { useGetPhotoInfoQuery } from "../timeline/timeline.api";
 import { NO_FRAMING, canFrame, cutOf, isMovable } from "./framing";
 import { FramingOverlay } from "./FramingOverlay";
 
@@ -26,6 +29,22 @@ const draftUrl = (itemId: number, title: string, subline: string): string => {
     return apiUrl(`flashback/cards/${itemId}/draft/preview?${query.toString()}`);
 };
 
+/** The caption as the server draws it (transparent, 16:9, in the style of the Flashback): what the viewer lays over the video's area while the text is typed. */
+const captionPreviewUrl = (text: string, position: FlashbackCaptionPosition, style: string): string =>
+    apiUrl(`flashback/workbench/caption-preview?${new URLSearchParams({ text, position, v: style }).toString()}`);
+
+/** Where the video's 16:9 frame is, as fractions of the shown photo (it can reach outside the photo: a portrait or a whole photo stands on a blurred background). */
+const frameOf = (photo: TimelinePhoto, framing: FlashbackFramingRequest) => {
+    if (canFrame(photo) && !framing.fit) {
+        const cut = cutOf(photo, framing.focusX, framing.focusY);
+        return { left: cut.x - cut.w / 2, top: cut.y - cut.h / 2, width: cut.w, height: cut.h };
+    }
+    const aspect = (photo.width ?? 1) / (photo.height ?? 1);
+    const height = aspect < FLASHBACK_ASPECT ? 1 : aspect / FLASHBACK_ASPECT;
+    const width = aspect < FLASHBACK_ASPECT ? FLASHBACK_ASPECT / aspect : 1;
+    return { left: (1 - width) / 2, top: (1 - height) / 2, width, height };
+};
+
 const same = (a: FlashbackFramingRequest, b: FlashbackFramingRequest) => a.fit === b.fit && a.focusX === b.focusX && a.focusY === b.focusY;
 
 /**
@@ -38,10 +57,13 @@ export const useFlashbackViewerTools = ({
     item,
     photo,
     framing,
+    captions,
+    style,
     editRequest,
     takeOut,
     saveFraming,
     saveCard,
+    saveCaption,
     addCard,
     onEditRequestHandled,
 }: {
@@ -50,12 +72,18 @@ export const useFlashbackViewerTools = ({
     /** The photo of that item (undefined for a card). */
     photo: TimelinePhoto | undefined;
     framing: FlashbackPhotoFraming[];
+    /** The photos that have text over them. */
+    captions: FlashbackPhotoCaption[];
+    /** The style of the Flashback (null = the default): the text is drawn in it. */
+    style: string | null;
     /** The id of a card that has just been made: it opens in edit mode when it is the one shown. */
     editRequest: number | null;
     onEditRequestHandled: () => void;
     takeOut: (item: FlashbackItem) => void;
     saveFraming: (photoId: number, request: FlashbackFramingRequest) => void;
     saveCard: (itemId: number, card: FlashbackCard) => Promise<void>;
+    /** Sets the text over a photo; an empty text takes it away. */
+    saveCaption: (photoId: number, text: string, position: FlashbackCaptionPosition) => Promise<void>;
     /** A card in front of a photo, after a card. */
     addCard: (item: FlashbackItem) => void;
 }): ViewerTools => {
@@ -118,6 +146,39 @@ export const useFlashbackViewerTools = ({
         "& .MuiInputBase-input": { color: "common.white" },
         "& .MuiInputLabel-root": { color: "rgba(255,255,255,0.7)" },
         "& .MuiOutlinedInput-notchedOutline": { borderColor: "rgba(255,255,255,0.4)" },
+    };
+
+    // Text over the photo: typed in a bar, shown over the video's area by the server's own drawing. The photo's caption from the library is the first suggestion.
+    const stored = photo ? captions.find((c) => c.photoId === photo.id) : undefined;
+    const savedCaption = stored?.text ?? "";
+    const savedPosition = stored?.position ?? DEFAULT_CAPTION_POSITION;
+    const { data: info } = useGetPhotoInfoQuery(photo?.id ?? skipToken);
+    const [captionEditing, setCaptionEditing] = useState(false);
+    const [captionText, setCaptionText] = useState("");
+    const [captionDraft, setCaptionDraft] = useState("");
+    const [captionPosition, setCaptionPosition] = useState<FlashbackCaptionPosition>(DEFAULT_CAPTION_POSITION);
+    const captionInput = useRef<HTMLInputElement>(null);
+    const startCaption = () => {
+        const start = savedCaption || info?.caption || "";
+        setCaptionText(start);
+        setCaptionDraft(start);
+        setCaptionPosition(savedPosition);
+        setCaptionEditing(true);
+    };
+    useEffect(() => setCaptionEditing(false), [photo?.id]);
+    useEffect(() => {
+        if (!captionEditing) return;
+        const timer = setTimeout(() => captionInput.current?.select(), 50);
+        return () => clearTimeout(timer);
+    }, [captionEditing]);
+    useEffect(() => {
+        if (!captionEditing) return;
+        const timer = setTimeout(() => setCaptionDraft(captionText), DRAFT_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [captionEditing, captionText]);
+    const finishCaption = async () => {
+        if (photo && (captionText.trim() !== savedCaption || (captionText.trim() && captionPosition !== savedPosition))) await saveCaption(photo.id, captionText.trim(), captionPosition);
+        setCaptionEditing(false);
     };
 
     const [editing, setEditing] = useState(false);
@@ -239,13 +300,15 @@ export const useFlashbackViewerTools = ({
         };
     }
 
+    const shownCaption = captionEditing ? captionDraft.trim() : savedCaption;
+    const shownPosition = captionEditing ? captionPosition : savedPosition;
     return {
-        locked: editing,
+        locked: editing || captionEditing,
         status: label ?? undefined,
         trashNote: "This moves the photo to the Trash, it is not the same as taking it out of the Flashback (X). In the Trash it stays out of the video; restoring it puts it back in the Flashback.",
-        bottomInset: editing ? BAR_INSET : 0,
+        bottomInset: editing ? BAR_INSET : captionEditing ? (narrow ? CARD_BAR_INSET : BAR_INSET) : 0,
         help: [
-            "Flashback: x takes the photo out of the Flashback (Undo shows), n adds a card in front of it, c frames it: drag the outline to choose what the 16:9 video keeps, or Fit whole photo",
+            "Flashback: t writes text over the photo, x takes the photo out of the Flashback (Undo shows), n adds a card in front of it, c frames it: drag the outline to choose what the 16:9 video keeps, or Fit whole photo",
         ],
         buttons: photo && (
             <>
@@ -264,6 +327,11 @@ export const useFlashbackViewerTools = ({
                         <CropIcon color={editing || label ? "primary" : "inherit"} />
                     </TooltipIconButton>
                 )}
+                {photo && (
+                    <TooltipIconButton tooltip={captionEditing ? "Done (Enter)" : "Text over the photo (T)"} tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => (captionEditing ? void finishCaption() : startCaption())}>
+                        <SubtitlesOutlinedIcon color={captionEditing || savedCaption ? "primary" : "inherit"} />
+                    </TooltipIconButton>
+                )}
                 {item && (
                     <TooltipIconButton tooltip="Add a card in front of this photo (N)" tooltipPortal={portalContainer} sx={{ color: "common.white" }} onClick={() => addCard(item)}>
                         <BookmarkAddOutlinedIcon />
@@ -279,15 +347,97 @@ export const useFlashbackViewerTools = ({
                 </TooltipIconButton>
             </>
         ),
-        overlay: photo && framable && (
-            <FramingOverlay
-                photo={photo}
-                framing={shown}
-                editing={editing}
-                onChange={(focusX, focusY) => setDraft((d) => ({ ...d, fit: false, focusX, focusY }))}
-            />
+        overlay: photo && (
+            <>
+                {framable && (
+                    <FramingOverlay
+                        photo={photo}
+                        framing={shown}
+                        editing={editing}
+                        onChange={(focusX, focusY) => setDraft((d) => ({ ...d, fit: false, focusX, focusY }))}
+                    />
+                )}
+                {shownCaption && (
+                    <Box
+                        component="img"
+                        src={captionPreviewUrl(shownCaption, shownPosition, style ?? "")}
+                        alt=""
+                        draggable={false}
+                        sx={{
+                            position: "absolute",
+                            pointerEvents: "none",
+                            ...Object.fromEntries(Object.entries(frameOf(photo, shown)).map(([k, v]) => [k, `${v * 100}%`])),
+                        }}
+                    />
+                )}
+            </>
         ),
-        bar: photo && editing && (
+        bar: photo && captionEditing ? (
+            <Box
+                sx={{
+                    position: "absolute",
+                    bottom: 12,
+                    left: 0,
+                    right: 0,
+                    mx: "auto",
+                    width: "min(94%, 900px)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 1.5,
+                    px: 2,
+                    py: 1,
+                    borderRadius: 2,
+                    bgcolor: "rgba(0,0,0,0.75)",
+                    color: "common.white",
+                }}
+            >
+                <TextField
+                    size="small"
+                    label="Text over the photo"
+                    value={captionText}
+                    inputRef={captionInput}
+                    onChange={(e) => setCaptionText(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.preventDefault();
+                        void finishCaption();
+                    }}
+                    slotProps={{ htmlInput: { maxLength: FLASHBACK_CAPTION_MAX } }}
+                    sx={fieldSx}
+                />
+                {/* Where the text goes in the video's frame: a 3 x 3 grid, the place chosen is filled. */}
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 14px)", gap: "3px", flexShrink: 0 }} role="radiogroup" aria-label="Place of the text">
+                    {FLASHBACK_CAPTION_POSITIONS.map((p) => (
+                        <Box
+                            key={p.id}
+                            role="radio"
+                            aria-checked={captionPosition === p.id}
+                            aria-label={p.id.replace("-", " ")}
+                            title={p.id.replace("-", " ")}
+                            onClick={() => setCaptionPosition(p.id)}
+                            sx={{
+                                width: 14,
+                                height: 14,
+                                borderRadius: 0.5,
+                                cursor: "pointer",
+                                border: "1px solid rgba(255,255,255,0.6)",
+                                bgcolor: captionPosition === p.id ? "primary.main" : "transparent",
+                            }}
+                        />
+                    ))}
+                </Box>
+                <Box sx={{ display: "flex", gap: 1, ml: "auto", flexShrink: 0 }}>
+                    <Button size="small" onClick={() => setCaptionEditing(false)}>
+                        Cancel
+                    </Button>
+                    <Button size="small" variant="contained" onClick={() => void finishCaption()}>
+                        {captionText.trim() ? "Done" : savedCaption ? "Remove text" : "Done"}
+                    </Button>
+                </Box>
+            </Box>
+        ) : (
+            photo && editing && (
             <Box
                 sx={{
                     position: "absolute",
@@ -339,14 +489,19 @@ export const useFlashbackViewerTools = ({
                     Done (C)
                 </Button>
             </Box>
+            )
         ),
         onEscape: () => {
+            if (captionEditing) {
+                setCaptionEditing(false);
+                return true;
+            }
             if (!editing) return false;
             setEditing(false);
             return true;
         },
         onKeyDown: (e) => {
-            if (!photo || e.ctrlKey || e.metaKey || e.altKey) return false;
+            if (!photo || e.ctrlKey || e.metaKey || e.altKey || captionEditing) return false;
             const key = e.key.toLowerCase();
             if (editing) {
                 const step = e.shiftKey ? NUDGE * 5 : NUDGE;
@@ -358,7 +513,8 @@ export const useFlashbackViewerTools = ({
                 else return ["+", "=", "-", "0", "1"].includes(key); // no zoom while framing
                 return true;
             }
-            if (key === "c" && framable) start();
+            if (key === "t") startCaption();
+            else if (key === "c" && framable) start();
             else if (key === "x" && item) takeOut(item);
             else if (key === "n" && item) addCard(item);
             else return false;

@@ -7,8 +7,10 @@ import {
     AddFlashbackPhotosResult,
     FlashbackCard,
     FlashbackDetail,
+    FlashbackCaption,
     FlashbackCaptionRequest,
     FlashbackFramingRequest,
+    FlashbackStyleId,
     FlashbackItem,
     FlashbackPhotoFraming,
     FlashbackPreviewInfo,
@@ -41,7 +43,7 @@ const notFound = () =>
     new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "There is no such Flashback", params: { resource: "flashback" } });
 
 /** An item of a Flashback that is shown now: a photo (not in the trash) or a card. `framing` is set for a photo that is not framed the usual way. */
-export type LiveItem = { id: number; photo: PhotoEntity | null; card: FlashbackCard | null; framing?: FlashbackPhotoFraming; caption?: string };
+export type LiveItem = { id: number; photo: PhotoEntity | null; card: FlashbackCard | null; framing?: FlashbackPhotoFraming; caption?: FlashbackCaption };
 
 /** A card as stored: the texts trimmed, an empty subline left out. */
 const cleanCard = (card: FlashbackCard): FlashbackCard => {
@@ -162,7 +164,7 @@ class FlashbackService {
             ),
             style: fb.style,
             framing: items.flatMap((i) => i.framing ?? []),
-            captions: items.flatMap((i) => (i.caption && i.photo ? [{ photoId: i.photo.id, text: i.caption }] : [])),
+            captions: items.flatMap((i) => (i.caption && i.photo ? [{ photoId: i.photo.id, ...i.caption }] : [])),
             trashedCount: total - items.length,
             songs: fb.songs,
             timing,
@@ -242,6 +244,11 @@ class FlashbackService {
         };
     }
 
+    /** The style of the user's workbench (null = the default), for the caption preview. */
+    async workbenchStyle(userId: string): Promise<FlashbackStyleId | null> {
+        return (await this.getOpen(userId)).style;
+    }
+
     async getWorkbench(userId: string): Promise<FlashbackDetail> {
         return this.detail(await this.getOpen(userId));
     }
@@ -288,7 +295,7 @@ class FlashbackService {
     async setCaption(userId: string, photoId: number, req: FlashbackCaptionRequest): Promise<void> {
         const fb = await this.getOpen(userId);
         const text = req.text.trim();
-        const result = await flashbackPhotoRepo().update({ flashbackId: fb.id, photoId }, { caption: text || null });
+        const result = await flashbackPhotoRepo().update({ flashbackId: fb.id, photoId }, { caption: text ? { text, position: req.position } : null });
         if (!result.affected) throw notFound();
         await this.touch(fb.id);
     }
@@ -478,7 +485,7 @@ class FlashbackService {
             snapshot.items ??
             snapshot.photoIds.map((photoId) => {
                 const f = snapshot.framing?.find((x) => x.photoId === photoId);
-                return { photoId, fit: f?.fit ?? false, focusX: f?.focusX ?? null, focusY: f?.focusY ?? null, caption: null as string | null };
+                return { photoId, fit: f?.fit ?? false, focusX: f?.focusX ?? null, focusY: f?.focusY ?? null, caption: null as FlashbackCaption | null };
             });
         const photoIds = items.flatMap((i) => ("photoId" in i ? i.photoId : []));
         const alive = new Set((photoIds.length ? await photoRepo().find({ select: { id: true }, where: { id: In(photoIds) } }) : []).map((p) => p.id));

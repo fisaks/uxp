@@ -24,7 +24,9 @@ import {
     FlashbackPhotoOrderRequest,
     FlashbackFramingRequest,
     FlashbackCaptionRequest,
+    FlashbackCaptionPreviewQuery,
     FLASHBACK_CAPTION_MAX,
+    FLASHBACK_CAPTION_POSITIONS,
     FlashbackPhotoParams,
     FlashbackNameRequest,
     FlashbackCreateRequest,
@@ -406,11 +408,24 @@ export const FlashbackCaptionSchema = {
     },
     body: {
         type: "object",
-        properties: { text: { type: "string", maxLength: FLASHBACK_CAPTION_MAX } },
-        required: ["text"],
+        properties: { text: { type: "string", maxLength: FLASHBACK_CAPTION_MAX }, position: { type: "string", enum: FLASHBACK_CAPTION_POSITIONS.map((p) => p.id) } },
+        required: ["text", "position"],
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<FlashbackCaptionRequest, undefined, FlashbackPhotoParams>;
+
+export const FlashbackCaptionPreviewSchema = {
+    querystring: {
+        type: "object",
+        properties: {
+            text: { type: "string", minLength: 1, maxLength: FLASHBACK_CAPTION_MAX },
+            position: { type: "string", enum: FLASHBACK_CAPTION_POSITIONS.map((p) => p.id) },
+            v: { type: "string", maxLength: 100 },
+        },
+        required: ["text", "position"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, FlashbackCaptionPreviewQuery, undefined>;
 
 export const FlashbackPhotoOrderSchema = {
     body: {

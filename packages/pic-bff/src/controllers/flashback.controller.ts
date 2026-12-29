@@ -38,6 +38,8 @@ import {
     FlashbackMusicTrack,
     FlashbackWorkbenchQuery,
     FlashbackWorkbenchSchema,
+    FlashbackCaptionPreviewQuery,
+    FlashbackCaptionPreviewSchema,
     FlashbackCaptionRequest,
     FlashbackCaptionSchema,
     FlashbackFramingRequest,
@@ -61,6 +63,8 @@ import { AppDataSource } from "../db/typeorm.config";
 import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
+import { DEFAULT_STYLE, STYLE_LOOKS } from "../flashback/flashback-styles";
+import { drawCaptionPreview } from "../flashback/flashback-text";
 import { outputPath } from "../flashback/flashback-files";
 import { createReadStream } from "fs";
 import { flashbackRenderService } from "../flashback/flashback-render.service";
@@ -184,6 +188,16 @@ export class FlashbackController {
         const file = await cardImageFile(userOf(req), req.params.itemId, req.params.size, req.query);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
         return reply.send(createReadStream(file));
+    }
+
+    /** The caption as it would look in the video (transparent 16:9 picture, in the style of the workbench). Not kept by the browser. */
+    @Route("get", "/flashback/workbench/caption-preview", { authenticate: true, schema: FlashbackCaptionPreviewSchema })
+    @UseQueryRunner()
+    async getCaptionPreview(req: FastifyRequest<{ Querystring: FlashbackCaptionPreviewQuery }>, reply: FastifyReply) {
+        const style = await flashbackService.workbenchStyle(userOf(req));
+        const image = await drawCaptionPreview(960, 540, req.query.text.trim(), STYLE_LOOKS[style ?? DEFAULT_STYLE].text, req.query.position);
+        reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/png");
+        return reply.send(image);
     }
 
     /** A style on the Flashback's own content, for the style picker. Not kept by the browser: the cards and photos can change. */

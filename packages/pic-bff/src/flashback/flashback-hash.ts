@@ -1,14 +1,14 @@
-import { FlashbackCard, FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong, FlashbackStyleId } from "@pic/common";
+import { FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { createHash } from "crypto";
 
 export type HashInput = {
     mode: FlashbackRenderMode;
     /** Photos (id and image version: file hash plus the look) and cards in video order. */
     items: (
-        | { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null }; caption?: string }
+        | { id: number; version: string; framing?: { fit: boolean; focusX: number | null; focusY: number | null }; caption?: FlashbackCaption }
         | { card: FlashbackCard }
     )[];
-    /** The look of the cards; null or left out = the default. Only counts when there are cards. */
+    /** The look of the cards and captions; null or left out = the default. Only counts when there are cards or captions. */
     style?: FlashbackStyleId | null;
     songs: Pick<FlashbackSong, "source" | "id" | "durationSec" | "gainDb">[];
     slotSec: number | null;
@@ -27,15 +27,15 @@ export const settingsHash = (input: HashInput): string => {
                       p.id,
                       p.version,
                       ...(p.framing ? [p.framing.fit, p.framing.focusX, p.framing.focusY] : []),
-                      ...(p.caption ? [{ caption: p.caption }] : []),
+                      ...(p.caption ? [{ caption: p.caption.text, at: p.caption.position }] : []),
                   ]
         ),
         songs: input.songs.map((s) => [s.source, s.id, s.durationSec, s.gainDb ?? 0]),
         slotSec: input.slotSec,
         seed: input.seed,
         height: input.mode === "draft" ? 0 : input.outputHeight,
-        // Last and only when set, so videos made before cards existed stay up to date.
-        ...(input.style && input.items.some((p) => "card" in p) ? { style: input.style } : {}),
+        // Last and only when set, so videos made before cards and captions existed stay up to date.
+        ...(input.style && input.items.some((p) => "card" in p || p.caption) ? { style: input.style } : {}),
     };
     return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 };

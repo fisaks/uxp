@@ -8,6 +8,7 @@ import {
     AddFlashbackPhotosResult,
     FlashbackDetail,
     FlashbackFramingRequest,
+    FlashbackPhotoCaption,
     FlashbackMusicSource,
     FlashbackMusicTrack,
     FlashbackRenderMode,
@@ -60,8 +61,8 @@ export const flashbackApi = picApi.injectEndpoints({
             invalidatesTags: ["Flashback"],
         }),
         /** An empty text takes the text over the photo away. */
-        setFlashbackCaption: builder.mutation<void, { photoId: number; text: string }>({
-            query: ({ photoId, text }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/caption`), method: "PUT", data: { text } }),
+        setFlashbackCaption: builder.mutation<void, FlashbackPhotoCaption>({
+            query: ({ photoId, text, position }) => ({ url: apiUrl(`${WORKBENCH}/photos/${photoId}/caption`), method: "PUT", data: { text, position } }),
             invalidatesTags: ["Flashback"],
         }),
         /** The new order shows at once; the server answer replaces it. */

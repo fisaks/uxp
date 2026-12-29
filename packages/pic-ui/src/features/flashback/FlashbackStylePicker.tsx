@@ -41,7 +41,7 @@ export const FlashbackStylePicker = ({ detail }: { detail: FlashbackDetail }) =>
     return (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
             <Typography variant="caption" color="text.secondary">
-                Look of the cards
+                Look of the cards and text
             </Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
                 <Box sx={{ width: 96, flexShrink: 0 }}>
@@ -55,7 +55,7 @@ export const FlashbackStylePicker = ({ detail }: { detail: FlashbackDetail }) =>
                 </Button>
             </Box>
             <Dialog open={open} onClose={() => setOpen(false)} container={portalContainer.current} maxWidth="md" fullWidth>
-                <DialogTitle>Look of the cards</DialogTitle>
+                <DialogTitle>Look of the cards and text</DialogTitle>
                 <DialogContent>
                     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 1.5, pt: 0.5 }}>
                         {FLASHBACK_STYLES.map((s) => (

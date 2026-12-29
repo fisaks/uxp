@@ -4,9 +4,10 @@ import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import VerticalAlignTopIcon from "@mui/icons-material/VerticalAlignTop";
 import AddIcon from "@mui/icons-material/Add";
 import BookmarkAddOutlinedIcon from "@mui/icons-material/BookmarkAddOutlined";
+import SubtitlesOutlinedIcon from "@mui/icons-material/SubtitlesOutlined";
 import TitleIcon from "@mui/icons-material/Title";
 import { Box } from "@mui/material";
-import { FlashbackDetail, FlashbackFramingRequest, FlashbackItem, TimelinePhoto } from "@pic/common";
+import { DEFAULT_CAPTION_POSITION, FlashbackCaptionPosition, FlashbackDetail, FlashbackFramingRequest, FlashbackItem, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useState } from "react";
 import { BarAction, SelectionActionBar } from "../selection/SelectionActionBar";
@@ -15,7 +16,7 @@ import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
 import { ViewerPhoto } from "../viewer/PhotoStage";
-import { useSetFlashbackFramingMutation } from "./flashback.api";
+import { useSetFlashbackCaptionMutation, useSetFlashbackFramingMutation } from "./flashback.api";
 import { isChapterSelection, useFlashbackItemActions } from "./useFlashbackItemActions";
 import { useFlashbackViewerTools } from "./useFlashbackViewerTools";
 import { SortableItems } from "./SortableItems";
@@ -84,6 +85,7 @@ export const FlashbackPhotos = ({
     const { photos, items, framing } = detail;
     const [setFraming] = useSetFlashbackFramingMutation();
     const photoById = new Map(photos.map((p) => [p.id, p]));
+    const captionByPhoto = new Map(detail.captions.map((c) => [c.photoId, c.text]));
     const itemIndexOf = (itemId: number) => items.findIndex((i) => i.id === itemId);
     /** What the viewer steps through: the photos and the cards in video order. A card is a picture with its own URL (and a negative id, so it cannot be taken for a photo). */
     const viewerList: ViewerPhoto[] = items.map((i) =>
@@ -101,6 +103,15 @@ export const FlashbackPhotos = ({
         });
     };
     const showUndo = useUndo();
+    const [setCaptionMutation] = useSetFlashbackCaptionMutation();
+    /** Saves the text over a photo (empty: takes it away); Undo puts the old text back. */
+    const saveCaption = async (photoId: number, text: string, position: FlashbackCaptionPosition) => {
+        const before = detail.captions.find((c) => c.photoId === photoId);
+        await setCaptionMutation({ photoId, text, position }).unwrap();
+        showUndo(text ? "Text saved" : "Text removed", async () => {
+            await setCaptionMutation({ photoId, text: before?.text ?? "", position: before?.position ?? DEFAULT_CAPTION_POSITION }).unwrap();
+        });
+    };
     const portalContainer = usePortalContainerRef();
     /** Takes the photo or card out; Undo puts it back in the place it had. */
     const takeOut = (item: FlashbackItem) => actions.takeOut([item.id], item.kind === "card" ? "Card removed" : "Photo taken out");
@@ -166,11 +177,14 @@ export const FlashbackPhotos = ({
         item: current,
         photo: current?.kind === "photo" ? photoById.get(current.photoId) : undefined,
         framing,
+        captions: detail.captions,
+        style: detail.style,
         editRequest,
         onEditRequestHandled: () => setEditRequest(null),
         takeOut: (item) => void takeOut(item),
         saveFraming: (photoId, request) => void saveFraming(photoId, request),
         saveCard: (itemId, card) => actions.editCard(itemId, card),
+        saveCaption,
         addCard: (item) => void (item.kind === "card" ? actions.addCardAfter(item.id) : actions.addCardBefore(item.id)).then((id) => id > 0 && setOpenCard(id)),
     });
     return (
@@ -230,6 +244,13 @@ export const FlashbackPhotos = ({
                             <TitleIcon
                                 fontSize="small"
                                 titleAccess="Card"
+                                sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "primary.main", borderRadius: 0.5, p: 0.25, boxShadow: 1 }}
+                            />
+                        )}
+                        {p.kind === "photo" && captionByPhoto.has(p.photoId) && (
+                            <SubtitlesOutlinedIcon
+                                fontSize="small"
+                                titleAccess={captionByPhoto.get(p.photoId)}
                                 sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "primary.main", borderRadius: 0.5, p: 0.25, boxShadow: 1 }}
                             />
                         )}
