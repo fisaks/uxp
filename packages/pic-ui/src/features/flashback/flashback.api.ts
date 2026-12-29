@@ -1,4 +1,7 @@
 import {
+    AddFlashbackCardsRequest,
+    AddFlashbackCardsResult,
+    AddFlashbackChapterCardsRequest,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
     FlashbackDetail,
@@ -66,6 +69,35 @@ export const flashbackApi = picApi.injectEndpoints({
                 );
                 queryFulfilled.catch(patch.undo);
             },
+            invalidatesTags: ["Flashback"],
+        }),
+        /** The order of all items, cards included. It shows at once; the server answer replaces it. */
+        orderFlashbackItems: builder.mutation<void, number[]>({
+            query: (itemIds) => ({ url: apiUrl(`${WORKBENCH}/items/order`), method: "PUT", data: { itemIds } }),
+            async onQueryStarted(itemIds, { dispatch, queryFulfilled }) {
+                const patch = dispatch(
+                    flashbackApi.util.updateQueryData("getWorkbench", undefined, (draft) => {
+                        const byId = new Map(draft.items.map((i) => [i.id, i]));
+                        draft.items = itemIds.flatMap((id) => byId.get(id) ?? []);
+                        const photoOf = new Map(draft.photos.map((p) => [p.id, p]));
+                        draft.photos = draft.items.flatMap((i) => (i.kind === "photo" ? (photoOf.get(i.photoId) ?? []) : []));
+                    })
+                );
+                queryFulfilled.catch(patch.undo);
+            },
+            invalidatesTags: ["Flashback"],
+        }),
+        addFlashbackCards: builder.mutation<AddFlashbackCardsResult, AddFlashbackCardsRequest>({
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/cards`), method: "POST", data }),
+            invalidatesTags: ["Flashback"],
+        }),
+        /** Chapter cards from the dates and album names (only gaps are filled). The answer lists the cards made. */
+        addFlashbackChapterCards: builder.mutation<AddFlashbackCardsResult, AddFlashbackChapterCardsRequest>({
+            query: (data) => ({ url: apiUrl(`${WORKBENCH}/chapter-cards`), method: "POST", data }),
+            invalidatesTags: ["Flashback"],
+        }),
+        removeFlashbackCards: builder.mutation<void, number[]>({
+            query: (itemIds) => ({ url: apiUrl(`${WORKBENCH}/cards/remove`), method: "POST", data: { itemIds } }),
             invalidatesTags: ["Flashback"],
         }),
         updateFlashbackSettings: builder.mutation<FlashbackDetail, FlashbackSettingsRequest>({
@@ -163,6 +195,10 @@ export const {
     useRemoveFlashbackPhotosMutation,
     useOrderFlashbackPhotosMutation,
     useSetFlashbackFramingMutation,
+    useOrderFlashbackItemsMutation,
+    useAddFlashbackCardsMutation,
+    useAddFlashbackChapterCardsMutation,
+    useRemoveFlashbackCardsMutation,
     useUpdateFlashbackSettingsMutation,
     useAddFlashbackSongMutation,
     useRemoveFlashbackSongMutation,

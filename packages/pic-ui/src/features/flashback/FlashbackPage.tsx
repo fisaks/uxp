@@ -1,5 +1,8 @@
-import { Alert, Box, CircularProgress, Divider, Tab, Tabs, useMediaQuery, useTheme } from "@mui/material";
-import { ConfirmDialog } from "@uxp/ui-lib";
+import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
+import PlaylistRemoveIcon from "@mui/icons-material/PlaylistRemove";
+import SortIcon from "@mui/icons-material/Sort";
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, Tab, Tabs, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { ConfirmDialog, TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { APP_BAR, PageHeader } from "../../common/PageHeader";
@@ -12,7 +15,6 @@ import {
     useClearFlashbackMutation,
     useGetWorkbenchQuery,
     useLazyCheckWorkbenchMusicQuery,
-    useOrderFlashbackPhotosMutation,
     useRenameFlashbackMutation,
 } from "./flashback.api";
 import { formatDuration } from "./flashback.util";
@@ -23,6 +25,7 @@ import { FlashbackSongs } from "./FlashbackSongs";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
 import { useCastOffset } from "../cast/useCastOffset";
 import { useSelection } from "../selection/useSelection";
+import { photosInDateOrder, useFlashbackItemActions } from "./useFlashbackItemActions";
 import { FLASHBACK_LABEL } from "./useAddToFlashback";
 import { useSwitchFlashback } from "./useSwitchFlashback";
 
@@ -37,13 +40,15 @@ const HELP = {
     touch: [
         "Photos and Edit are two tabs: the photos in video order, and the timing, music, preview and render",
         "Tap a photo to open it in the viewer; the cross takes it out",
+        "The buttons at the top, next to Select: Add chapter cards (a title card for each chapter, from the dates and album names), Remove all cards, Sort by date",
         "The tick button at the top (or the circle on a photo) starts selecting; tap photos to pick them, then use the bar: To start, To end, Take out",
         "Press and hold a photo or a song for a moment, then drag it to a new place (while selecting, dragging a selected photo moves them all)",
         "Seconds per photo empty: the music decides the length",
         "Preview makes a small draft to watch here; Render makes the real video and sends it to Video",
     ],
     desktop: [
-        "Drag a photo to a new place; the cross takes it out",
+        "The Add chapter cards button at the top makes a title card for each chapter (a trip, a month, a year), an opening card and an end card, from the dates and album names. The button next to it takes them out; Undo brings them back",
+        "Drag a photo or a card to a new place; the cross takes it out",
         "Click a photo: open it in the viewer (zoom, the original)",
         "Click the circle in the corner of a photo (or the tick button at the top) to select; Shift-click picks a range; drag a selected photo to move all selected, or use To start / To end / Take out in the bar; Esc cancels",
         "Drag a song to change the play order",
@@ -66,7 +71,6 @@ export const FlashbackPage = () => {
     const [checkMusic] = useLazyCheckWorkbenchMusicQuery();
     const [rename] = useRenameFlashbackMutation();
     const [clear] = useClearFlashbackMutation();
-    const [orderPhotos] = useOrderFlashbackPhotosMutation();
     const [addPhotos] = useAddFlashbackPhotosMutation();
     const [addSong] = useAddFlashbackSongMutation();
     const showUndo = useUndo();
@@ -92,12 +96,16 @@ export const FlashbackPage = () => {
             window.removeEventListener("resize", fitPanel);
         };
     });
-    const photoIds = data?.photos.map((p) => p.id) ?? [];
+    const actions = useFlashbackItemActions(data);
+    const itemIds = data?.items.map((i) => i.id) ?? [];
     const selection = useSelection((from, to) => {
-        const a = photoIds.indexOf(from);
-        const b = photoIds.indexOf(to);
-        return photoIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+        const a = itemIds.indexOf(from);
+        const b = itemIds.indexOf(to);
+        return itemIds.slice(Math.min(a, b), Math.max(a, b) + 1);
     });
+    const portalContainer = usePortalContainerRef();
+    const [askSort, setAskSort] = useState(false);
+    const [noChapters, setNoChapters] = useState(false);
     const highlightEntry = useHighlightEntry("flashback");
     const { open, duplicate, remove } = useSwitchFlashback();
     const [renaming, setRenaming] = useState(false);
@@ -129,17 +137,36 @@ export const FlashbackPage = () => {
         });
     };
 
-    /** Oldest photo first, whatever order they were added in, so the video follows the time. Undo puts the old order back. */
-    const sortByDate = async () => {
-        const before = data.photos.map((p) => p.id);
-        const sorted = [...data.photos].sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt) || a.id - b.id).map((p) => p.id);
-        await orderPhotos(sorted).unwrap();
-        showUndo("Sorted by date taken", async () => void (await orderPhotos(before).unwrap()));
+    const sorted = photosInDateOrder(data);
+    const cardCount = actions.cardCount;
+    /** Chapter cards follow the order as it is, so a Flashback that is not by date is asked about first. */
+    const chapterCards = async (sortFirst: boolean) => {
+        setAskSort(false);
+        setNoChapters(false);
+        if (sortFirst) await actions.sortByDate();
+        const added = await actions.addChapterCards();
+        setNoChapters(added === 0);
     };
-    const sorted = data.photos.every((p, i) => i === 0 || Date.parse(data.photos[i - 1].takenAt) <= Date.parse(p.takenAt));
+    const onChapterCards = () => (sorted ? void chapterCards(false) : setAskSort(true));
+    /** Icon buttons in the page header, next to the one that starts selecting. */
+    const cardButtons = (
+        <>
+            <TooltipIconButton tooltip="Add chapter cards" tooltipPortal={portalContainer} disabled={data.photos.length < 2} onClick={onChapterCards}>
+                <PlaylistAddIcon />
+            </TooltipIconButton>
+            {cardCount > 0 && (
+                <TooltipIconButton tooltip="Remove all cards" tooltipPortal={portalContainer} onClick={() => void actions.removeAllCards()}>
+                    <PlaylistRemoveIcon />
+                </TooltipIconButton>
+            )}
+            <TooltipIconButton tooltip="Sort by date" tooltipPortal={portalContainer} disabled={data.photos.length < 2 || sorted} onClick={() => void actions.sortByDate()}>
+                <SortIcon />
+            </TooltipIconButton>
+        </>
+    );
 
     const empty = !data.photos.length && !data.songs.length;
-    const photosPanel = <FlashbackPhotos photos={data.photos} framing={data.framing} viewing={viewing} onView={setViewing} selection={selection} title={data.name ?? FLASHBACK_LABEL} />;
+    const photosPanel = <FlashbackPhotos detail={data} actions={actions} viewing={viewing} onView={setViewing} selection={selection} title={data.name ?? FLASHBACK_LABEL} />;
     const editPanels = (
         <>
             <FlashbackTimingPanel detail={data} />
@@ -154,17 +181,17 @@ export const FlashbackPage = () => {
         <Box sx={{ pr: wide ? 1 : 0, pb: `${castOffset + (selection.active ? SELECTION_BAR_SPACE : 0)}px` }}>
             <PageHeader
                 title={data.name ?? FLASHBACK_LABEL}
-                subtitle={`${data.photos.length} photos · ${formatDuration(data.timing.lengthSec)}`}
+                subtitle={`${data.photos.length} photos${cardCount ? ` · ${cardCount} cards` : ""} · ${formatDuration(data.timing.lengthSec)}`}
                 backTo="/flashbacks"
                 titleExtra={<FlashbackProjectMenu canCreate={!empty || !!data.video || data.trashedCount > 0} />}
                 menu={[
                     highlightEntry(data.id),
                     { label: "Rename…", onClick: () => setRenaming(true) },
                     { label: "Copy as a new Flashback", onClick: () => void duplicate(data.id) },
-                    { label: "Sort photos by date taken", disabled: data.photos.length < 2 || sorted, onClick: () => void sortByDate() },
                     { label: "Clear photos and music", color: "error", disabled: empty, onClick: () => void clearWithUndo() },
                     { label: "Delete this Flashback", color: "error", onClick: () => setDeleting(true) },
                 ]}
+                extra={cardButtons}
                 selection={{ active: selection.active, onStart: selection.start }}
                 help={{ title: `${FLASHBACK_LABEL} workbench`, sections: HELP }}
             />
@@ -177,6 +204,11 @@ export const FlashbackPage = () => {
                 <Alert severity="info">
                     Nothing here yet. Use “Add to {FLASHBACK_LABEL}” on photos, albums, days or tags, then come back to set the order and
                     the music.
+                </Alert>
+            )}
+            {noChapters && (
+                <Alert severity="info" onClose={() => setNoChapters(false)} sx={{ mb: 1 }}>
+                    No chapter cards were needed: the photos are all from one time, or every chapter already has a card.
                 </Alert>
             )}
             {wide ? (
@@ -220,6 +252,7 @@ export const FlashbackPage = () => {
                         <Tab value="edit" label="Edit" />
                     </Tabs>
                     <Box sx={{ mt: 1, px: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                        {tab === "photos" && cardCount > 0 && <Typography variant="caption" color="text.secondary">Edit the text of the cards on a computer.</Typography>}
                         {tab === "photos" ? photosPanel : editPanels}
                     </Box>
                 </>
@@ -237,6 +270,17 @@ export const FlashbackPage = () => {
                     }}
                 />
             )}
+            <Dialog open={askSort} onClose={() => setAskSort(false)} container={portalContainer.current}>
+                <DialogTitle>Sort by date first?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>The photos are not in date order. Chapter cards follow the order as it is: sorted, they get one chapter per time.</DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAskSort(false)}>Cancel</Button>
+                    <Button onClick={() => void chapterCards(false)}>Keep the order</Button>
+                    <Button variant="contained" onClick={() => void chapterCards(true)}>Sort by date</Button>
+                </DialogActions>
+            </Dialog>
             <ConfirmDialog
                 open={deleting}
                 title="Delete"

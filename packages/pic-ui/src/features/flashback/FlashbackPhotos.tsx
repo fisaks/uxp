@@ -2,8 +2,9 @@ import CloseIcon from "@mui/icons-material/Close";
 import RemoveCircleOutlineIcon from "@mui/icons-material/RemoveCircleOutline";
 import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import VerticalAlignTopIcon from "@mui/icons-material/VerticalAlignTop";
+import TitleIcon from "@mui/icons-material/Title";
 import { Box } from "@mui/material";
-import { FlashbackFramingRequest, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
+import { FlashbackDetail, FlashbackFramingRequest, FlashbackItem, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useCallback, useEffect } from "react";
 import { BarAction, SelectionActionBar } from "../selection/SelectionActionBar";
@@ -11,11 +12,16 @@ import { Selection } from "../selection/useSelection";
 import { useUndo } from "../../common/UndoProvider";
 import { apiUrl } from "../../api/pic-urls";
 import { ListPhotoViewer } from "../viewer/PhotoViewer";
-import { useAddFlashbackPhotosMutation, useOrderFlashbackPhotosMutation, useRemoveFlashbackPhotoMutation, useRemoveFlashbackPhotosMutation, useSetFlashbackFramingMutation } from "./flashback.api";
+import { useSetFlashbackFramingMutation } from "./flashback.api";
+import { useFlashbackItemActions } from "./useFlashbackItemActions";
 import { useFlashbackViewerTools } from "./useFlashbackViewerTools";
 import { SortableItems } from "./SortableItems";
 
 const SIZE = 96;
+
+/** The picture of a tile: the thumbnail of the photo, or the card as it is drawn. */
+const tileImage = (item: FlashbackItem, photoById: Map<number, TimelinePhoto>): string =>
+    item.kind === "card" ? apiUrl(`flashback/cards/${item.id}/image/thumb?v=${item.version}`) : apiUrl(`photos/${item.photoId}/image/thumb?v=${photoById.get(item.photoId)?.sha256 ?? ""}`);
 
 /** The order after `moved` was dropped at its new place: every selected photo goes with it, as one block in the order they had. */
 const withSelected = (before: number[], next: number[], moved: number, selected: ReadonlySet<number>): number[] => {
@@ -26,10 +32,10 @@ const withSelected = (before: number[], next: number[], moved: number, selected:
     return [...rest.slice(0, at), ...block, ...rest.slice(at + 1)];
 };
 
-/** The photos of the project in video order: drag one to move it, the cross takes it out, a click opens it in the viewer (zoom, the original). */
+/** The photos and cards of the project in video order: drag one to move it, the cross takes it out, a click opens a photo in the viewer (zoom, the original). */
 export const FlashbackPhotos = ({
-    photos,
-    framing,
+    detail,
+    actions,
     viewing,
     onView,
     selection,
@@ -37,19 +43,18 @@ export const FlashbackPhotos = ({
 }: {
     /** The name of the Flashback, shown in the viewer. */
     title?: string;
-    /** Which photos are selected (the page owns it: the header has the button that starts selecting). */
+    /** Which items are selected (the page owns it: the header has the button that starts selecting). */
     selection: Selection;
-    photos: TimelinePhoto[];
-    framing: FlashbackPhotoFraming[];
-    /** The index of the photo open in the viewer, if any (the page leaves its own keys alone then). */
+    detail: FlashbackDetail;
+    actions: ReturnType<typeof useFlashbackItemActions>;
+    /** The index (among the photos) of the photo open in the viewer, if any (the page leaves its own keys alone then). */
     viewing: number | null;
     onView: (index: number | null) => void;
 }) => {
-    const [order] = useOrderFlashbackPhotosMutation();
-    const [remove] = useRemoveFlashbackPhotoMutation();
-    const [removeMany] = useRemoveFlashbackPhotosMutation();
-    const [add] = useAddFlashbackPhotosMutation();
+    const { photos, items, framing } = detail;
     const [setFraming] = useSetFlashbackFramingMutation();
+    const photoById = new Map(photos.map((p) => [p.id, p]));
+    const photoIndexOf = (photoId: number) => photos.findIndex((p) => p.id === photoId);
     const framingOf = (photoId: number) => framing.find((f) => f.photoId === photoId);
     /** Saves the framing of a photo; Undo puts the one it had back. */
     const saveFraming = async (photoId: number, request: FlashbackFramingRequest) => {
@@ -61,75 +66,63 @@ export const FlashbackPhotos = ({
     };
     const showUndo = useUndo();
     const portalContainer = usePortalContainerRef();
-    /** Takes the photo out; Undo puts it back in the place it had. */
-    const takeOut = async (photoId: number) => {
-        const before = photos.map((p) => p.id);
-        const framed = framingOf(photoId); // the row goes with the photo, so Undo has to set it again
-        await remove(photoId).unwrap();
-        showUndo("Photo taken out", async () => {
-            await add({ photoIds: [photoId] }).unwrap();
-            await order(before).unwrap();
-            if (framed) await setFraming({ photoId, fit: framed.fit, focusX: framed.focusX, focusY: framed.focusY }).unwrap();
-        });
-    };
-    // A photo that is gone (taken out, Undo of a render) cannot stay selected.
+    /** Takes the photo or card out; Undo puts it back in the place it had. */
+    const takeOut = (item: FlashbackItem) => actions.takeOut([item.id], item.kind === "card" ? "Card removed" : "Photo taken out");
+    // An item that is gone (taken out, Undo of a render) cannot stay selected.
     useEffect(() => {
-        const gone = [...selection.ids].filter((id) => !photos.some((p) => p.id === id));
+        const gone = [...selection.ids].filter((id) => !items.some((i) => i.id === id));
         if (gone.length) selection.setMany(gone, false);
-    }, [photos, selection]);
+    }, [items, selection]);
     useEffect(() => {
         if (!selection.active || viewing !== null) return;
         const onKey = (e: KeyboardEvent) => e.key === "Escape" && selection.clear();
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [selection, viewing]);
-    /** Puts the selected photos first or last, in the order they have; Undo puts the old order back. */
+    /** Puts the selected items first or last, in the order they have; Undo puts the old order back. */
     const moveSelected = async (where: "start" | "end") => {
-        const before = photos.map((p) => p.id);
+        const before = items.map((i) => i.id);
         const picked = before.filter((id) => selection.ids.has(id));
         const others = before.filter((id) => !selection.ids.has(id));
-        await order(where === "start" ? [...picked, ...others] : [...others, ...picked]).unwrap();
-        showUndo(`${picked.length} photos moved`, async () => void (await order(before).unwrap()));
+        await actions.move(where === "start" ? [...picked, ...others] : [...others, ...picked], `${picked.length} moved`);
     };
-    const takeOutSelected = async () => {
-        const before = photos.map((p) => p.id);
-        const picked = before.filter((id) => selection.ids.has(id));
-        const framed = picked.flatMap((id) => framingOf(id) ?? []);
-        await removeMany(picked).unwrap();
-        showUndo(`${picked.length} photos taken out`, async () => {
-            await add({ photoIds: picked }).unwrap();
-            await order(before).unwrap();
-            for (const f of framed) await setFraming({ photoId: f.photoId, fit: f.fit, focusX: f.focusX, focusY: f.focusY }).unwrap();
-        });
+    const takeOutSelected = () => {
+        const picked = items.filter((i) => selection.ids.has(i.id));
+        const cards = picked.filter((i) => i.kind === "card").length;
+        void actions.takeOut(
+            picked.map((i) => i.id),
+            cards === picked.length ? `${cards} cards removed` : cards ? `${picked.length - cards} photos and ${cards} cards taken out` : `${picked.length} photos taken out`
+        );
     };
     const closeViewer = useCallback(() => onView(null), [onView]);
     const tools = useFlashbackViewerTools({
         photo: viewing === null ? undefined : photos[viewing],
         framing,
-        takeOut: (photoId) => void takeOut(photoId),
+        takeOut: (photoId) => {
+            const item = items.find((i) => i.kind === "photo" && i.photoId === photoId);
+            if (item) void takeOut(item);
+        },
         saveFraming: (photoId, request) => void saveFraming(photoId, request),
     });
     return (
         <>
             <SortableItems
-                items={photos}
+                items={items}
                 getKey={(p) => String(p.id)}
                 onChange={(next, movedKey) => {
-                    const before = photos.map((p) => p.id);
+                    const before = items.map((p) => p.id);
                     const ids = withSelected(before, next.map((p) => p.id), Number(movedKey), selection.ids);
-                    void order(ids)
-                        .unwrap()
-                        .then(() => showUndo(ids.length && selection.ids.size > 1 && selection.ids.has(Number(movedKey)) ? "Photos moved" : "Photo moved", async () => void (await order(before).unwrap())));
+                    void actions.move(ids, selection.ids.size > 1 && selection.ids.has(Number(movedKey)) ? "Moved" : "Moved one place");
                 }}
                 layout="grid"
                 carryAlong={(key) =>
-                    selection.ids.size > 1 && selection.ids.has(Number(key)) ? photos.filter((p) => selection.ids.has(p.id)).map((p) => String(p.id)) : []
+                    selection.ids.size > 1 && selection.ids.has(Number(key)) ? items.filter((p) => selection.ids.has(p.id)).map((p) => String(p.id)) : []
                 }
-                onItemKey={(e, p, i) => {
-                    if (e.key === "Enter") (selection.active ? selection.toggle(p.id) : onView(i));
+                onItemKey={(e, p) => {
+                    if (e.key === "Enter") (selection.active ? selection.toggle(p.id) : p.kind === "photo" && onView(photoIndexOf(p.photoId)));
                     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
                         e.preventDefault(); // the browser would bookmark the page
-                        void takeOut(p.id);
+                        void takeOut(p);
                     }
                 }}
                 sx={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, ${SIZE}px)`, gap: 0.5 }}
@@ -137,7 +130,7 @@ export const FlashbackPhotos = ({
                     <Box
                         onClick={(e) => {
                             if (selection.active) (e.shiftKey ? selection.selectRange : selection.toggle)(p.id);
-                            else onView(i);
+                            else if (p.kind === "photo") onView(photoIndexOf(p.photoId));
                         }}
                         sx={{
                             position: "relative",
@@ -148,12 +141,28 @@ export const FlashbackPhotos = ({
                         }}
                     >
                         <img
-                            src={apiUrl(`photos/${p.id}/image/thumb?v=${p.sha256}`)}
-                            alt=""
+                            src={tileImage(p, photoById)}
+                            alt={p.kind === "card" ? p.card.title : ""}
                             loading="lazy"
                             draggable={false}
-                            style={{ width: SIZE, height: SIZE, objectFit: "cover", display: "block", transform: selection.ids.has(p.id) ? "scale(0.88)" : "none", transition: "transform 0.1s" }}
+                            style={{
+                                width: SIZE,
+                                height: SIZE,
+                                // A card is 16:9 with its text in the middle: all of it shows, on black.
+                                objectFit: p.kind === "card" ? "contain" : "cover",
+                                background: p.kind === "card" ? "#000" : undefined,
+                                display: "block",
+                                transform: selection.ids.has(p.id) ? "scale(0.88)" : "none",
+                                transition: "transform 0.1s",
+                            }}
                         />
+                        {p.kind === "card" && (
+                            <TitleIcon
+                                fontSize="small"
+                                titleAccess="Card"
+                                sx={{ position: "absolute", top: 4, right: 4, color: "common.white", bgcolor: "primary.main", borderRadius: 0.5, p: 0.25, boxShadow: 1 }}
+                            />
+                        )}
                         <Box
                             sx={{
                                 position: "absolute",
@@ -198,16 +207,16 @@ export const FlashbackPhotos = ({
                         <TooltipIconButton
                             className="remove"
                             size="small"
-                            tooltip="Take out of the Flashback (Ctrl+D)"
+                            tooltip={p.kind === "card" ? "Remove the card (Ctrl+D)" : "Take out of the Flashback (Ctrl+D)"}
                             tooltipPortal={portalContainer}
                             onClick={(e) => {
                                 e.stopPropagation();
-                                void takeOut(p.id);
+                                void takeOut(p);
                             }}
                             sx={{
                                 position: "absolute",
                                 top: 2,
-                                right: 2,
+                                right: p.kind === "card" ? 30 : 2,
                                 p: 0.25,
                                 opacity: 0,
                                 color: "common.white",
@@ -222,17 +231,17 @@ export const FlashbackPhotos = ({
             />
             {selection.active && (
                 <SelectionActionBar
-                    photoIds={photos.map((p) => p.id).filter((id) => selection.ids.has(id))}
+                    photoIds={items.map((p) => p.id).filter((id) => selection.ids.has(id))}
                     onDone={selection.clear}
-                    allSelected={selection.ids.size === photos.length}
-                    onToggleAll={() => selection.setMany(photos.map((p) => p.id), selection.ids.size !== photos.length)}
+                    allSelected={selection.ids.size === items.length}
+                    onToggleAll={() => selection.setMany(items.map((p) => p.id), selection.ids.size !== items.length)}
                     extras={{
                         hide: ["tag", "album", "favorite", "delete", "rotate", "flashback"],
                         visible: (
                             <>
                                 <BarAction label="To start" icon={<VerticalAlignTopIcon />} disabled={!selection.ids.size} onClick={() => void moveSelected("start")} />
                                 <BarAction label="To end" icon={<VerticalAlignBottomIcon />} disabled={!selection.ids.size} onClick={() => void moveSelected("end")} />
-                                <BarAction label="Take out" icon={<RemoveCircleOutlineIcon />} color="error" disabled={!selection.ids.size} onClick={() => void takeOutSelected()} />
+                                <BarAction label="Take out" icon={<RemoveCircleOutlineIcon />} color="error" disabled={!selection.ids.size} onClick={takeOutSelected} />
                             </>
                         ),
                     }}
