@@ -432,12 +432,13 @@ export const useFlashbackViewerTools = ({
                     mx: "auto",
                     width: "fit-content",
                     maxWidth: "94%",
-                    flexWrap: "wrap",
+                    // One row on a phone: the sentence and the long labels are left out there.
+                    flexWrap: { xs: "nowrap", sm: "wrap" },
                     justifyContent: "center",
                     display: "flex",
                     alignItems: "center",
-                    gap: 1.5,
-                    px: 2,
+                    gap: { xs: 0.5, sm: 1.5 },
+                    px: { xs: 1, sm: 2 },
                     py: 1,
                     borderRadius: 2,
                     bgcolor: "rgba(0,0,0,0.75)",
@@ -454,10 +455,15 @@ export const useFlashbackViewerTools = ({
                         Crop
                     </ToggleButton>
                     <ToggleButton value="fit" sx={{ color: "common.white" }}>
-                        Fit whole photo
+                        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                            Fit whole photo
+                        </Box>
+                        <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+                            Fit
+                        </Box>
                     </ToggleButton>
                 </ToggleButtonGroup>
-                <Typography variant="body2">
+                <Typography variant="body2" sx={{ display: { xs: "none", sm: "block" } }}>
                     {draft.fit
                         ? "The whole photo on a blurred background."
                         : isMovable(photo)
@@ -471,7 +477,10 @@ export const useFlashbackViewerTools = ({
                     Cancel
                 </Button>
                 <Button size="small" variant="contained" onClick={done}>
-                    Done (C)
+                    Done
+                    <Box component="span" sx={{ display: { xs: "none", sm: "inline" }, ml: 0.5 }}>
+                        (C)
+                    </Box>
                 </Button>
             </Box>
             )
