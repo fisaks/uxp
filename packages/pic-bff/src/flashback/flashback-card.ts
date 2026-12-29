@@ -56,7 +56,7 @@ const photoBackground = async (kind: "blurred" | "dimmed", photo: PhotoEntity, w
     const original = path.join(picConfig.mediaRoot ?? "", photo.relPath);
     const base = (await render(original, photo, Math.max(w, h))).removeAlpha().resize(w, h, { fit: "cover" });
     if (kind === "blurred") return base.blur(Math.max(1, w / 64)).modulate({ brightness: 0.5 }).jpeg({ quality: 92 }).toBuffer();
-    const dim = await base.modulate({ brightness: 0.55 }).toBuffer();
+    const dim = await base.modulate({ brightness: 0.55 }).png().toBuffer();
     const edges = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${vignette("#000", 55, 0.75)}</svg>`)).png().toBuffer();
     return sharp(dim)
         .composite([{ input: edges }])

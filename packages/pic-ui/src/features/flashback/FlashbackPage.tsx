@@ -22,6 +22,7 @@ import { FlashbackProjectMenu } from "./FlashbackProjectMenu";
 import { FlashbackPhotos } from "./FlashbackPhotos";
 import { FlashbackRenderPanel } from "./FlashbackRenderPanel";
 import { FlashbackSongs } from "./FlashbackSongs";
+import { FlashbackStylePicker } from "./FlashbackStylePicker";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
 import { useCastOffset } from "../cast/useCastOffset";
 import { useSelection } from "../selection/useSelection";
@@ -180,6 +181,13 @@ export const FlashbackPage = () => {
         <>
             <FlashbackTimingPanel detail={data} />
             <Divider />
+            {/* The style only changes the cards, so it is offered once there are cards. */}
+            {cardCount > 0 && (
+                <>
+                    <FlashbackStylePicker detail={data} />
+                    <Divider />
+                </>
+            )}
             <FlashbackSongs songs={data.songs} />
             <Divider />
             <FlashbackRenderPanel detail={data} shortcuts={viewing === null} />
