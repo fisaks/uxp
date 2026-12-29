@@ -1,7 +1,7 @@
 # PIC Flashback
 
 A Flashback turns photos and music into a video: the photos in the order you choose, with slow movement and
-cross-fades, and the songs underneath. The video is made on the server and sent to [VID](../vid/index.md) as a home
+cross-fades, optional title cards, and the songs underneath. The video is made on the server and sent to [VID](../vid/index.md) as a home
 video, so it plays and casts like any other.
 
 ## Flashbacks and the one that is adding
@@ -72,6 +72,34 @@ song is then kept for the render.
 together. With a number, the video is photos × seconds; music that is shorter loops, music that is longer fades out.
 **Reshuffle effects** chooses new movements and transitions (the same seed always gives the same video).
 
+## Chapter cards and style
+
+A **card** is a title picture in the video, such as "Midsommar 2004" or "Thank you": it takes one slot like a photo, with
+the same transitions, and it can be moved, taken out and undone like a photo. A card is only text (a title and an
+optional line under it). Its look comes from the **style** of the Flashback, so the whole video looks alike.
+
+- **Add chapter cards** makes them for you: an opening card (the name of the Flashback and the years it covers), a card
+  before each chapter and an end card. Chapters follow the dates: years when the photos span more than two years,
+  months when they span more than two months, otherwise days. A chapter with only a few photos gets no card. When most
+  photos of a chapter are in the same album, the album name is the title and the date is the line under it. Dates are
+  written in your language (My Settings, Language). It only adds cards where there is none yet, so pressing it again
+  does nothing, and **Undo** removes what it added. When the photos are not in date order it first asks whether to sort
+  them. On a wide screen the buttons are in the header; on a narrow screen they are in the ⋯ menu.
+- **Remove all cards** takes every card out (with Undo).
+- **One card by hand.** On a wide screen, point between two photos and press the **+** that shows; in the viewer, **N**
+  (or the button) adds a card after the one you look at. In the selection bar, **Make chapter** puts a card before the
+  first of the selected photos (they must be next to each other) and, when photos follow, one after the last. The new
+  card starts with a suggested text and opens in the viewer ready for typing.
+- **Editing a card.** Click it (a card tile has a small text icon), then **E** or Enter, or the edit button: Title and
+  Subline, with a picture that follows what you type. Enter or Done saves, Esc cancels.
+- **The end card** text is one setting for the whole install: an administrator sets it in the Control Panel, under
+  Photo (`{name}` is the user's name, `{date}` the month and year in the user's language). Until then it says "Thank
+  you" / "Made by {name}, {date}". Every Flashback gets that card and can change or remove it.
+- **Style.** In the Edit panel the row **Style** shows the current look; **Change** opens twelve previews made from
+  this Flashback's own text and photos. Classic (black, serif) is the default. A style is a font and a background:
+  black, a colour, a gradient, paper, linen, film grain, or a blurred or darkened photo of the one next to the card
+  (that background moves slowly, the others stand still).
+
 ### Preview and Render
 
 | | Makes | Result |
@@ -137,10 +165,13 @@ erDiagram
         string renderedSettingsHash "what that video was made from"
         string previewSettingsHash "what the preview was made from"
         json previewSnapshot "for Undo changes"
+        string style "null = Classic"
     }
     flashback_photos {
+        int id "item id"
         int flashbackId
-        int photoId
+        int photoId "null for a card"
+        json card "title, subline; null for a photo"
         int position
         bool fit "whole photo on a blurred background"
         float focusX "centre of the 16:9 cut, null = middle"
@@ -148,11 +179,19 @@ erDiagram
     }
 ```
 
+- A row is an **item**: a photo or a card. A photo is in a Flashback once (unique on `flashbackId, photoId`); a card has
+  no photo. Routes that move or order things work on item ids; take-out and framing still use the photo id. Photos
+  from the library are never copied and a card is never a library photo, so cards do not show up in the library, search
+  or the timeline.
+- A card is drawn by PIC, not stored: `GET /flashback/cards/:itemId/image/thumb|preview|full?v=` makes the picture from
+  the text and the style (640, 1920 or 3840 wide), cached under the render directory by a hash of text, style and
+  background photo. The style previews use the same drawing.
 - Photos are links to the library, not copies. A photo in the Trash stays linked but is hidden, counted as "in the Trash",
   and ignored by timing and rendering.
 - Every route that says "workbench" works on the user's **active** Flashback; the routes with an id work on any of the
   user's own. Nobody can read or change another user's Flashback (404).
-- The two hashes are a fingerprint of photo ids and image versions (file and look), songs, seconds, seed and, for the
+- `pic_settings` holds the end card text (one row for the install).
+- The two hashes are a fingerprint of photo ids and image versions (file and look), songs, seconds, seed, and cards and style (only when a card exists, so older videos stay up to date) and, for the
   video only, the resolution. A Flashback is out of date when its fingerprint now differs from the stored one.
   Drafts and videos have their own fingerprint.
 
@@ -190,6 +229,11 @@ flowchart LR
   itself. The motion is a slow pan or zoom (portrait: up or down) with sub-pixel steps, never the same one twice in a
   row. Between photos a transition is picked from a fixed set; its length is the shorter of 1 s and a third of the
   slot. Slots under 1.5 s have no motion and a plain fade.
+- **Cards.** A card is a ready 16:9 frame at the output size (`flashback-card.ts` draws the background,
+  `flashback-text.ts` the text with the bundled fonts in `pic-bff/assets/fonts`, all under the SIL Open Font License,
+  licence files next to them). It takes one slot. A card on a photo background zooms slowly (1 to 1.05); other cards
+  stand still. A card does not use the seeded random picks, so the photos get the same motions with or without cards.
+  If the photo behind a card cannot be read the card is black and the log has a warning.
 - **Chunks** keep memory bounded: 4K frames are large, so a chunk is 3 photos at 4K and 12 otherwise.
 - **Audio** is one filter graph: songs fetched from AUD (their real length measured with ffprobe), their gain, crossfades,
   the loop and the final fade.
@@ -262,9 +306,16 @@ All need a login. `workbench` = the active Flashback.
 | `POST /flashbacks/:id/open`, `/duplicate`; `DELETE /flashbacks/:id`; `PUT /flashbacks/:id/name` | switch, copy, delete, rename |
 | `GET /flashback/workbench` | the active one; `?checkMusic=true` asks the music sources which songs are gone |
 | `POST /flashback/workbench/photos`; `PUT .../photos/order`; `DELETE .../photos/:photoId` | add, order, take out |
+| `PUT /flashback/workbench/items/order` | `{ itemIds }`: the order of photos and cards together |
+| `POST /flashback/workbench/cards`, `/cards/remove`; `PUT .../cards/:itemId` | add cards (before an item or at the end), remove, edit the text |
+| `POST /flashback/workbench/chapter-cards` | `{ locale, name, opening?, end? }`: make the chapter cards, returns the new item ids |
+| `POST /flashback/workbench/card-suggestion` | `{ itemIds, locale }`: a suggested card text for those photos |
+| `GET /flashback/cards/:itemId/image/:size`, `/draft/:size?title=&subline=` | the card picture; the draft shows typed text |
+| `GET /flashbacks/:id/styles/:style/preview` | one style drawn with this Flashback's text |
+| `GET/PUT/DELETE /settings/end-card` | the end card text (admin) |
 | `PUT /flashback/workbench/photos/:photoId/framing` | `{ fit, focusX, focusY }` (fractions 0-1 or null): the photo's framing |
 | `POST /flashback/workbench/songs`; `PUT .../songs/order`; `DELETE .../songs?source=&id=` | the same for songs |
-| `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution |
+| `PUT /flashback/workbench/settings` | seconds per photo, reshuffle or seed, resolution, style |
 | `POST /flashback/workbench/clear`, `/restore-preview` | clear photos and music; back to the last preview |
 | `GET /flashback/music/sources`, `/search`, `/audio?source=&id=` | music sources, search, and the song's audio for the play button (range requests) |
 | `POST /flashback/workbench/render`, `/preview`; `POST /flashbacks/:id/render`, `/preview` | queue a render; 409 `INVALID_STATE` with no photos |
