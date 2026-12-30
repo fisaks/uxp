@@ -41,10 +41,14 @@ export const FlashbackBorderPicker = ({ detail }: { detail: FlashbackDetail }) =
     const [material, setMaterial] = useState<FlashbackBorder["material"]>("wood");
     const [mat, setMat] = useState(true);
     const chosen: FlashbackBorder | null = shape ? { shape, material, mat } : null;
-    // The pictures follow the photos they are drawn on (the first two).
+    // The pictures follow the photos they are drawn on (the first two) and how those are cut.
     const v = detail.items
         .flatMap((i) => (i.kind === "photo" ? [i.photoId] : []))
         .slice(0, 2)
+        .map((id) => {
+            const f = detail.framing.find((x) => x.photoId === id);
+            return f ? `${id}.${f.fit ? "f" : ""}${f.focusX ?? ""}.${f.focusY ?? ""}` : String(id);
+        })
         .join("-");
 
     const openDialog = () => {

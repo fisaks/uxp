@@ -1,14 +1,16 @@
 import { FlashbackBorder, FLASHBACK_BORDER_MATERIALS, FLASHBACK_BORDER_SHAPES } from "@pic/common";
 import { AppErrorV2 } from "@uxp/bff-common";
+import { createHash } from "crypto";
 import { ErrorCodes } from "@uxp/common";
 import path from "path";
 import sharp from "sharp";
 import { render } from "../library/derived-images";
-import { toTimelinePhoto } from "../library/photo-view";
+import { shownSize, toTimelinePhoto } from "../library/photo-view";
 import { picConfig } from "../pic.config";
-import { BORDER_VERSION, borderWindow, ensureBorderFile } from "./flashback-border";
+import { BORDER_VERSION, borderPanes, borderWindow, ensureBorderFile } from "./flashback-border";
 import { ensureFile } from "./flashback-card-images";
-import { flashbackService } from "./flashback.service";
+import { screensOf } from "./flashback-pairs";
+import { LiveItem, flashbackService } from "./flashback.service";
 
 const WIDTH = 480;
 const HEIGHT = 270;
@@ -25,30 +27,57 @@ const borderOfKey = (key: string): FlashbackBorder | null => {
     return { shape: found.shape, material: found.material, mat: mat === "1" };
 };
 
+/** One item's picture for a pane of w x h, made like the video makes it: a portrait or a "whole photo" on a blurred darker copy, else cut at its focus point. */
+const paneImage = async (item: LiveItem, w: number, h: number): Promise<Buffer> => {
+    const photo = item.photo!;
+    const { width, height } = shownSize(photo);
+    const portrait = width !== null && height !== null && height > width;
+    const { data, info } = await (await render(path.join(picConfig.mediaRoot ?? "", photo.relPath), photo, Math.max(w, h) * 2))
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
+    if (portrait || item.framing?.fit) {
+        const background = await sharp(data, raw).resize(w, h, { fit: "cover" }).blur(Math.max(1, w / 64)).modulate({ brightness: 0.5 }).png().toBuffer();
+        const foreground = await sharp(data, raw).resize({ width: w, height: h, fit: "inside" }).png().toBuffer();
+        return sharp(background).composite([{ input: foreground }]).png().toBuffer();
+    }
+    const aspect = w / h;
+    const cut = info.width / info.height > aspect ? { w: Math.round(info.height * aspect), h: info.height } : { w: info.width, h: Math.round(info.width / aspect) };
+    return sharp(data, raw)
+        .extract({
+            left: Math.min(info.width - cut.w, Math.max(0, Math.round((item.framing?.focusX ?? 0.5) * info.width - cut.w / 2))),
+            top: Math.min(info.height - cut.h, Math.max(0, Math.round((item.framing?.focusY ?? 0.5) * info.height - cut.h / 2))),
+            width: cut.w,
+            height: cut.h,
+        })
+        .resize(w, h)
+        .png()
+        .toBuffer();
+};
+
 /**
- * What a frame looks like on the Flashback's own first photo (the first two for two ovals), for the frame picker: a small picture drawn like the video
- * draws it (photo cut to the window, the frame over it).
+ * What a frame looks like on the Flashback's own photos, for the frame picker: a small picture drawn like the video draws its first screen of photos
+ * (two ovals: paired as the video pairs them, a lone photo in both), each photo cut at its focus point in its own window, the frame over it.
  */
 export const borderPreviewFile = async (userId: string, flashbackId: number, key: string): Promise<string> => {
     const border = borderOfKey(key);
     const fb = await flashbackService.findOwn(userId, flashbackId);
-    const photos = (await flashbackService.liveItems(fb.id)).flatMap((i) => i.photo ?? []).slice(0, border?.shape === "oval2" ? 2 : 1);
-    if (!photos.length) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "The Flashback has no photos", params: { resource: "flashback photo" } });
-    const version = photos.map((p) => toTimelinePhoto(p).sha256).join("-").slice(0, 80);
+    const items = await flashbackService.liveItems(fb.id);
+    const screen = screensOf(items, border).find(([left]) => items[left].photo);
+    if (!screen) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "The Flashback has no photos", params: { resource: "flashback photo" } });
+    const shown = screen.flatMap((i) => (i === null ? [] : [items[i]]));
+    // The picture follows the photos and how they are cut.
+    const version = createHash("sha256")
+        .update(JSON.stringify(shown.map((i) => [toTimelinePhoto(i.photo!).sha256, i.framing?.fit ?? false, i.framing?.focusX ?? null, i.framing?.focusY ?? null])))
+        .digest("hex")
+        .slice(0, 32);
     const file = path.join(picConfig.renderDir, "border-previews", `${version}-v${BORDER_VERSION}-${key}.jpg`);
     return ensureFile(file, async () => {
         const window = border ? borderWindow(border, WIDTH, HEIGHT) : { x: 0, y: 0, w: WIDTH, h: HEIGHT };
-        // Two ovals: the photos share the window box, one half each; the frame covers what lies between them.
-        const part = Math.floor(window.w / photos.length / 2) * 2;
+        const panes = border ? borderPanes(border, WIDTH, HEIGHT) : [{ x: 0, y: 0, w: WIDTH, h: HEIGHT }];
         const layers = await Promise.all(
-            photos.map(async (photo, i) => ({
-                input: await (await render(path.join(picConfig.mediaRoot ?? "", photo.relPath), photo, Math.max(window.w, window.h) * 2))
-                    .resize(part, window.h, { fit: "cover" })
-                    .png()
-                    .toBuffer(),
-                left: window.x + i * part,
-                top: window.y,
-            }))
+            shown.map(async (item, i) => ({ input: await paneImage(item, panes[i].w, panes[i].h), left: window.x + panes[i].x, top: window.y + panes[i].y }))
         );
         const staged = await sharp({ create: { width: WIDTH, height: HEIGHT, channels: 4, background: "#000" } }).composite(layers).png().toBuffer();
         const framed = border ? await sharp(staged).composite([{ input: await ensureBorderFile(border, WIDTH, HEIGHT) }]).png().toBuffer() : staged;

@@ -27,25 +27,37 @@ const PROFILE_STEPS = 1024;
 const layoutOf = flashbackBorderLayout;
 type Layout = FlashbackBorderLayout;
 
-const even = (n: number): number => Math.round(n / 2) * 2;
+/** A pixel position without float noise (so 220.0000001 does not round up to the next even pixel). */
+const px = (n: number): number => Math.round(n * 1e6) / 1e6;
+const floorEven = (n: number): number => Math.floor(px(n) / 2) * 2;
+const ceilEven = (n: number): number => Math.ceil(px(n) / 2) * 2;
 
-/** The window box in pixels, for an output of W x H (16:9). Sizes are even so video filters accept them. */
+/**
+ * The window box in pixels, for an output of W x H (16:9). Sizes are even so video filters accept them. The box is rounded outwards, so it never
+ * falls short of the window drawn in the frame (no black line at its edge); the extra pixel or two lies under the frame.
+ */
 export const borderWindow = (border: BorderSpec, W: number, H: number): BorderWindow => {
     const { hw, hh, ellipse, centres } = layoutOf(border);
     const s = H / DESIGN_H;
-    const w = even(2 * (hw + Math.max(...centres.map(Math.abs))) * s);
-    const h = even(2 * hh * s);
-    return { x: even((W - w) / 2), y: even((H - h) / 2), w, h, round: ellipse };
+    const halfW = (hw + Math.max(...centres.map(Math.abs))) * s;
+    const x = floorEven(W / 2 - halfW);
+    const y = floorEven(H / 2 - hh * s);
+    return { x, y, w: ceilEven(W / 2 + halfW) - x, h: ceilEven(H / 2 + hh * s) - y, round: ellipse };
 };
 
-/** The ovals' windows of the frame in pixels, relative to the window box: one per item shown at the same time (a single frame has one, the whole box). */
+/**
+ * The ovals' windows of the frame in pixels, relative to the window box: one per item shown at the same time (a single frame has one, the whole box).
+ * Rounded outwards like the box, all the same size (every item is made at that size), and never outside the box.
+ */
 export const borderPanes = (border: BorderSpec, W: number, H: number): { x: number; y: number; w: number; h: number }[] => {
     const { hw, hh, centres } = layoutOf(border);
     const s = H / DESIGN_H;
     const box = borderWindow(border, W, H);
-    const w = even(2 * hw * s);
-    const h = even(2 * hh * s);
-    return centres.map((c) => ({ x: even(box.w / 2 + c * s - w / 2), y: even((box.h - h) / 2), w, h }));
+    const exact = centres.map((c) => ({ left: W / 2 + (c - hw) * s - box.x, right: W / 2 + (c + hw) * s - box.x }));
+    const w = Math.min(box.w, Math.max(...exact.map((e) => ceilEven(e.right) - floorEven(e.left))));
+    const y = floorEven(H / 2 - hh * s) - box.y;
+    const h = ceilEven(H / 2 + hh * s) - box.y - y;
+    return exact.map((e) => ({ x: Math.max(0, Math.min(floorEven(e.left), box.w - w)), y, w, h }));
 };
 
 // ---------- Materials ----------
