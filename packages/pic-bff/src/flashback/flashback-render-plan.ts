@@ -317,7 +317,7 @@ const scrollStart = (origin: number, speed: number): string => {
 };
 
 /** A file name as a filter option: quoted for the option, then escaped for the graph. */
-const filterPath = (file: string): string => {
+export const filterPath = (file: string): string => {
     const option = `'${file.replace(/\\/g, "\\\\").replace(/'/g, "'\\''")}'`;
     return option.replace(/[\\'[\],;]/g, (c) => `\\${c}`);
 };

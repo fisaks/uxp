@@ -56,7 +56,9 @@ export const FlashbackBackdropPicker = ({ detail }: { detail: FlashbackDetail })
     if (!border) return null;
     const chosen: FlashbackBackdrop | null = id ? { id, front } : null;
     const rectangle = border.shape === "rectangle";
-    const suggestion = suggestBackdrop(detail.photos.map((p) => p.takenAt));
+    // The photos' season and its effect; when that effect does not fit the frame (a rectangle in spring or autumn), the one for mixed photos.
+    const fromPhotos = suggestBackdrop(detail.photos.map((p) => p.takenAt));
+    const suggestion = flashbackBackdropFor(border, { id: fromPhotos.id, front: false }) ? fromPhotos : suggestBackdrop([]);
     // The suggested season first.
     const seasons = [...SEASONS].sort((a, b) => Number(b.season === suggestion.season) - Number(a.season === suggestion.season));
     const v = [
@@ -138,6 +140,8 @@ export const FlashbackBackdropPicker = ({ detail }: { detail: FlashbackDetail })
                                 <Box sx={grid}>
                                     {list.map((b) =>
                                         tile(b.id, rectangle && b.falls ? `${NAMES[b.id]}, over the frame` : NAMES[b.id], { id: b.id, front: flashbackBackdropFor(border, { id: b.id, front: b.id === id && front })?.front ?? false }, b.id === id, () => {
+                                            // The chosen one clicked again keeps its "In front of the frame".
+                                            if (b.id === id) return;
                                             setId(b.id);
                                             // Snow on a rectangle has no room behind: always in front.
                                             setFront(rectangle && b.falls);

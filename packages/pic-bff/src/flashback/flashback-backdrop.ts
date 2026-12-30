@@ -9,7 +9,7 @@ import { FlashbackBackdrop, FlashbackBackdropId, flashbackBorderKey } from "@pic
 import { picConfig } from "../pic.config";
 import { BorderSpec, ensureBorderClearFiles, writeAtomic, yieldToLoop } from "./flashback-border";
 import { fileExists } from "./flashback-files";
-import { FPS, RenderBackdrop } from "./flashback-render-plan";
+import { FPS, RenderBackdrop, filterPath } from "./flashback-render-plan";
 
 /**
  * What fills the area outside the frame of a Flashback ("backdrop"). Everything is drawn by code, once, and kept as files under the render dir.
@@ -315,8 +315,8 @@ type LoopOutput = { label: string; file: string; pixFmt: string };
 export type OnChild = (child: ChildProcess) => void;
 
 /** Runs ffmpeg with the drawn frames piped in as raw video, and writes each output (H.264, a whole number of frames). */
-const encodeLoop = async (job: { frames: number; width: number; height: number; pixFmt: "rgb24" | "rgba"; extra?: string[]; filter: string; outputs: LoopOutput[] }, draw: (f: number) => Promise<Buffer> | Buffer, onChild?: OnChild): Promise<void> => {
-    const args = ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-filter_complex_threads", "1", "-f", "rawvideo", "-pix_fmt", job.pixFmt, "-s", `${job.width}x${job.height}`, "-r", String(FPS), "-i", "-", ...(job.extra ?? []), "-filter_complex", job.filter];
+const encodeLoop = async (job: { frames: number; width: number; height: number; pixFmt: "rgb24" | "rgba"; filter: string; outputs: LoopOutput[] }, draw: (f: number) => Promise<Buffer> | Buffer, onChild?: OnChild): Promise<void> => {
+    const args = ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-filter_complex_threads", "1", "-f", "rawvideo", "-pix_fmt", job.pixFmt, "-s", `${job.width}x${job.height}`, "-r", String(FPS), "-i", "-", "-filter_complex", job.filter];
     for (const o of job.outputs) args.push("-map", `[${o.label}]`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", "2", "-pix_fmt", o.pixFmt, "-r", String(FPS), "-frames:v", String(job.frames), "-f", "mp4", o.file);
     const child = spawn("nice", args, { stdio: ["pipe", "ignore", "pipe"] });
     onChild?.(child);
@@ -361,6 +361,12 @@ const encodeAtomic = async (files: string[], run: (tmp: string[]) => Promise<voi
 };
 
 const SCALE = (W: number, H: number): string => `scale=${W}:${H}:flags=bicubic`;
+
+/**
+ * A still picture inside a loop's filter graph, read once and repeated, on the same frame line as the drawn frames. (A `-loop 1` input is read as fast
+ * as ffmpeg can while the drawing is slow, and its frames pile up in memory: 800 MB instead of 300 MB for dapple's light at 1080.)
+ */
+const stillIn = (file: string, chain: string, label: string): string => `movie=${filterPath(file)},${chain},loop=loop=-1:size=1,settb=1/${FPS},setpts=N[${label}];`;
 
 // ---------- Aurora ----------
 /** Northern lights: night sky, stars, a spruce treeline (full size, sharp) and aurora curtains (half size, soft). Every movement is a whole number of cycles per loop. */
@@ -845,16 +851,17 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
         const file = loopFile(`dapple-light-${flashbackBorderKey(border)}`, W, H);
         if (await fileExists(file)) return { loopSec, light: { file, wall } };
         const { frame, mask } = await ensureBorderClearFiles(border, W, H);
-        const still = (file: string): string[] => ["-loop", "1", "-framerate", String(FPS), "-t", String(loopSec), "-i", file];
         const fn = dappleDraw(dW, dH);
         await encodeAtomic([file], ([out]) =>
             encodeLoop(
                 {
-                    frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", extra: [...still(mask), ...still(frame)],
+                    frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24",
                     // The light map is soft (a tree far from the wall): blur, scale up. The window (inside the mask, where the frame is see-through)
                     // is screened white: the photo keeps full light.
                     filter:
-                        `[0:v]gblur=sigma=${(6 * s).toFixed(2)},${SCALE(W, H)},format=gbrp[l];[1:v]format=gray[m];[2:v]format=rgba,alphaextract,negate[ia];` +
+                        stillIn(mask, "format=gray", "m") +
+                        stillIn(frame, "format=rgba,alphaextract,negate", "ia") +
+                        `[0:v]gblur=sigma=${(6 * s).toFixed(2)},${SCALE(W, H)},format=gbrp[l];` +
                         `[m][ia]blend=all_mode=multiply:shortest=1,format=gbrp[win];[l][win]blend=all_mode=screen:shortest=1,format=yuv420p[o]`,
                     outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }],
                 },
@@ -887,10 +894,11 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
         await encodeAtomic([loop, front!.colour, front!.matte], ([outLoop, outColour, outMatte]) =>
             encodeLoop(
                 {
-                    frames, width: dW, height: dH * 2, pixFmt: "rgba", extra: ["-loop", "1", "-framerate", String(FPS), "-t", String(loopSec), "-i", bg],
+                    frames, width: dW, height: dH * 2, pixFmt: "rgba",
                     filter:
+                        stillIn(bg, "format=rgba", "bg") +
                         `[0:v]split=2[s1][s2];[s1]crop=${dW}:${dH}:0:0,${SCALE(W, H)}[back];[s2]crop=${dW}:${dH}:0:${dH},${SCALE(W, H)},format=rgba,split=2[f1][f2];` +
-                        `[1:v]format=rgba[bg];[bg][back]overlay=alpha=premultiplied:shortest=1,format=yuv420p[loop];[f1]format=yuv444p[colour];[f2]alphaextract,format=yuv420p[matte]`,
+                        `[bg][back]overlay=alpha=premultiplied:shortest=1,format=yuv420p[loop];[f1]format=yuv444p[colour];[f2]alphaextract,format=yuv420p[matte]`,
                     outputs: [{ label: "loop", file: outLoop, pixFmt: "yuv420p" }, { label: "colour", file: outColour, pixFmt: "yuv444p" }, { label: "matte", file: outMatte, pixFmt: "yuv420p" }],
                 },
                 draw(fn),

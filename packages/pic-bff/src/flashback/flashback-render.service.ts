@@ -16,7 +16,7 @@ import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
 import { borderPanes, borderWindow, ensureBorderFile } from "./flashback-border";
-import { ensureRenderBackdrop } from "./flashback-backdrop";
+import { BACKDROP_VERSION, ensureRenderBackdrop } from "./flashback-backdrop";
 import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
 import { drawCaptionInEllipse, drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
@@ -139,12 +139,13 @@ class FlashbackRenderService {
         for (const name of await readdir(root).catch(() => [] as string[])) {
             if (/^\d+-(draft|full)$/.test(name)) await rm(path.join(root, name), { recursive: true, force: true });
         }
-        // A backdrop whose drawing was stopped (a cancel, a server stop) leaves its temporary files.
+        // A backdrop whose drawing was stopped (a cancel, a server stop) leaves its temporary files; files of an older look are never used again.
         const backdrops = path.join(root, "backdrops");
         for (const name of await readdir(backdrops).catch(() => [] as string[])) {
-            if (name.includes(".tmp")) await rm(path.join(backdrops, name), { force: true });
+            if (name.includes(".tmp") || !name.startsWith(`v${BACKDROP_VERSION}-`)) await rm(path.join(backdrops, name), { force: true });
         }
-        for (const folder of ["preview", "full", "music", "cards"]) {
+        // The picker's preview pictures are small and drawn again when asked for.
+        for (const folder of ["preview", "full", "music", "cards", "border-previews", "backdrop-previews"]) {
             const dir = path.join(root, folder);
             for (const name of await readdir(dir).catch(() => [] as string[])) {
                 const file = path.join(dir, name);
