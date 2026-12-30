@@ -1,4 +1,5 @@
 import { SchemaValidate } from "@uxp/common";
+import { FLASHBACK_BACKDROP_KEY_PATTERN } from "./flashback-backdrop";
 import { FLASHBACK_BORDER_KEY_PATTERN } from "./flashback-border";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest, CastStartRequest } from "./types/cast.type";
@@ -14,6 +15,7 @@ import {
     FlashbackCardImageParams,
     FlashbackStylePreviewParams,
     FlashbackBorderPreviewParams,
+    FlashbackBackdropPreviewParams,
     FLASHBACK_CARD_TITLE_MAX,
     FLASHBACK_BORDER_MATERIALS,
     FLASHBACK_BACKDROP_IDS,
@@ -521,6 +523,15 @@ export const FlashbackBorderPreviewSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<undefined, undefined, FlashbackBorderPreviewParams>;
+
+export const FlashbackBackdropPreviewSchema = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 }, key: { type: "string", pattern: FLASHBACK_BACKDROP_KEY_PATTERN } },
+        required: ["id", "key"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, undefined, FlashbackBackdropPreviewParams>;
 
 export const AddFlashbackCardsSchema = {
     body: {

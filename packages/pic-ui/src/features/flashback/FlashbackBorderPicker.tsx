@@ -84,7 +84,15 @@ export const FlashbackBorderPicker = ({ detail }: { detail: FlashbackDetail }) =
             </Box>
             <Dialog open={open} onClose={() => setOpen(false)} container={portalContainer.current} maxWidth="md" fullWidth>
                 <DialogTitle>Frame</DialogTitle>
-                <DialogContent>
+                <DialogContent
+                    sx={{
+                        // A slim scrollbar, like the rest of the page.
+                        scrollbarWidth: "thin",
+                        scrollbarColor: (theme) => `${theme.palette.action.disabled} transparent`,
+                        "&::-webkit-scrollbar": { width: 6 },
+                        "&::-webkit-scrollbar-thumb": { backgroundColor: (theme) => theme.palette.action.disabled, borderRadius: 3 },
+                    }}
+                >
                     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, pb: 1.5 }}>
                         <ToggleButtonGroup size="small" exclusive value={material} onChange={(_, value: FlashbackBorder["material"] | null) => value && setMaterial(value)}>
                             <ToggleButton value="wood">Wood</ToggleButton>

@@ -7,6 +7,8 @@ import {
     FlashbackCardSuggestionRequest,
     FlashbackStylePreviewParams,
     FlashbackBorderPreviewParams,
+    FlashbackBackdropPreviewParams,
+    FlashbackBackdropPreviewSchema,
     flashbackBorderBox,
     FlashbackBorderPreviewSchema,
     FlashbackStylePreviewSchema,
@@ -66,6 +68,7 @@ import { AppDataSource } from "../db/typeorm.config";
 import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { borderPreviewFile } from "../flashback/flashback-border-images";
+import { backdropPreviewFile } from "../flashback/flashback-backdrop-images";
 import { cardDraftImage, cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
 import { DEFAULT_STYLE, STYLE_LOOKS } from "../flashback/flashback-styles";
 import { drawCaptionInEllipse, drawCaptionPreview } from "../flashback/flashback-text";
@@ -226,6 +229,15 @@ export class FlashbackController {
     @UseQueryRunner()
     async getBorderPreview(req: FastifyRequest<{ Params: FlashbackBorderPreviewParams }>, reply: FastifyReply) {
         const file = await borderPreviewFile(userOf(req), req.params.id, req.params.key);
+        reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
+        return reply.send(createReadStream(file));
+    }
+
+    /** An effect around the Flashback's own frame, on its first photo(s), for the effect picker (`key` = `none` or `<id>-1|0`). */
+    @Route("get", "/flashbacks/:id/backdrops/:key/preview", { authenticate: true, schema: FlashbackBackdropPreviewSchema })
+    @UseQueryRunner()
+    async getBackdropPreview(req: FastifyRequest<{ Params: FlashbackBackdropPreviewParams }>, reply: FastifyReply) {
+        const file = await backdropPreviewFile(userOf(req), req.params.id, req.params.key);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
         return reply.send(createReadStream(file));
     }

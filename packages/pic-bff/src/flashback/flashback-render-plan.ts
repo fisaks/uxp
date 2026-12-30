@@ -71,7 +71,8 @@ export type RenderPlanInput = {
  * The files of a backdrop for the render. Every part runs on the video's frame line, so a run that starts later picks it up where the run before left it.
  * `background`: a still picture W x H, or (with `loopSec`) an opaque video that loops. `layers`: pictures W x H that tile, scrolled `v` / `h` of their
  * height / width per frame (the `scroll` filter: v < 0 moves down, h > 0 moves left), far to near; `front` ones go over the frame. `near`: a looping
- * near layer, a premultiplied colour video and its matte, over the frame (`front`) or under the photo.
+ * near layer, a premultiplied colour video and its matte, over the frame (`front`) or under the photo. `light`: a looping light video, white in the
+ * window, multiplied over everything last (so the frame is lit too).
  */
 export type RenderBackdrop = {
     /** W x H grey, white in the window(s): the clips are cut to it, so nothing of them shows outside the window. */
@@ -79,6 +80,7 @@ export type RenderBackdrop = {
     background: { file: string; loopSec?: number };
     layers: { file: string; v: number; h: number; front: boolean }[];
     near?: { colour: string; matte: string; loopSec: number; front: boolean };
+    light?: { file: string; loopSec: number };
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -379,6 +381,13 @@ const backdropTail = (border: NonNullable<RenderPlanInput["border"]>, backdrop: 
     lay("[fr]");
     backdrop.layers.forEach((layer, i) => layer.front && lay(layerLabels[i]));
     if (backdrop.near?.front) near();
+    if (backdrop.light) {
+        loopInput(args, backdrop.light.file, backdrop.light.loopSec, origin);
+        lines.push(`[${n++}:v]${fromZero},format=gbrp[lt]`);
+        step++;
+        lines.push(`${current}format=gbrp[lc];[lc][lt]blend=all_mode=multiply:shortest=1[bd${step}]`);
+        current = `[bd${step}]`;
+    }
     return current;
 };
 

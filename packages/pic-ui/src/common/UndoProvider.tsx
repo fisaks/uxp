@@ -155,7 +155,12 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                             position: "relative",
                             overflow: "hidden",
                             pl: "24px",
+                            // MUI lets the content wrap, which drops the Undo button under a long text.
+                            flexWrap: "nowrap",
                         },
+                        // One line: a long text is cut with "…" instead of making the bar two lines high (a phone has little room).
+                        "& .MuiSnackbarContent-action": { flexShrink: 0 },
+                        "& .MuiSnackbarContent-message": { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
                         bottom: {
                             xs: `calc(72px + ${castOffset + lift}px + env(safe-area-inset-bottom))`,
                             md: 24 + castOffset + lift,

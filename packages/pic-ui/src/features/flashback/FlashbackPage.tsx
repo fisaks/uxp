@@ -22,6 +22,7 @@ import { FlashbackProjectMenu } from "./FlashbackProjectMenu";
 import { FlashbackPhotos } from "./FlashbackPhotos";
 import { FlashbackRenderPanel } from "./FlashbackRenderPanel";
 import { FlashbackSongs } from "./FlashbackSongs";
+import { FlashbackBackdropPicker } from "./FlashbackBackdropPicker";
 import { FlashbackBorderPicker } from "./FlashbackBorderPicker";
 import { FlashbackStylePicker } from "./FlashbackStylePicker";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
@@ -189,6 +190,12 @@ export const FlashbackPage = () => {
                 <>
                     <FlashbackBorderPicker detail={data} />
                     <Divider />
+                    {data.border && (
+                        <>
+                            <FlashbackBackdropPicker detail={data} />
+                            <Divider />
+                        </>
+                    )}
                 </>
             )}
             {/* The style only changes the cards and the text over photos, so it is offered once there are any. */}

@@ -16,7 +16,7 @@ const WIDTH = 480;
 const HEIGHT = 270;
 
 /** The inverse of `flashbackBorderKey`: null = no frame. */
-const borderOfKey = (key: string): FlashbackBorder | null => {
+export const borderOfKey = (key: string): FlashbackBorder | null => {
     if (key === "none") return null;
     const [shape, material, mat] = key.split("-");
     const found = {
@@ -56,29 +56,41 @@ const paneImage = async (item: LiveItem, w: number, h: number): Promise<Buffer> 
         .toBuffer();
 };
 
+type Shown = { shown: LiveItem[]; version: string };
+
+/** The first screen of the Flashback's photos as the video shows it (two ovals: paired as the video pairs them), and a version that follows those photos and how they are cut. */
+export const firstScreen = async (userId: string, flashbackId: number, border: FlashbackBorder | null): Promise<Shown> => {
+    const fb = await flashbackService.findOwn(userId, flashbackId);
+    const items = await flashbackService.liveItems(fb.id);
+    const screen = screensOf(items, border).find(([left]) => items[left].photo);
+    if (!screen) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "The Flashback has no photos", params: { resource: "flashback photo" } });
+    const shown = screen.flatMap((i) => (i === null ? [] : [items[i]]));
+    const version = createHash("sha256")
+        .update(JSON.stringify(shown.map((i) => [toTimelinePhoto(i.photo!).sha256, i.framing?.fit ?? false, i.framing?.focusX ?? null, i.framing?.focusY ?? null])))
+        .digest("hex")
+        .slice(0, 32);
+    return { shown, version };
+};
+
+/** The photos of a screen, each cut for its own window of the frame, as layers on a WIDTH x HEIGHT picture. */
+export const paneLayers = async (border: FlashbackBorder | null, shown: LiveItem[]) => {
+    const window = border ? borderWindow(border, WIDTH, HEIGHT) : { x: 0, y: 0, w: WIDTH, h: HEIGHT };
+    const panes = border ? borderPanes(border, WIDTH, HEIGHT) : [{ x: 0, y: 0, w: WIDTH, h: HEIGHT }];
+    return Promise.all(shown.map(async (item, i) => ({ input: await paneImage(item, panes[i].w, panes[i].h), left: window.x + panes[i].x, top: window.y + panes[i].y })));
+};
+
+export const PREVIEW_SIZE = { WIDTH, HEIGHT };
+
 /**
  * What a frame looks like on the Flashback's own photos, for the frame picker: a small picture drawn like the video draws its first screen of photos
  * (two ovals: paired as the video pairs them, a lone photo in both), each photo cut at its focus point in its own window, the frame over it.
  */
 export const borderPreviewFile = async (userId: string, flashbackId: number, key: string): Promise<string> => {
     const border = borderOfKey(key);
-    const fb = await flashbackService.findOwn(userId, flashbackId);
-    const items = await flashbackService.liveItems(fb.id);
-    const screen = screensOf(items, border).find(([left]) => items[left].photo);
-    if (!screen) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "The Flashback has no photos", params: { resource: "flashback photo" } });
-    const shown = screen.flatMap((i) => (i === null ? [] : [items[i]]));
-    // The picture follows the photos and how they are cut.
-    const version = createHash("sha256")
-        .update(JSON.stringify(shown.map((i) => [toTimelinePhoto(i.photo!).sha256, i.framing?.fit ?? false, i.framing?.focusX ?? null, i.framing?.focusY ?? null])))
-        .digest("hex")
-        .slice(0, 32);
+    const { shown, version } = await firstScreen(userId, flashbackId, border);
     const file = path.join(picConfig.renderDir, "border-previews", `${version}-v${BORDER_VERSION}-${key}.jpg`);
     return ensureFile(file, async () => {
-        const window = border ? borderWindow(border, WIDTH, HEIGHT) : { x: 0, y: 0, w: WIDTH, h: HEIGHT };
-        const panes = border ? borderPanes(border, WIDTH, HEIGHT) : [{ x: 0, y: 0, w: WIDTH, h: HEIGHT }];
-        const layers = await Promise.all(
-            shown.map(async (item, i) => ({ input: await paneImage(item, panes[i].w, panes[i].h), left: window.x + panes[i].x, top: window.y + panes[i].y }))
-        );
+        const layers = await paneLayers(border, shown);
         const staged = await sharp({ create: { width: WIDTH, height: HEIGHT, channels: 4, background: "#000" } }).composite(layers).png().toBuffer();
         const framed = border ? await sharp(staged).composite([{ input: await ensureBorderFile(border, WIDTH, HEIGHT) }]).png().toBuffer() : staged;
         return sharp(framed).jpeg({ quality: 82 }).toBuffer();

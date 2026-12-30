@@ -19,7 +19,7 @@ import { FPS, RenderBackdrop } from "./flashback-render-plan";
  */
 
 /** Change this when a look changes: drawn images are kept on disk under this name. */
-export const BACKDROP_VERSION = 1;
+export const BACKDROP_VERSION = 2;
 const DESIGN_H = 1080;
 
 export type StillBackdropId = Extract<FlashbackBackdropId, "snow" | "rain" | "wall-plaster" | "wall-green" | "wall-stripes">;
@@ -294,11 +294,12 @@ export type LoopBackdropId = Extract<FlashbackBackdropId, "aurora" | "fireflies"
 export const isLoopBackdrop = (id: FlashbackBackdropId): id is LoopBackdropId => !isStillBackdrop(id);
 
 /**
- * A loop backdrop as files. `loop` is an opaque video of the whole background (W x H, `loopSec` long, last frame runs into the first); play it with
- * `-stream_loop -1 -ss <start>`. `front` (leaves and petals only) is the near layer: a colour video and a matte video (alphamerge them). The colour
- * is premultiplied (black where the matte is clear): lay it on with `overlay=alpha=premultiplied`.
+ * A loop backdrop as files. `loop` (all but dapple) is an opaque video of the whole background (W x H, `loopSec` long, last frame runs into the first);
+ * play it with `-stream_loop -1 -ss <start>`. `front` (leaves and petals only) is the near layer: a colour video and a matte video (alphamerge them).
+ * The colour is premultiplied (black where the matte is clear): lay it on with `overlay=alpha=premultiplied`. `light` (dapple only): the plaster wall
+ * `wall` (a picture) and a looping light video `file`, white in the window, multiplied over the whole picture, frame included.
  */
-export type LoopBackdropFiles = { loop: string; loopSec: number; front?: { colour: string; matte: string } };
+export type LoopBackdropFiles = { loop?: string; loopSec: number; front?: { colour: string; matte: string }; light?: { file: string; wall: string } };
 
 const LOOP_SEC: Record<LoopBackdropId, number> = { aurora: 20, fireflies: 12, bokeh: 24, dapple: 12, leaves: 12, petals: 12 };
 const TAU = Math.PI * 2;
@@ -641,13 +642,13 @@ const bokehDraw = (dW: number, dH: number, k: number): ((f: number, frames: numb
 // ---------- Dappled sunlight ----------
 /**
  * The light map: sun everywhere, minus soft shadows of leaves on swaying branches (as if a tree stood outside a sunny window). Drawn at half size;
- * ffmpeg blurs it, scales it up and multiplies it over the wall.
+ * ffmpeg blurs it and scales it up; the render multiplies it over the wall and the frame.
  */
 const dappleDraw = (dW: number, dH: number): ((f: number, frames: number) => Buffer) => {
     const w = Math.round(dW / 2);
     const h = Math.round(dH / 2);
     const k = w / 960; // the numbers below are for 960 x 540
-    const rnd = seeded(555);
+    const rnd = seeded(9001); // the spike's leaf layout: it crosses the frame (other seeds leave it in the corners)
     const branches = [
         { bx: -40, by: 60, dir: 0.35, len: 700, swayA: 0.035, swayM: 1, swayP: 0 },
         { bx: 1000, by: -30, dir: 2.3, len: 620, swayA: 0.045, swayM: 1, swayP: 1.7 },
@@ -831,18 +832,41 @@ const fallersBackground = (kind: "leaves" | "petals", W: number, H: number): Pro
 // ---------- Files ----------
 /**
  * The files of a loop backdrop for a video of W x H, drawn the first time (it takes from seconds to minutes: aurora is the slowest) and then reused.
- * Dapple is the light on the plaster wall, so it is kept per frame shape / material / mat like the wall (its hanging shadow).
+ * Dapple's light is white in the frame's window, so it is kept per frame shape / material / mat.
  */
 export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id: LoopBackdropId }, border: BorderSpec, W: number, H: number, onChild?: OnChild): Promise<LoopBackdropFiles> => {
     const { id } = backdrop;
     const loopSec = LOOP_SEC[id];
     const frames = loopSec * FPS;
     const { dW, dH, s } = drawSize(W, H);
-    const name = id === "dapple" ? `dapple-${flashbackBorderKey(border)}` : id;
-    const loop = loopFile(name, W, H);
+    const draw = <T>(fn: (f: number, frames: number) => T) => (f: number) => fn(f, frames);
+    if (id === "dapple") {
+        const wall = (await ensureBackdropFiles({ id: "wall-plaster", front: false }, border, W, H)).background;
+        const file = loopFile(`dapple-light-${flashbackBorderKey(border)}`, W, H);
+        if (await fileExists(file)) return { loopSec, light: { file, wall } };
+        const { frame, mask } = await ensureBorderClearFiles(border, W, H);
+        const still = (file: string): string[] => ["-loop", "1", "-framerate", String(FPS), "-t", String(loopSec), "-i", file];
+        const fn = dappleDraw(dW, dH);
+        await encodeAtomic([file], ([out]) =>
+            encodeLoop(
+                {
+                    frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", extra: [...still(mask), ...still(frame)],
+                    // The light map is soft (a tree far from the wall): blur, scale up. The window (inside the mask, where the frame is see-through)
+                    // is screened white: the photo keeps full light.
+                    filter:
+                        `[0:v]gblur=sigma=${(6 * s).toFixed(2)},${SCALE(W, H)},format=gbrp[l];[1:v]format=gray[m];[2:v]format=rgba,alphaextract,negate[ia];` +
+                        `[m][ia]blend=all_mode=multiply:shortest=1,format=gbrp[win];[l][win]blend=all_mode=screen:shortest=1,format=yuv420p[o]`,
+                    outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }],
+                },
+                draw(fn),
+                onChild,
+            ),
+        );
+        return { loopSec, light: { file, wall } };
+    }
+    const loop = loopFile(id, W, H);
     const front = id === "leaves" || id === "petals" ? { colour: loopFile(`${id}-front`, W, H), matte: loopFile(`${id}-front-matte`, W, H) } : undefined;
     if ((await fileExists(loop)) && (!front || ((await fileExists(front.colour)) && (await fileExists(front.matte))))) return { loop, loopSec, front };
-    const draw = <T>(fn: (f: number, frames: number) => T) => (f: number) => fn(f, frames);
 
     if (id === "aurora") {
         const fn = auroraDraw(dW, dH, s);
@@ -854,21 +878,6 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
         const fn = bokehDraw(dW, dH, s);
         await encodeAtomic([loop], ([out]) =>
             encodeLoop({ frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", filter: `[0:v]gblur=sigma=${Math.max(0.3, 0.8 * s).toFixed(2)},${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn), onChild),
-        );
-    } else if (id === "dapple") {
-        const wall = (await ensureBackdropFiles({ id: "wall-plaster", front: false }, border, W, H)).background;
-        const fn = dappleDraw(dW, dH);
-        await encodeAtomic([loop], ([out]) =>
-            encodeLoop(
-                {
-                    frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", extra: ["-loop", "1", "-framerate", String(FPS), "-t", String(loopSec), "-i", wall],
-                    // the light map is soft (a tree far from the wall): blur, scale up, multiply over the wall
-                    filter: `[0:v]gblur=sigma=${(6 * s).toFixed(2)},${SCALE(W, H)},format=gbrp[l];[1:v]format=gbrp[w];[l][w]blend=all_mode=multiply:shortest=1,format=yuv420p[o]`,
-                    outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }],
-                },
-                draw(fn),
-                onChild,
-            ),
         );
     } else {
         const kind = id;
@@ -923,7 +932,8 @@ export const ensureRenderBackdrop = async (backdrop: FlashbackBackdrop, border: 
         return { frame, backdrop: { mask, background: { file: files.background }, layers } };
     }
     const files = await ensureLoopBackdropFiles({ ...backdrop, id }, border, W, H, onChild);
+    if (files.light) return { frame, backdrop: { mask, background: { file: files.light.wall }, layers: [], light: { file: files.light.file, loopSec: files.loopSec } } };
     // Leaves and petals: the near layer in front of the frame, or over the loop under the photo.
     const near = files.front ? { ...files.front, loopSec: files.loopSec, front: backdrop.front } : undefined;
-    return { frame, backdrop: { mask, background: { file: files.loop, loopSec: files.loopSec }, layers: [], near } };
+    return { frame, backdrop: { mask, background: { file: files.loop!, loopSec: files.loopSec }, layers: [], near } };
 };

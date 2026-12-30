@@ -98,6 +98,7 @@ export type FlashbackStylePreviewParams = { id: number; style: FlashbackStyleId 
 export type FlashbackBorderLayout = { hw: number; hh: number; mat: number; band: number; ellipse: boolean; centres: number[] };
 
 export type FlashbackBorderPreviewParams = { id: number; key: string };
+export type FlashbackBackdropPreviewParams = { id: number; key: string };
 
 /** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
 export type FlashbackSong = {
