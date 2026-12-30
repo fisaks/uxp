@@ -257,7 +257,7 @@ class FlashbackService {
         return this.detail(await this.findOwn(userId, id));
     }
 
-    /** Appends photos at the end of the workbench, in the order given; the ones already in the project are left where they are. Unknown and trashed photos are skipped. */
+    /** Appends photos at the end of the workbench (in front of the cards that close it), in the order given; the ones already in the project are left where they are. Unknown and trashed photos are skipped. */
     async addPhotos(userId: string, req: AddFlashbackPhotosRequest): Promise<AddFlashbackPhotosResult> {
         const fb = await this.getOpen(userId);
         const found = new Map((await photoRepo().find({ where: { id: In(req.photoIds) } })).map((p) => [p.id, p]));
@@ -268,7 +268,17 @@ class FlashbackService {
         const fresh = photos.filter((id) => !there.has(id));
         const nextPosition = rows.reduce((max, r) => Math.max(max, r.position + 1), 0);
         if (fresh.length) {
-            await flashbackPhotoRepo().insert(fresh.map((photoId, i) => ({ flashbackId: fb.id, photoId, card: null, position: nextPosition + i })));
+            // The cards after the last photo (the end card) stay at the end: the new photos go in front of them.
+            const items = await this.liveItems(fb.id);
+            const lastPhoto = items.map((i) => i.photo !== null).lastIndexOf(true);
+            const endCardId = lastPhoto >= 0 ? items[lastPhoto + 1]?.id : undefined;
+            const result = await flashbackPhotoRepo().insert(fresh.map((photoId, i) => ({ flashbackId: fb.id, photoId, card: null, position: nextPosition + i })));
+            if (endCardId !== undefined) {
+                const added = new Set(result.identifiers.map((x) => (x as { id: number }).id));
+                const order = (await this.rowIdsInOrder(fb.id)).filter((id) => !added.has(id));
+                order.splice(order.indexOf(endCardId), 0, ...result.identifiers.map((x) => (x as { id: number }).id));
+                await this.renumber(fb.id, order);
+            }
             await this.touch(fb.id);
         }
         return {

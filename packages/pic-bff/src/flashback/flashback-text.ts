@@ -95,11 +95,25 @@ type Line = { text: string; font: FontKey; px: number };
 
 /** The text of a card as a transparent block, cropped to the text (and room for the shadow), and where its top-left corner goes to centre it in a W x H frame. */
 export const drawCardText = async (W: number, H: number, card: FlashbackCard, look: TextLook): Promise<{ input: Buffer; left: number; top: number }> => {
+    // A long text is drawn smaller until the block fits in the frame (the composite fails when the block is bigger than the frame).
+    let scale = 1;
+    for (let attempt = 0; ; attempt++) {
+        const block = await drawCardBlock(W, H, card, look, scale);
+        if ((block.canvasW <= W && block.canvasH <= H) || attempt >= MAX_FIT_ATTEMPTS) return block;
+        scale *= Math.min(FIT_STEP, (W / block.canvasW) * 0.98, (H / block.canvasH) * 0.98);
+    }
+};
+
+/** How much smaller the text is drawn each time it does not fit, and how many times that is tried. */
+const FIT_STEP = 0.85;
+const MAX_FIT_ATTEMPTS = 12;
+
+const drawCardBlock = async (W: number, H: number, card: FlashbackCard, look: TextLook, scale: number) => {
     const title = FONTS[look.titleFont];
-    const titlePx = H * TITLE_SIZE * (title.script ? SCRIPT_FACTOR : 1);
+    const titlePx = H * TITLE_SIZE * (title.script ? SCRIPT_FACTOR : 1) * scale;
     const subFont = look.subFont ?? (title.script ? "raleway" : look.titleFont);
     const lines: Line[] = [{ text: card.title, font: look.titleFont, px: titlePx }];
-    if (card.subline) lines.push({ text: card.subline, font: subFont, px: H * SUBLINE_SIZE });
+    if (card.subline) lines.push({ text: card.subline, font: subFont, px: H * SUBLINE_SIZE * scale });
 
     const shadowColour = look.colour.toLowerCase() === "#ffffff" ? "#000000" : "#ffffff";
     const maxWidth = W * MAX_WIDTH;
@@ -135,7 +149,7 @@ export const drawCardText = async (W: number, H: number, card: FlashbackCard, lo
     }
     layers.push(...stack(front));
     const input = await sharp({ create: transparent }).composite(layers).png().toBuffer();
-    return { input, left: Math.max(0, Math.round((W - canvasW) / 2)), top: Math.max(0, Math.round((H - canvasH) / 2)) };
+    return { input, left: Math.max(0, Math.round((W - canvasW) / 2)), top: Math.max(0, Math.round((H - canvasH) / 2)), canvasW, canvasH };
 };
 
 /** Caption size as a fraction of the frame height (the "M" size of the T0 spike), the width the text may take and the room round it. */
@@ -176,9 +190,9 @@ const isLight = (hex: string): boolean => {
  * the colour are the style's. `H` is the frame height the video is made at; the block is placed by the render plan (see `captionOverlayPlace`).
  * Lines are aligned to the side the text sits on (left, centre, right).
  */
-export const drawCaptionText = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition, boxW = W): Promise<{ input: Buffer; width: number; height: number }> => {
+export const drawCaptionText = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition, boxW = W, scale = 1): Promise<{ input: Buffer; width: number; height: number }> => {
     const font = FONTS[look.titleFont];
-    const px = H * CAPTION_SIZE * (font.script ? SCRIPT_FACTOR : 1);
+    const px = H * CAPTION_SIZE * (font.script ? SCRIPT_FACTOR : 1) * scale;
     const maxWidth = boxW * CAPTION_MAX_WIDTH;
     const align = placeOf(position).h === "left" ? "left" : placeOf(position).h === "right" ? "right" : "centre";
     const front = await textImage(text, look.titleFont, px, look.colour, maxWidth, align);
@@ -212,7 +226,14 @@ export const drawCaptionPreview = async (
     visible?: { x: number; y: number; w: number; h: number }
 ): Promise<Buffer> => {
     const box = visible ? { x: visible.x * W, y: visible.y * H, w: visible.w * W, h: visible.h * H } : { x: 0, y: 0, w: W, h: H };
-    const block = await drawCaptionText(W, H, text, look, position, box.w);
+    // A long text is drawn smaller until the block fits in the visible part (the composite fails when the block is bigger than the canvas).
+    const room = Math.max(box.h - 2 * H * CAPTION_MARGIN, box.h / 2);
+    let scale = 1;
+    let block = await drawCaptionText(W, H, text, look, position, box.w, scale);
+    for (let attempt = 0; attempt < MAX_FIT_ATTEMPTS && (block.width > box.w || block.height > room); attempt++) {
+        scale *= Math.min(FIT_STEP, (box.w / block.width) * 0.98, (room / block.height) * 0.98);
+        block = await drawCaptionText(W, H, text, look, position, box.w, scale);
+    }
     const corner = captionCorner(position, box.w, box.h, block.width, block.height, H * CAPTION_MARGIN);
     return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
         .composite([{ input: block.input, left: Math.round(box.x) + corner.left, top: Math.round(box.y) + corner.top }])

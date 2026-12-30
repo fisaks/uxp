@@ -548,9 +548,18 @@ export const ListPhotoViewer = ({
                 onClose={onClose}
                 onSlideshow={() => setSlideshowFrom(index)}
             />
-            {slideshowFrom !== null && <Slideshow photos={photos} startIndex={slideshowFrom} onClose={() => setSlideshowFrom(null)} />}
+            {slideshowFrom !== null && <ListSlideshow photos={photos} from={slideshowFrom} onClose={() => setSlideshowFrom(null)} />}
         </>
     );
+};
+
+/** The slideshow of a list that can hold cards (a Flashback): only the real photos are shown, from the one at or after `from`. */
+const ListSlideshow = ({ photos, from, onClose }: { photos: ViewerPhoto[]; from: number; onClose: () => void }) => {
+    const real = photos.filter((p) => !p.cardUrl);
+    // The number of photos in front of `from` is the place of the first photo from there on (a card in `from` leaves it to the next photo).
+    const start = photos.slice(0, from).filter((p) => !p.cardUrl).length;
+    if (!real.length) return null;
+    return <Slideshow photos={real} startIndex={Math.min(start, real.length - 1)} onClose={onClose} />;
 };
 
 const CHROME_HIDE_MS = 3500;

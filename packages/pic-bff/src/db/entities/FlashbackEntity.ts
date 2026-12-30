@@ -74,7 +74,7 @@ export class FlashbackEntity {
     @Column({ type: "char", length: 64, nullable: true })
     previewSettingsHash!: string | null;
 
-    /** What the last preview was made from, for "Undo changes". Null for a preview made before this existed, or none. */
+    /** What the last preview was made from, for "Undo changes". Null for a preview made before this existed, or none. The column is `mediumtext` (made by a migration; `simple-json` has no way to say it). */
     @Column({ type: "simple-json", nullable: true })
     previewSnapshot!: FlashbackPreviewSnapshot | null;
 

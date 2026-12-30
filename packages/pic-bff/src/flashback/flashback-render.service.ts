@@ -136,7 +136,7 @@ class FlashbackRenderService {
         for (const name of await readdir(root).catch(() => [] as string[])) {
             if (/^\d+-(draft|full)$/.test(name)) await rm(path.join(root, name), { recursive: true, force: true });
         }
-        for (const folder of ["preview", "full", "music"]) {
+        for (const folder of ["preview", "full", "music", "cards"]) {
             const dir = path.join(root, folder);
             for (const name of await readdir(dir).catch(() => [] as string[])) {
                 const file = path.join(dir, name);

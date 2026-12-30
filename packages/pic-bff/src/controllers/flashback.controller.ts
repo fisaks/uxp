@@ -62,7 +62,7 @@ import {
 import { AppDataSource } from "../db/typeorm.config";
 import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
-import { cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
+import { cardDraftImage, cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
 import { DEFAULT_STYLE, STYLE_LOOKS } from "../flashback/flashback-styles";
 import { drawCaptionPreview } from "../flashback/flashback-text";
 import { outputPath } from "../flashback/flashback-files";
@@ -185,9 +185,9 @@ export class FlashbackController {
     @Route("get", "/flashback/cards/:itemId/draft/:size", { authenticate: true, schema: FlashbackCardDraftSchema })
     @UseQueryRunner()
     async getCardDraft(req: FastifyRequest<{ Params: FlashbackCardImageParams; Querystring: FlashbackCardDraftQuery }>, reply: FastifyReply) {
-        const file = await cardImageFile(userOf(req), req.params.itemId, req.params.size, req.query);
+        const image = await cardDraftImage(userOf(req), req.params.itemId, req.params.size, req.query);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
-        return reply.send(createReadStream(file));
+        return reply.send(image);
     }
 
     /** The caption as it would look in the video (transparent 16:9 picture, in the style of the workbench). Not kept by the browser. */

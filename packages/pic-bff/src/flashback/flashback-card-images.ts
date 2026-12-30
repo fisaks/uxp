@@ -29,8 +29,8 @@ const ensureFile = async (file: string, draw: () => Promise<Buffer>): Promise<st
     return file;
 };
 
-/** The picture of a card of one of the user's Flashbacks; with `draft` the picture of the card as it would look with that text (not saved). */
-export const cardImageFile = async (userId: string, itemId: number, size: FlashbackCardImageSize, draft?: FlashbackCard): Promise<string> => {
+/** The card with the item id, its Flashback's style and the photo it takes its background from; for one of the user's Flashbacks. */
+const findCard = async (userId: string, itemId: number) => {
     const row = await flashbackPhotoRepo().findOneBy({ id: itemId });
     if (!row?.card) throw notFound();
     const fb = await flashbackService.findOwn(userId, row.flashbackId).catch(() => {
@@ -39,9 +39,20 @@ export const cardImageFile = async (userId: string, itemId: number, size: Flashb
     const items = await flashbackService.liveItems(fb.id);
     const index = items.findIndex((i) => i.id === itemId);
     if (index < 0) throw notFound();
-    const background = cardBackgroundPhoto(items, index);
-    const card = draft ? { title: draft.title.trim(), ...(draft.subline?.trim() ? { subline: draft.subline.trim() } : {}) } : row.card;
-    return ensureFile(cacheFile(cardVersion(card, fb.style, background), WIDTHS[size]), () => drawCard(card, fb.style, WIDTHS[size], background));
+    return { card: row.card, style: fb.style, background: cardBackgroundPhoto(items, index) };
+};
+
+/** The picture file of a card of one of the user's Flashbacks. */
+export const cardImageFile = async (userId: string, itemId: number, size: FlashbackCardImageSize): Promise<string> => {
+    const { card, style, background } = await findCard(userId, itemId);
+    return ensureFile(cacheFile(cardVersion(card, style, background), WIDTHS[size]), () => drawCard(card, style, WIDTHS[size], background));
+};
+
+/** The picture of the card as it would look with that text (not saved). Not written to the render folder: it is drawn at every key typed and used once. */
+export const cardDraftImage = async (userId: string, itemId: number, size: FlashbackCardImageSize, draft: FlashbackCard): Promise<Buffer> => {
+    const { style, background } = await findCard(userId, itemId);
+    const card = { title: draft.title.trim(), ...(draft.subline?.trim() ? { subline: draft.subline.trim() } : {}) };
+    return drawCard(card, style, WIDTHS[size], background);
 };
 
 /**
