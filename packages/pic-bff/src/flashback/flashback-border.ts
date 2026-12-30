@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { mkdir, rename, writeFile } from "fs/promises";
 import path from "path";
 import sharp from "sharp";
@@ -16,7 +17,7 @@ export type BorderSpec = FlashbackBorder;
 export type BorderWindow = { x: number; y: number; w: number; h: number; round: boolean };
 
 /** Change this when the look changes: drawn images are kept on disk under this name. */
-const BORDER_VERSION = 1;
+export const BORDER_VERSION = 1;
 const ASSET_DIR = path.join(__dirname, "..", "..", "assets", "borders");
 const SUPERSAMPLE = 2;
 const DESIGN_H = FLASHBACK_BORDER_DESIGN.height;
@@ -347,7 +348,7 @@ export const ensureBorderFile = async (border: BorderSpec, W: number, H: number)
     if (await fileExists(file)) return file;
     await mkdir(path.dirname(file), { recursive: true });
     const png = await drawBorder(border, W, H);
-    const tmp = `${file}.${process.pid}.tmp`;
+    const tmp = `${file}.${randomUUID()}.tmp`; // its own name, so two draws of the same border at once do not clash
     await writeFile(tmp, png);
     await rename(tmp, file); // never a half-written file under the real name
     return file;

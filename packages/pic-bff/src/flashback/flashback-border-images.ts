@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { render } from "../library/derived-images";
 import { toTimelinePhoto } from "../library/photo-view";
 import { picConfig } from "../pic.config";
-import { borderWindow, ensureBorderFile } from "./flashback-border";
+import { BORDER_VERSION, borderWindow, ensureBorderFile } from "./flashback-border";
 import { ensureFile } from "./flashback-card-images";
 import { flashbackService } from "./flashback.service";
 
@@ -35,7 +35,7 @@ export const borderPreviewFile = async (userId: string, flashbackId: number, key
     const photos = (await flashbackService.liveItems(fb.id)).flatMap((i) => i.photo ?? []).slice(0, border?.shape === "oval2" ? 2 : 1);
     if (!photos.length) throw new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "The Flashback has no photos", params: { resource: "flashback photo" } });
     const version = photos.map((p) => toTimelinePhoto(p).sha256).join("-").slice(0, 80);
-    const file = path.join(picConfig.renderDir, "border-previews", `${version}-${key}.jpg`);
+    const file = path.join(picConfig.renderDir, "border-previews", `${version}-v${BORDER_VERSION}-${key}.jpg`);
     return ensureFile(file, async () => {
         const window = border ? borderWindow(border, WIDTH, HEIGHT) : { x: 0, y: 0, w: WIDTH, h: HEIGHT };
         // Two ovals: the photos share the window box, one half each; the frame covers what lies between them.

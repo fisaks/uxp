@@ -109,7 +109,7 @@ export type FlashbackMusicMode = "none" | "ends-together" | "loops" | "fades";
 
 /** The timing of a project, as the page shows it. All times are seconds in the video. */
 export type FlashbackTiming = {
-    /** The items (photos and cards): each gets one slot. */
+    /** What gets one slot each: the items (photos and cards), or with two ovals the screens (two items each). */
     photoCount: number;
     /** The time one photo gets (start to start): the chosen one, else `autoSlotSec`. */
     slotSec: number;

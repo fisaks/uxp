@@ -24,6 +24,8 @@ const musicLine = (t: FlashbackTiming): string => {
 /** Length, music and the one time every photo gets (empty = the music decides), and the button for new effects. */
 export const FlashbackTimingPanel = ({ detail }: { detail: FlashbackDetail }) => {
     const { timing } = detail;
+    // With two ovals the slot is shared by screens of two items each, not by the items.
+    const pairs = detail.border?.shape === "oval2";
     const [update] = useUpdateFlashbackSettingsMutation();
     const showUndo = useUndo();
     const shown = detail.slotSec === null ? "" : String(detail.slotSec);
@@ -37,7 +39,7 @@ export const FlashbackTimingPanel = ({ detail }: { detail: FlashbackDetail }) =>
     return (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
             <Typography variant="body2">
-                {timing.photoCount} photos · {formatDuration(timing.lengthSec)} long
+                {detail.items.length} photos{pairs && ` in ${timing.photoCount} pairs`} · {formatDuration(timing.lengthSec)} long
                 {timing.music !== "none" && ` · music ${formatDuration(timing.musicSec)}`}
             </Typography>
             <Typography variant="caption" color="text.secondary">
@@ -46,7 +48,7 @@ export const FlashbackTimingPanel = ({ detail }: { detail: FlashbackDetail }) =>
             <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
                 <TextField
                     size="small"
-                    label="Seconds per photo"
+                    label={pairs ? "Seconds per pair" : "Seconds per photo"}
                     value={text}
                     placeholder={timing.autoSlotSec === null ? "auto" : `auto (${timing.autoSlotSec.toFixed(1)})`}
                     onChange={(e) => setText(e.target.value)}
