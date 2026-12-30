@@ -87,6 +87,11 @@ export type FlashbackCardImageParams = { itemId: number; size: FlashbackCardImag
 
 export type FlashbackStylePreviewParams = { id: number; style: FlashbackStyleId };
 
+/** The name of a frame in a URL: `none`, or `shape-material-1` / `shape-material-0` (with / without mat). */
+export const flashbackBorderKey = (border: FlashbackBorder | null): string => (border ? `${border.shape}-${border.material}-${border.mat ? 1 : 0}` : "none");
+export const FLASHBACK_BORDER_KEY_PATTERN = `^(none|(${FLASHBACK_BORDER_SHAPES.join("|")})-(${FLASHBACK_BORDER_MATERIALS.join("|")})-[01])$`;
+export type FlashbackBorderPreviewParams = { id: number; key: string };
+
 /** A song in a Flashback. `source` says which music source `id` belongs to (only the AUD library for now). */
 export type FlashbackSong = {
     source: string;

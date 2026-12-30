@@ -22,6 +22,7 @@ import { FlashbackProjectMenu } from "./FlashbackProjectMenu";
 import { FlashbackPhotos } from "./FlashbackPhotos";
 import { FlashbackRenderPanel } from "./FlashbackRenderPanel";
 import { FlashbackSongs } from "./FlashbackSongs";
+import { FlashbackBorderPicker } from "./FlashbackBorderPicker";
 import { FlashbackStylePicker } from "./FlashbackStylePicker";
 import { FlashbackTimingPanel } from "./FlashbackTimingPanel";
 import { useCastOffset } from "../cast/useCastOffset";
@@ -185,6 +186,12 @@ export const FlashbackPage = () => {
             {(cardCount > 0 || data.captions.length > 0) && (
                 <>
                     <FlashbackStylePicker detail={data} />
+                    <Divider />
+                </>
+            )}
+            {data.photos.length > 0 && (
+                <>
+                    <FlashbackBorderPicker detail={data} />
                     <Divider />
                 </>
             )}

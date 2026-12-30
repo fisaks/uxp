@@ -19,7 +19,7 @@ const notFound = () => new AppErrorV2({ code: ErrorCodes.NOT_FOUND, message: "Th
 const cacheFile = (version: string, width: number) => path.join(picConfig.renderDir, "cards", `${version}-${width}.jpg`);
 
 /** The file of the picture, drawn when it is not there yet. Written to a temporary name first, so a half-written file is never served. */
-const ensureFile = async (file: string, draw: () => Promise<Buffer>): Promise<string> => {
+export const ensureFile = async (file: string, draw: () => Promise<Buffer>): Promise<string> => {
     if (await fileExists(file)) return file;
     const image = await draw();
     await mkdir(path.dirname(file), { recursive: true });

@@ -6,6 +6,8 @@ import {
     FlashbackCardSuggestionSchema,
     FlashbackCardSuggestionRequest,
     FlashbackStylePreviewParams,
+    FlashbackBorderPreviewParams,
+    FlashbackBorderPreviewSchema,
     FlashbackStylePreviewSchema,
     AddFlashbackCardsRequest,
     AddFlashbackCardsResult,
@@ -62,6 +64,7 @@ import {
 import { AppDataSource } from "../db/typeorm.config";
 import { Route, Token, UseQueryRunner, runBackgroundTask, sendRangedFile } from "@uxp/bff-common";
 import { FastifyReply, FastifyRequest } from "fastify";
+import { borderPreviewFile } from "../flashback/flashback-border-images";
 import { cardDraftImage, cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
 import { DEFAULT_STYLE, STYLE_LOOKS } from "../flashback/flashback-styles";
 import { drawCaptionPreview } from "../flashback/flashback-text";
@@ -207,6 +210,15 @@ export class FlashbackController {
     @UseQueryRunner()
     async getStylePreview(req: FastifyRequest<{ Params: FlashbackStylePreviewParams }>, reply: FastifyReply) {
         const file = await stylePreviewFile(userOf(req), req.params.id, req.params.style);
+        reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
+        return reply.send(createReadStream(file));
+    }
+
+    /** A frame on the Flashback's own first photo, for the frame picker (`key` = `none` or `shape-material-1|0`). */
+    @Route("get", "/flashbacks/:id/borders/:key/preview", { authenticate: true, schema: FlashbackBorderPreviewSchema })
+    @UseQueryRunner()
+    async getBorderPreview(req: FastifyRequest<{ Params: FlashbackBorderPreviewParams }>, reply: FastifyReply) {
+        const file = await borderPreviewFile(userOf(req), req.params.id, req.params.key);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/jpeg");
         return reply.send(createReadStream(file));
     }

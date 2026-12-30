@@ -12,6 +12,8 @@ import {
     AddFlashbackPhotosRequest,
     FlashbackCardImageParams,
     FlashbackStylePreviewParams,
+    FlashbackBorderPreviewParams,
+    FLASHBACK_BORDER_KEY_PATTERN,
     FLASHBACK_CARD_TITLE_MAX,
     FLASHBACK_BORDER_MATERIALS,
     FLASHBACK_BORDER_SHAPES,
@@ -509,6 +511,15 @@ export const FlashbackStylePreviewSchema = {
         additionalProperties: false,
     },
 } as unknown as SchemaValidate<undefined, undefined, FlashbackStylePreviewParams>;
+
+export const FlashbackBorderPreviewSchema = {
+    params: {
+        type: "object",
+        properties: { id: { type: "integer", minimum: 1 }, key: { type: "string", pattern: FLASHBACK_BORDER_KEY_PATTERN } },
+        required: ["id", "key"],
+        additionalProperties: false,
+    },
+} as unknown as SchemaValidate<undefined, undefined, FlashbackBorderPreviewParams>;
 
 export const AddFlashbackCardsSchema = {
     body: {
