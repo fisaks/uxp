@@ -272,7 +272,11 @@ class FlashbackRenderService {
             const { width: videoW, height: videoH } = videoSize(mode, fb.outputHeight);
             // A backdrop (only with a frame) is drawn the first time it is used at this size: a loop can take a minute or more. Its ffmpeg can be killed like a render's.
             const used = flashbackBackdropFor(fb.border, fb.backdrop);
+            const drawStart = Date.now();
             const backdrop = fb.border && used ? await ensureRenderBackdrop(used, fb.border, videoW, videoH, (child) => this.track(job, child)) : undefined;
+            const drawSec = (Date.now() - drawStart) / 1000;
+            // Cached files make this fast; a long time means the files were drawn now (the first use of this effect at this size).
+            if (used && drawSec > 3) AppLogger.warn(undefined, { message: `[Flashback] The files for the ${used.id} effect at ${videoW}x${videoH} were drawn for the first time, ${drawSec.toFixed(0)} s` });
             this.checkCancelled(job);
             const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: backdrop?.frame ?? (await ensureBorderFile(fb.border, videoW, videoH)), panes: hasTwoOvals(fb.border) ? borderPanes(fb.border, videoW, videoH) : undefined } : undefined;
             const plan = buildRenderPlan({

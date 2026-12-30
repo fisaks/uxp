@@ -120,6 +120,24 @@ offered as the starting text. A photo with text has a small subtitles icon on it
   screen. The viewer then shows the text inside the part that can be seen; the video always has it in the frame.
 - Changing the text, its place or the style makes the preview and the video out of date.
 
+### Frame and Effect
+
+On the Edit tab, **Frame** puts the photos in a picture frame, and **Effect** fills the area outside the frame. Effect
+is offered only when a frame is set, and it is **None** until you choose one: the Flashback never picks it for you.
+
+- **Effect** opens one dialog with a tile per effect under the headings Winter, Spring, Summer, Autumn and Any time.
+  The season most of the photos were taken in (60 % or more of the dated ones) comes first and its suggested effect has
+  a star. Choosing a frame never changes the effect, and **OK** / **Cancel** keep or drop the choice, with Undo.
+- Winter: snow, aurora. Spring: petals. Summer: dapple (sunlight through leaves), fireflies. Autumn: leaves, rain.
+  Any time: bokeh (warm lights) and three walls (plaster, green, stripes).
+- **In front of the frame** (snow, leaves, petals) lets the nearest layer fall over the frame and the photo; it is shown
+  at the foot of the dialog. The other effects are always behind the frame.
+- A rectangle frame leaves little room, so it offers only none, snow (over the frame), dapple and the three walls.
+- The first time an effect is used at a size (draft, 1080p or 4K) its pictures are drawn and kept, which can take from a
+  few seconds to a minute or two (aurora the longest), so that first render is slower; later ones use the kept files.
+  An effect adds up to about a half to the render time of a Flashback with a frame only.
+- Changing the effect makes the preview and the video out of date.
+
 ### Preview and Render
 
 | | Makes | Result |
@@ -275,6 +293,10 @@ flowchart LR
 - **After a full render** the file goes to VID in 8 MB chunks as the user who pressed Render, PIC sets the clip's title,
   date (of the first photo), tag "Flashback" and poster with two requests, and stores the clip id and the fingerprint. The
   earlier clip is deleted only after the new one is in. If naming fails, the new clip is removed again.
+- **Effect files** (`backdrops/` in `PIC_RENDER_DIR`) are drawn by code on first use and kept: stills as PNG, loops
+  as one looping H.264 file per effect and size (1 to 10 MB each). The file names carry a version, so a change of look
+  redraws them once. A drawing that takes over 3 s is logged as a warning. One loop is drawn at a time, with limited
+  ffmpeg threads, and Cancel kills it.
 - **Files** are in `PIC_RENDER_DIR`: a scratch folder per render (`<id>-draft`, `<id>-full`), the fetched songs, the draft
   (`preview/<id>.mp4`, one per Flashback) and the full video until it is in VID. Scratch is removed when a render ends;
   at start the server removes leftovers and files older than 7 days.
