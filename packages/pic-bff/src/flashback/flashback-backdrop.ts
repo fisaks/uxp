@@ -1,6 +1,6 @@
 import { AppErrorV2 } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
-import { spawn } from "child_process";
+import { ChildProcess, spawn } from "child_process";
 import { randomUUID } from "crypto";
 import { mkdir, rename, rm } from "fs/promises";
 import path from "path";
@@ -9,7 +9,7 @@ import { FlashbackBackdrop, FlashbackBackdropId, flashbackBorderKey } from "@pic
 import { picConfig } from "../pic.config";
 import { BorderSpec, ensureBorderClearFiles, writeAtomic, yieldToLoop } from "./flashback-border";
 import { fileExists } from "./flashback-files";
-import { FPS } from "./flashback-render-plan";
+import { FPS, RenderBackdrop } from "./flashback-render-plan";
 
 /**
  * What fills the area outside the frame of a Flashback ("backdrop"). Everything is drawn by code, once, and kept as files under the render dir.
@@ -310,12 +310,15 @@ const drawSize = (W: number, H: number): { dW: number; dH: number; s: number } =
 };
 
 type LoopOutput = { label: string; file: string; pixFmt: string };
+/** Told the ffmpeg that encodes a loop, so a render that is cancelled (or a server that stops) can kill it. */
+export type OnChild = (child: ChildProcess) => void;
 
 /** Runs ffmpeg with the drawn frames piped in as raw video, and writes each output (H.264, a whole number of frames). */
-const encodeLoop = async (job: { frames: number; width: number; height: number; pixFmt: "rgb24" | "rgba"; extra?: string[]; filter: string; outputs: LoopOutput[] }, draw: (f: number) => Promise<Buffer> | Buffer): Promise<void> => {
+const encodeLoop = async (job: { frames: number; width: number; height: number; pixFmt: "rgb24" | "rgba"; extra?: string[]; filter: string; outputs: LoopOutput[] }, draw: (f: number) => Promise<Buffer> | Buffer, onChild?: OnChild): Promise<void> => {
     const args = ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-filter_complex_threads", "1", "-f", "rawvideo", "-pix_fmt", job.pixFmt, "-s", `${job.width}x${job.height}`, "-r", String(FPS), "-i", "-", ...(job.extra ?? []), "-filter_complex", job.filter];
     for (const o of job.outputs) args.push("-map", `[${o.label}]`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", "2", "-pix_fmt", o.pixFmt, "-r", String(FPS), "-frames:v", String(job.frames), "-f", "mp4", o.file);
     const child = spawn("nice", args, { stdio: ["pipe", "ignore", "pipe"] });
+    onChild?.(child);
     let errors = "";
     child.stderr.on("data", (chunk: Buffer) => (errors = (errors + chunk.toString()).slice(-2000)));
     child.stdin.on("error", () => undefined); // ffmpeg stopped early: its exit code says why
@@ -830,7 +833,7 @@ const fallersBackground = (kind: "leaves" | "petals", W: number, H: number): Pro
  * The files of a loop backdrop for a video of W x H, drawn the first time (it takes from seconds to minutes: aurora is the slowest) and then reused.
  * Dapple is the light on the plaster wall, so it is kept per frame shape / material / mat like the wall (its hanging shadow).
  */
-export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id: LoopBackdropId }, border: BorderSpec, W: number, H: number): Promise<LoopBackdropFiles> => {
+export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id: LoopBackdropId }, border: BorderSpec, W: number, H: number, onChild?: OnChild): Promise<LoopBackdropFiles> => {
     const { id } = backdrop;
     const loopSec = LOOP_SEC[id];
     const frames = loopSec * FPS;
@@ -843,14 +846,14 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
 
     if (id === "aurora") {
         const fn = auroraDraw(dW, dH, s);
-        await encodeAtomic([loop], ([out]) => encodeLoop({ frames, width: dW, height: dH, pixFmt: "rgb24", filter: `[0:v]${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn)));
+        await encodeAtomic([loop], ([out]) => encodeLoop({ frames, width: dW, height: dH, pixFmt: "rgb24", filter: `[0:v]${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn), onChild));
     } else if (id === "fireflies") {
         const fn = firefliesDraw(dW, dH, s);
-        await encodeAtomic([loop], ([out]) => encodeLoop({ frames, width: dW, height: dH, pixFmt: "rgb24", filter: `[0:v]${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn)));
+        await encodeAtomic([loop], ([out]) => encodeLoop({ frames, width: dW, height: dH, pixFmt: "rgb24", filter: `[0:v]${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn), onChild));
     } else if (id === "bokeh") {
         const fn = bokehDraw(dW, dH, s);
         await encodeAtomic([loop], ([out]) =>
-            encodeLoop({ frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", filter: `[0:v]gblur=sigma=${Math.max(0.3, 0.8 * s).toFixed(2)},${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn)),
+            encodeLoop({ frames, width: Math.round(dW / 2), height: Math.round(dH / 2), pixFmt: "rgb24", filter: `[0:v]gblur=sigma=${Math.max(0.3, 0.8 * s).toFixed(2)},${SCALE(W, H)},format=yuv420p[o]`, outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }] }, draw(fn), onChild),
         );
     } else if (id === "dapple") {
         const wall = (await ensureBackdropFiles({ id: "wall-plaster", front: false }, border, W, H)).background;
@@ -864,6 +867,7 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
                     outputs: [{ label: "o", file: out, pixFmt: "yuv420p" }],
                 },
                 draw(fn),
+                onChild,
             ),
         );
     } else {
@@ -881,8 +885,45 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
                     outputs: [{ label: "loop", file: outLoop, pixFmt: "yuv420p" }, { label: "colour", file: outColour, pixFmt: "yuv444p" }, { label: "matte", file: outMatte, pixFmt: "yuv420p" }],
                 },
                 draw(fn),
+                onChild,
             ),
         );
     }
     return { loop, loopSec, front };
+};
+
+// =====================================================================================================================
+// For the render
+// =====================================================================================================================
+
+/** How fast the layers of snow and rain scroll (part of the height / width per frame; see `RenderBackdrop`), far to near. Rain moves along its slant. */
+const SNOW_SCROLL = [
+    { v: -0.0012, h: 0.00015 },
+    { v: -0.0026, h: 0.0003 },
+    { v: -0.005, h: 0.0006 },
+];
+const RAIN_SCROLL = [
+    { v: -0.018, h: 0.002 },
+    { v: -0.028, h: 0.00315 },
+    { v: -0.04, h: 0.0045 },
+];
+
+/**
+ * Everything a render with a backdrop needs, drawn the first time: the frame with a see-through outside (`frame`, it replaces the black one) and the
+ * backdrop's files. `backdrop` is the one that is used (`flashbackBackdropFor`). A loop can take a minute or more to draw the first time.
+ */
+export const ensureRenderBackdrop = async (backdrop: FlashbackBackdrop, border: BorderSpec, W: number, H: number, onChild?: OnChild): Promise<{ frame: string; backdrop: RenderBackdrop }> => {
+    const { frame, mask } = await ensureBorderClearFiles(border, W, H);
+    const { id } = backdrop;
+    if (isStillBackdrop(id)) {
+        const files = await ensureBackdropFiles({ ...backdrop, id }, border, W, H);
+        const speeds = id === "snow" ? SNOW_SCROLL : RAIN_SCROLL;
+        // Only snow's near layer can go in front of the frame.
+        const layers = files.layers.map((file, i) => ({ file, ...speeds[i], front: id === "snow" && backdrop.front && i === files.layers.length - 1 }));
+        return { frame, backdrop: { mask, background: { file: files.background }, layers } };
+    }
+    const files = await ensureLoopBackdropFiles({ ...backdrop, id }, border, W, H, onChild);
+    // Leaves and petals: the near layer in front of the frame, or over the loop under the photo.
+    const near = files.front ? { ...files.front, loopSec: files.loopSec, front: backdrop.front } : undefined;
+    return { frame, backdrop: { mask, background: { file: files.loop, loopSec: files.loopSec }, layers: [], near } };
 };

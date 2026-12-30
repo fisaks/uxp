@@ -1,4 +1,4 @@
-import { FlashbackPhotoFraming, FlashbackStyleId, FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
+import { FlashbackPhotoFraming, FlashbackStyleId, flashbackBackdropFor, FlashbackRenderMode, FlashbackRenderState, FlashbackRenderWarning, FlashbackSong } from "@pic/common";
 import { AppErrorV2, AppLogger, runBackgroundTask } from "@uxp/bff-common";
 import { ErrorCodes } from "@uxp/common";
 import { ChildProcess, execFile, spawn } from "child_process";
@@ -16,6 +16,7 @@ import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
 import { borderPanes, borderWindow, ensureBorderFile } from "./flashback-border";
+import { ensureRenderBackdrop } from "./flashback-backdrop";
 import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
 import { drawCaptionInEllipse, drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
@@ -137,6 +138,11 @@ class FlashbackRenderService {
         const limit = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
         for (const name of await readdir(root).catch(() => [] as string[])) {
             if (/^\d+-(draft|full)$/.test(name)) await rm(path.join(root, name), { recursive: true, force: true });
+        }
+        // A backdrop whose drawing was stopped (a cancel, a server stop) leaves its temporary files.
+        const backdrops = path.join(root, "backdrops");
+        for (const name of await readdir(backdrops).catch(() => [] as string[])) {
+            if (name.includes(".tmp")) await rm(path.join(backdrops, name), { force: true });
         }
         for (const folder of ["preview", "full", "music", "cards"]) {
             const dir = path.join(root, folder);
@@ -264,7 +270,11 @@ class FlashbackRenderService {
             const timing = computeTiming({ photoCount: screensOf(items, fb.border).length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
             // With a frame the clips are made at the size of its window; the frame picture is drawn once per size and kept.
             const { width: videoW, height: videoH } = videoSize(mode, fb.outputHeight);
-            const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: await ensureBorderFile(fb.border, videoW, videoH), panes: hasTwoOvals(fb.border) ? borderPanes(fb.border, videoW, videoH) : undefined } : undefined;
+            // A backdrop (only with a frame) is drawn the first time it is used at this size: a loop can take a minute or more. Its ffmpeg can be killed like a render's.
+            const used = flashbackBackdropFor(fb.border, fb.backdrop);
+            const backdrop = fb.border && used ? await ensureRenderBackdrop(used, fb.border, videoW, videoH, (child) => this.track(job, child)) : undefined;
+            this.checkCancelled(job);
+            const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: backdrop?.frame ?? (await ensureBorderFile(fb.border, videoW, videoH)), panes: hasTwoOvals(fb.border) ? borderPanes(fb.border, videoW, videoH) : undefined } : undefined;
             const plan = buildRenderPlan({
                 mode,
                 outputHeight: fb.outputHeight,
@@ -275,6 +285,7 @@ class FlashbackRenderService {
                 dir: scratch,
                 outFile: `${out}.tmp.mp4`,
                 border,
+                backdrop: backdrop?.backdrop,
             });
 
             const warnings: FlashbackRenderWarning[] = [];
@@ -494,6 +505,17 @@ class FlashbackRenderService {
             ])
             .jpeg({ quality: 90 })
             .toFile(image.file);
+    }
+
+    /** Makes an ffmpeg the render started known to Cancel and to a server stop, until it ends. */
+    private track(job: Job, child: ChildProcess): void {
+        if (job.cancelled || this.stopped) child.kill("SIGKILL");
+        this.child = child;
+        job.child = child;
+        child.on("close", () => {
+            if (this.child === child) this.child = undefined;
+            if (job.child === child) job.child = undefined;
+        });
     }
 
     /** Runs ffmpeg at low priority; `onFrame` gets the frame count it reports. */

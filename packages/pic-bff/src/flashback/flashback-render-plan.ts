@@ -63,6 +63,22 @@ export type RenderPlanInput = {
     outFile: string;
     /** A picture frame laid over the whole video: the photos are made at the size of its window (`window`, in pixels of the video) and the picture `file` goes on top. */
     border?: { window: { x: number; y: number; w: number; h: number; round: boolean }; file: string; /** Two ovals: the windows of the ovals, relative to `window`. Items then come two to a screen. */ panes?: { x: number; y: number; w: number; h: number }[] };
+    /** What fills the area outside the frame (only with `border`, whose `file` is then the frame with a see-through outside). */
+    backdrop?: RenderBackdrop;
+};
+
+/**
+ * The files of a backdrop for the render. Every part runs on the video's frame line, so a run that starts later picks it up where the run before left it.
+ * `background`: a still picture W x H, or (with `loopSec`) an opaque video that loops. `layers`: pictures W x H that tile, scrolled `v` / `h` of their
+ * height / width per frame (the `scroll` filter: v < 0 moves down, h > 0 moves left), far to near; `front` ones go over the frame. `near`: a looping
+ * near layer, a premultiplied colour video and its matte, over the frame (`front`) or under the photo.
+ */
+export type RenderBackdrop = {
+    /** W x H grey, white in the window(s): the clips are cut to it, so nothing of them shows outside the window. */
+    mask: string;
+    background: { file: string; loopSec?: number };
+    layers: { file: string; v: number; h: number; front: boolean }[];
+    near?: { colour: string; matte: string; loopSec: number; front: boolean };
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -268,7 +284,9 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
     const frames = end - origin;
     const fadeFrames = Math.max(1, Math.min(Math.round(BLACK_FADE_SEC * FPS), Math.floor(totalFrames / 4)));
     const tail: string[] = [];
-    if (input.border) {
+    if (input.border && input.backdrop) {
+        current = backdropTail(input.border, input.backdrop, current, origin, args, lines, inputs);
+    } else if (input.border) {
         // The clips are the size of the window: black around them, then the frame over everything, so it stands still through the transitions. The fades come after.
         const { window: w, file } = input.border;
         args.push("-loop", "1", "-framerate", String(FPS), "-i", file);
@@ -287,6 +305,81 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
         "-progress", "pipe:1", "-nostats", "-f", "mpegts", `${base}.ts`,
     );
     return { args, files: [{ path: filterFile, text: lines.join(";\n") + "\n" }], frames };
+};
+
+/** Where a scrolled layer starts so that it stands as if it had scrolled since the first frame of the video (`scroll` starts at 1 - pos and adds the speed each frame). */
+const scrollStart = (origin: number, speed: number): string => {
+    const p = -origin * speed;
+    const start = Math.round((p - Math.floor(p)) * 1e6) / 1e6;
+    return num(start >= 1 ? 0 : start);
+};
+
+/** A file name as a filter option: quoted for the option, then escaped for the graph. */
+const filterPath = (file: string): string => {
+    const option = `'${file.replace(/\\/g, "\\\\").replace(/'/g, "'\\''")}'`;
+    return option.replace(/[\\'[\],;]/g, (c) => `\\${c}`);
+};
+
+/** A looping video read from the point the video's frame line has reached at `origin` (a seek half a frame early keeps exactly that frame). */
+const loopInput = (args: string[], file: string, loopSec: number, origin: number): void => {
+    const offset = origin % Math.round(loopSec * FPS);
+    args.push("-stream_loop", "-1", ...(offset > 0 ? ["-ss", num((offset - 0.5) / FPS)] : []), "-i", file);
+};
+
+/**
+ * The picture of a run with a backdrop: the backdrop, the layers behind, the clips cut to the window, the frame (see-through outside), the layers in
+ * front. Returns the label of the result; `inputs` is the number of inputs before these.
+ */
+const backdropTail = (border: NonNullable<RenderPlanInput["border"]>, backdrop: RenderBackdrop, clips: string, origin: number, args: string[], lines: string[], inputs: number): string => {
+    const { window: w, file: frameFile } = border;
+    // Frame n at n/FPS exactly (in a time base of 1/FPS: a picture's own, 1/25, would round the times and repeat or skip frames).
+    const fromZero = `settb=1/${FPS},setpts=N`;
+    // A picture that stands still: read and converted once inside the graph, then repeated. (A looped input is read as fast as ffmpeg can and its
+    // frames pile up in memory while the photos are made: 17 GB for rain at 1080.)
+    const still = (file: string, chain: string, label: string): void => {
+        lines.push(`movie=${filterPath(file)},${chain},loop=loop=-1:size=1,${fromZero}${label}`);
+    };
+    let n = inputs;
+    const { background } = backdrop;
+    if (background.loopSec) {
+        loopInput(args, background.file, background.loopSec, origin);
+        lines.push(`[${n++}:v]${fromZero},format=yuv420p[bd0]`);
+    } else still(background.file, "format=yuv420p", "[bd0]");
+    let current = "[bd0]";
+    let step = 0;
+    const lay = (over: string, extra = ""): void => {
+        step++;
+        lines.push(`${current}${over}overlay=format=auto${extra}[bd${step}]`);
+        current = `[bd${step}]`;
+    };
+    const layerLabels = backdrop.layers.map((layer, i) => {
+        still(layer.file, "format=yuva420p", `,scroll=v=${num(layer.v)}:h=${num(layer.h)}:vpos=${scrollStart(origin, layer.v)}:hpos=${scrollStart(origin, layer.h)}[ly${i}]`);
+        return `[ly${i}]`;
+    });
+    const near = (): void => {
+        if (!backdrop.near) return;
+        const { colour, matte, loopSec } = backdrop.near;
+        loopInput(args, colour, loopSec, origin);
+        lines.push(`[${n++}:v]${fromZero},format=rgba[nc]`);
+        loopInput(args, matte, loopSec, origin);
+        lines.push(`[${n++}:v]${fromZero},format=gray[nm]`);
+        lines.push("[nc][nm]alphamerge[near]");
+        step++;
+        // Only the RGB path of overlay gets premultiplied alpha right (ffmpeg 7.0: the YUV ones come out too dark).
+        lines.push(`${current}[near]overlay=alpha=premultiplied:format=rgb[bd${step}]`);
+        current = `[bd${step}]`;
+    };
+    backdrop.layers.forEach((layer, i) => !layer.front && lay(layerLabels[i]));
+    if (!backdrop.near?.front) near();
+    // The clips (black between two ovals) get the window's shape as alpha, so only the window shows them.
+    still(backdrop.mask, `format=gray,crop=${w.w}:${w.h}:${w.x}:${w.y}`, "[wm]");
+    lines.push(`${clips}format=yuva420p[cr];[cr][wm]alphamerge[ph]`);
+    lay("[ph]", `:x=${w.x}:y=${w.y}`);
+    still(frameFile, "format=yuva420p", "[fr]");
+    lay("[fr]");
+    backdrop.layers.forEach((layer, i) => layer.front && lay(layerLabels[i]));
+    if (backdrop.near?.front) near();
+    return current;
 };
 
 /** The sound of the video as one filter graph: the song list in order, looped as the timing says, crossfaded at every join, the end faded when the timing says. */
