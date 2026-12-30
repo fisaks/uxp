@@ -82,11 +82,11 @@ export const cardVersion = (card: FlashbackCard, style: FlashbackStyleId | null,
         .slice(0, 32);
 };
 
-/** A card as a 16:9 JPEG `width` wide: the background of the style with the text of the card centred on it. */
-export const drawCard = async (card: FlashbackCard, style: FlashbackStyleId | null, width: number, background: PhotoEntity | null): Promise<Buffer> => {
+/** A card as a JPEG `width` wide (16:9, or another `aspect` = width / height): the background of the style with the text of the card centred on it. */
+export const drawCard = async (card: FlashbackCard, style: FlashbackStyleId | null, width: number, background: PhotoEntity | null, aspect = ASPECT): Promise<Buffer> => {
     const look = STYLE_LOOKS[style ?? DEFAULT_STYLE];
     const w = Math.round(width / 2) * 2;
-    const h = Math.round(w / ASPECT / 2) * 2;
+    const h = Math.round(w / aspect / 2) * 2;
     const bg = look.background;
     const body = svgBody(bg);
     const base =

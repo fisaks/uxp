@@ -15,9 +15,10 @@ import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
+import { borderWindow, ensureBorderFile } from "./flashback-border";
 import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
 import { drawCaptionText } from "./flashback-text";
-import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan } from "./flashback-render-plan";
+import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
@@ -260,6 +261,9 @@ class FlashbackRenderService {
 
             const songs = await this.fetchSongs(fb.songs);
             const timing = computeTiming({ photoCount: items.length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+            // With a frame the clips are made at the size of its window; the frame picture is drawn once per size and kept.
+            const { width: videoW, height: videoH } = videoSize(mode, fb.outputHeight);
+            const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: await ensureBorderFile(fb.border, videoW, videoH) } : undefined;
             const plan = buildRenderPlan({
                 mode,
                 outputHeight: fb.outputHeight,
@@ -269,6 +273,7 @@ class FlashbackRenderService {
                 songs,
                 dir: scratch,
                 outFile: `${out}.tmp.mp4`,
+                border,
             });
 
             const warnings: FlashbackRenderWarning[] = [];
@@ -286,7 +291,7 @@ class FlashbackRenderService {
             const look = STYLE_LOOKS[fb.style ?? DEFAULT_STYLE].text;
             for (const c of plan.captions) {
                 this.checkCancelled(job);
-                const { input } = await drawCaptionText(plan.width, plan.height, items[c.index].caption!.text, look, c.position);
+                const { input } = await drawCaptionText(plan.clipWidth, plan.clipHeight, items[c.index].caption!.text, look, c.position);
                 await writeFile(c.file, input);
             }
 
@@ -407,7 +412,7 @@ class FlashbackRenderService {
     /** Writes the picture of a card for its clip: drawn at the size the clip needs. A photo behind it that cannot be read is left out (the card is black then). */
     private async makeCardFrame(item: LiveItem, items: LiveItem[], index: number, image: FrameImage, style: FlashbackStyleId | null): Promise<void> {
         const background = cardBackgroundPhoto(items, index);
-        const draw = (photo: PhotoEntity | null) => drawCard(item.card!, style, image.maxWidth, photo);
+        const draw = (photo: PhotoEntity | null) => drawCard(item.card!, style, image.maxWidth, photo, image.maxWidth / image.maxHeight);
         const picture = await draw(background).catch((error) => {
             AppLogger.warn(undefined, { message: `[Flashback] The photo behind card ${item.id} could not be read, the card is black`, error });
             return draw(null);
@@ -421,7 +426,7 @@ class FlashbackRenderService {
             const original = path.join(picConfig.mediaRoot ?? "", photo.relPath);
             if (image.portrait) await this.portraitCanvas(original, photo, image, image.maxHeight);
             else if (image.fit) await this.portraitCanvas(original, photo, image, Math.max(image.maxWidth, image.maxHeight));
-            else await this.landscapeFrame(original, photo, image, plan.width / plan.height, framing);
+            else await this.landscapeFrame(original, photo, image, plan.clipWidth / plan.clipHeight, framing);
             return true;
         } catch (error) {
             AppLogger.warn(undefined, { message: `[Flashback] The photo ${photo.id} could not be read, its frame is gray`, error });

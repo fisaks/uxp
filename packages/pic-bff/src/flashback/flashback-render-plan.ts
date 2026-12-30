@@ -60,6 +60,8 @@ export type RenderPlanInput = {
     dir: string;
     /** The finished video. */
     outFile: string;
+    /** A picture frame laid over the whole video: the photos are made at the size of its window (`window`, in pixels of the video) and the picture `file` goes on top. */
+    border?: { window: { x: number; y: number; w: number; h: number }; file: string };
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -86,6 +88,9 @@ export type FfmpegRun = {
 export type RenderPlan = {
     width: number;
     height: number;
+    /** The size of the pictures of the clips: the video's, or the window of the border. */
+    clipWidth: number;
+    clipHeight: number;
     totalFrames: number;
     effects: Effect[];
     /** The transition between photo i and i+1 at index i. */
@@ -157,12 +162,16 @@ const motionFilter = (m: Motion, frames: number): string => {
 
 const even = (x: number): number => Math.max(2, Math.round(x / 2) * 2);
 
-type Settings = { width: number; height: number; preset: string; crf: number; audioBitrate: string };
+type Settings = { width: number; height: number; clipWidth: number; clipHeight: number; preset: string; crf: number; audioBitrate: string };
 
-const settingsOf = (input: RenderPlanInput): Settings =>
-    input.mode === "draft"
-        ? { width: 640, height: 360, preset: "ultrafast", crf: 28, audioBitrate: "96k" }
-        : { width: input.outputHeight === 2160 ? 3840 : 1920, height: input.outputHeight === 2160 ? 2160 : 1080, preset: "veryfast", crf: 20, audioBitrate: "192k" };
+/** The size of the video: a draft has one size, a full render follows the chosen resolution. */
+export const videoSize = (mode: FlashbackRenderMode, outputHeight: FlashbackOutputHeight): { width: number; height: number } =>
+    mode === "draft" ? { width: 640, height: 360 } : { width: outputHeight === 2160 ? 3840 : 1920, height: outputHeight === 2160 ? 2160 : 1080 };
+
+const settingsOf = (input: RenderPlanInput): Settings => {
+    const s = { ...videoSize(input.mode, input.outputHeight), ...(input.mode === "draft" ? { preset: "ultrafast", crf: 28, audioBitrate: "96k" } : { preset: "veryfast", crf: 20, audioBitrate: "192k" }) };
+    return { ...s, clipWidth: input.border?.window.w ?? s.width, clipHeight: input.border?.window.h ?? s.height };
+};
 
 const sec = (frames: number): string => (frames / FPS).toFixed(6);
 
@@ -183,7 +192,7 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
     clips.forEach((clip, q) => {
         const image = plan.images[clip.photo];
         const trim = clip.trim ? `,trim=start_frame=${clip.trim},setpts=PTS-STARTPTS` : "";
-        const moved = `${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.width}:${s.height}:flags=lanczos,setsar=1`;
+        const moved = `${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.clipWidth}:${s.clipHeight}:flags=lanczos,setsar=1`;
         const caption = plan.captions.find((c) => c.index === clip.photo);
         if (!caption) {
             lines.push(`[${q}:v]${moved},format=yuv420p${trim},fps=${FPS}[c${q}]`);
@@ -214,6 +223,14 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
     const frames = end - origin;
     const fadeFrames = Math.max(1, Math.min(Math.round(BLACK_FADE_SEC * FPS), Math.floor(totalFrames / 4)));
     const tail: string[] = [];
+    if (input.border) {
+        // The clips are the size of the window: black around them, then the frame over everything, so it stands still through the transitions. The fades come after.
+        const { window: w, file } = input.border;
+        args.push("-loop", "1", "-framerate", String(FPS), "-i", file);
+        lines.push(`${current}pad=${s.width}:${s.height}:${w.x}:${w.y}:black[padded]`);
+        lines.push(`[padded][${inputs}:v]overlay=format=auto[framed]`);
+        current = "[framed]";
+    }
     if (isFirst) tail.push(`fade=t=in:start_frame=0:nb_frames=${fadeFrames}`);
     if (isLast) tail.push(`fade=t=out:start_frame=${frames - fadeFrames}:nb_frames=${fadeFrames}`);
     tail.push("format=yuv420p");
@@ -300,7 +317,7 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
         // A card that stands still needs no room around the frame.
         const factor = photo.card ? (effects[index] === "still" ? 1 : LANDSCAPE_CANVAS) : photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
         const prefix = photo.card ? "k" : photo.portrait ? "c" : fit ? "f" : "p";
-        return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.width * factor), maxHeight: even(s.height * factor) };
+        return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.clipWidth * factor), maxHeight: even(s.clipHeight * factor) };
     });
 
     // A caption fades only when the photo is on long enough to show it fully between the transitions; the pick follows the position (every photo draws one number).
@@ -345,5 +362,5 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     }
     args.push("-movflags", "+faststart", "-progress", "pipe:1", "-nostats", input.outFile);
 
-    return { width: s.width, height: s.height, totalFrames, effects, transitions, images, captions, chunks, final: { args, files, frames: totalFrames } };
+    return { width: s.width, height: s.height, clipWidth: s.clipWidth, clipHeight: s.clipHeight, totalFrames, effects, transitions, images, captions, chunks, final: { args, files, frames: totalFrames } };
 };
