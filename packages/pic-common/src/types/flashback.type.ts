@@ -71,6 +71,13 @@ export const FLASHBACK_BORDER_MATERIALS = ["wood", "gold"] as const;
 /** A picture frame laid over the whole video (a window the photos show through). `oval2` = two upright ovals side by side. `null` on the Flashback = no frame. The drawing is in pic-bff. */
 export type FlashbackBorder = { shape: (typeof FLASHBACK_BORDER_SHAPES)[number]; material: (typeof FLASHBACK_BORDER_MATERIALS)[number]; mat: boolean };
 
+export const FLASHBACK_BACKDROP_IDS = ["snow", "aurora", "petals", "dapple", "fireflies", "leaves", "rain", "bokeh", "wall-plaster", "wall-green", "wall-stripes"] as const;
+export type FlashbackBackdropId = (typeof FLASHBACK_BACKDROP_IDS)[number];
+export type FlashbackSeason = "winter" | "spring" | "summer" | "autumn" | "any";
+
+/** What fills the area outside the frame (only used when the Flashback has a frame). `front`: the falling ones (snow, leaves, petals) also fall over the frame and the photo. `null` on the Flashback = none. The drawing is in pic-bff. */
+export type FlashbackBackdrop = { id: FlashbackBackdropId; front: boolean };
+
 /**
  * One slot of the video, in order: a photo (by its photo id; the same photo is there once) or a card. `id` is the id of the item, it stays when the
  * item is moved. Photos in the trash are not listed.
@@ -148,6 +155,8 @@ export type FlashbackDetail = {
     style: FlashbackStyleId | null;
     /** The picture frame over the video; null = none. */
     border: FlashbackBorder | null;
+    /** What fills the area outside the frame, as set (it may not count: see `flashbackBackdropFor`); null = none. */
+    backdrop: FlashbackBackdrop | null;
     /** The photos that are not framed the usual way (cropped around the centre); the others are not listed. */
     framing: FlashbackPhotoFraming[];
     /** The photos that have text over them; the others are not listed. */
@@ -253,7 +262,7 @@ export const PIC_END_CARD_TRANSLATIONS: Record<string, PicEndCardSettings> = {
 export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 
 /** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions); `seed` sets one (Undo of a reshuffle). */
-export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight; style?: FlashbackStyleId | null; border?: FlashbackBorder | null };
+export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight; style?: FlashbackStyleId | null; border?: FlashbackBorder | null; backdrop?: FlashbackBackdrop | null };
 
 export type FlashbackNameRequest = { name: string };
 

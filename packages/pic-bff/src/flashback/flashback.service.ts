@@ -167,6 +167,7 @@ class FlashbackService {
             ),
             style: fb.style,
             border: fb.border,
+            backdrop: fb.backdrop,
             framing: items.flatMap((i) => i.framing ?? []),
             captions: items.flatMap((i) => (i.caption && i.photo ? [{ photoId: i.photo.id, ...i.caption }] : [])),
             trashedCount: total - items.length,
@@ -183,6 +184,7 @@ class FlashbackService {
             items: items.map((i) => (i.card ? { card: i.card } : { id: i.photo!.id, version: toTimelinePhoto(i.photo!).sha256, framing: i.framing, caption: i.caption })),
             style: fb.style,
             border: fb.border,
+            backdrop: fb.backdrop,
             songs: fb.songs,
             slotSec: fb.slotSec,
             seed: fb.seed,
@@ -243,6 +245,7 @@ class FlashbackService {
             ),
             style: fb.style,
             border: fb.border,
+            backdrop: fb.backdrop,
             songs: fb.songs,
             slotSec: fb.slotSec,
             seed: fb.seed,
@@ -460,6 +463,7 @@ class FlashbackService {
         if (req.outputHeight !== undefined) change.outputHeight = req.outputHeight;
         if (req.style !== undefined) change.style = req.style;
         if (req.border !== undefined) change.border = req.border;
+        if (req.backdrop !== undefined) change.backdrop = req.backdrop;
         if (Object.keys(change).length) await flashbackRepo().update({ id: fb.id }, change);
     }
 
@@ -519,7 +523,7 @@ class FlashbackService {
             );
         await flashbackRepo().update(
             { id: fb.id },
-            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, style: snapshot.style ?? null, border: snapshot.border ?? null }
+            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, style: snapshot.style ?? null, border: snapshot.border ?? null, backdrop: snapshot.backdrop ?? null }
         );
         await this.touch(fb.id);
         return this.getFlashback(userId, fb.id);
@@ -635,6 +639,7 @@ class FlashbackService {
                 outputHeight: source.outputHeight,
                 style: source.style,
                 border: source.border,
+                backdrop: source.backdrop,
             })
         );
         const rows = await flashbackPhotoRepo().find({ where: { flashbackId: source.id }, order: { position: "ASC" } });

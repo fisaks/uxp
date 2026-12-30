@@ -16,6 +16,7 @@ import {
     FlashbackBorderPreviewParams,
     FLASHBACK_CARD_TITLE_MAX,
     FLASHBACK_BORDER_MATERIALS,
+    FLASHBACK_BACKDROP_IDS,
     FLASHBACK_BORDER_SHAPES,
     FLASHBACK_STYLES,
     FlashbackCard,
@@ -616,6 +617,15 @@ export const FlashbackSettingsSchema = {
                     mat: { type: "boolean" },
                 },
                 required: ["shape", "material", "mat"],
+                additionalProperties: false,
+            },
+            backdrop: {
+                type: ["object", "null"],
+                properties: {
+                    id: { type: "string", enum: [...FLASHBACK_BACKDROP_IDS] },
+                    front: { type: "boolean" },
+                },
+                required: ["id", "front"],
                 additionalProperties: false,
             },
         },
