@@ -20,7 +20,7 @@ import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
 import { drawCaptionInEllipse, drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
-import { LONE_PHOTO_DEFAULT, hasTwoOvals, screensOf } from "./flashback-pairs";
+import { hasTwoOvals, screensOf } from "./flashback-pairs";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 import { musicSources } from "./music/music-source";
@@ -261,7 +261,7 @@ class FlashbackRenderService {
             await mkdir(path.dirname(out), { recursive: true });
 
             const songs = await this.fetchSongs(fb.songs);
-            const timing = computeTiming({ photoCount: screensOf(items, fb.border, LONE_PHOTO_DEFAULT).length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+            const timing = computeTiming({ photoCount: screensOf(items, fb.border).length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
             // With a frame the clips are made at the size of its window; the frame picture is drawn once per size and kept.
             const { width: videoW, height: videoH } = videoSize(mode, fb.outputHeight);
             const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: await ensureBorderFile(fb.border, videoW, videoH), panes: hasTwoOvals(fb.border) ? borderPanes(fb.border, videoW, videoH) : undefined } : undefined;

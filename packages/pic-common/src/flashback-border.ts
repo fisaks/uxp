@@ -22,11 +22,11 @@ export const flashbackBorderLayout = ({ shape, mat }: FlashbackBorder): Flashbac
     }
 };
 
-/** The see-through box of a frame as fractions of the video (no frame = all of it), its width / height, and whether the window is round. */
+/** The see-through window of ONE item as fractions of the video (no frame = all of it; with two ovals one oval, as each photo fills one), its width / height, and whether the window is round. */
 export const flashbackBorderBox = (border: FlashbackBorder | null): { x: number; y: number; w: number; h: number; aspect: number; round: boolean } => {
     if (!border) return { x: 0, y: 0, w: 1, h: 1, aspect: FLASHBACK_ASPECT, round: false };
-    const { hw, hh, ellipse, centres } = flashbackBorderLayout(border);
-    const w = (2 * (hw + Math.max(...centres.map(Math.abs)))) / FLASHBACK_BORDER_DESIGN.width;
+    const { hw, hh, ellipse } = flashbackBorderLayout(border);
+    const w = (2 * hw) / FLASHBACK_BORDER_DESIGN.width;
     const h = (2 * hh) / FLASHBACK_BORDER_DESIGN.height;
     return { x: (1 - w) / 2, y: (1 - h) / 2, w, h, aspect: (w * FLASHBACK_BORDER_DESIGN.width) / (h * FLASHBACK_BORDER_DESIGN.height), round: ellipse };
 };

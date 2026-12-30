@@ -1,7 +1,7 @@
 import { FlashbackCaptionPosition, FlashbackOutputHeight, FlashbackRenderMode, FlashbackTiming } from "@pic/common";
 import path from "path";
 import { captionOverlayPlace } from "./flashback-text";
-import { LONE_PHOTO_DEFAULT, LonePhoto, Screen, pairScreens } from "./flashback-pairs";
+import { Screen, pairScreens } from "./flashback-pairs";
 import { AUDIO_CROSSFADE_SEC, overlapSec, songLayout } from "./flashback-timing";
 
 /** Pure: turns a project into the ffmpeg runs that render it. Nothing here touches a file or starts a process. */
@@ -63,8 +63,6 @@ export type RenderPlanInput = {
     outFile: string;
     /** A picture frame laid over the whole video: the photos are made at the size of its window (`window`, in pixels of the video) and the picture `file` goes on top. */
     border?: { window: { x: number; y: number; w: number; h: number; round: boolean }; file: string; /** Two ovals: the windows of the ovals, relative to `window`. Items then come two to a screen. */ panes?: { x: number; y: number; w: number; h: number }[] };
-    /** Two ovals only: what a photo without a partner does. */
-    lonePhoto?: LonePhoto;
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -333,7 +331,7 @@ const audioFilter = (input: RenderPlanInput): { text: string; inputs: string[] }
 
 export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const s = settingsOf(input);
-    const screens = input.border?.panes ? pairScreens(input.items, input.lonePhoto ?? LONE_PHOTO_DEFAULT) : input.items.map((_, i): Screen => [i, null]);
+    const screens = input.border?.panes ? pairScreens(input.items) : input.items.map((_, i): Screen => [i, null]);
     const n = screens.length;
     const slot = input.timing.slotSec;
     const plainFade = slot < MIN_MOTION_SLOT_SEC;

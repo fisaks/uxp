@@ -5,14 +5,11 @@ import { FlashbackBorder } from "@pic/common";
 /** The two ovals of one screen: item indexes (in list order); `null` = the oval stays black. */
 export type Screen = [left: number, right: number | null];
 
-/** What a lone photo does in the two-oval frame: only the left oval, or both ovals show it. */
-export type LonePhoto = "left" | "both";
-
 /**
  * Items shown two at a time, in list order: photos with photos, cards with cards. A run of the same kind is paired from its start; a card
- * left over is shown in both ovals, a photo left over as `lonePhoto` says. A card never moves past a photo, so the order stays.
+ * left over, and a photo left over, is shown in both ovals (decided with test clips, 2026-12-30). A card never moves past a photo, so the order stays.
  */
-export const pairScreens = (items: { card?: unknown }[], lonePhoto: LonePhoto): Screen[] => {
+export const pairScreens = (items: { card?: unknown }[]): Screen[] => {
     const screens: Screen[] = [];
     let i = 0;
     while (i < items.length) {
@@ -21,7 +18,7 @@ export const pairScreens = (items: { card?: unknown }[], lonePhoto: LonePhoto): 
         while (end < items.length && !!items[end].card === card) end++;
         for (; i + 1 < end; i += 2) screens.push([i, i + 1]);
         if (i < end) {
-            screens.push([i, card || lonePhoto === "both" ? i : null]);
+            screens.push([i, i]);
             i++;
         }
     }
@@ -31,8 +28,5 @@ export const pairScreens = (items: { card?: unknown }[], lonePhoto: LonePhoto): 
 export const hasTwoOvals = (border: FlashbackBorder | null | undefined): boolean => border?.shape === "oval2";
 
 /** The screens of a project: two items each with two ovals, else one item each. */
-export const screensOf = (items: { card?: unknown }[], border: FlashbackBorder | null | undefined, lonePhoto: LonePhoto): Screen[] =>
-    hasTwoOvals(border) ? pairScreens(items, lonePhoto) : items.map((_, i): Screen => [i, null]);
-
-/** Until the P2 test decides, a lone photo shows in both ovals. */
-export const LONE_PHOTO_DEFAULT: LonePhoto = "both";
+export const screensOf = (items: { card?: unknown }[], border: FlashbackBorder | null | undefined): Screen[] =>
+    hasTwoOvals(border) ? pairScreens(items) : items.map((_, i): Screen => [i, null]);
