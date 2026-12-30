@@ -210,10 +210,14 @@ const noise = (x: number, y: number): number => {
     return s - Math.floor(s);
 };
 /** Lets other work (the server's requests) in between rows. */
-const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+export const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** The border as an RGBA PNG of W x H: opaque frame and mat, a see-through window with a soft shadow, black outside. */
-export const drawBorder = async (border: BorderSpec, W: number, H: number): Promise<Buffer> => {
+/** What lies outside the frame: black (the video), or see-through with the frame's soft cast shadow (a backdrop is drawn there). */
+export type BorderOutside = "black" | "clear";
+
+type BorderPixels = { rgba: Buffer; /** 255 where the frame's middle line is or inside it: the part the photo clips are cut to (clear only) */ mask: Buffer | null };
+
+const renderBorder = async (border: BorderSpec, W: number, H: number, outside: BorderOutside): Promise<BorderPixels> => {
     const lay = layoutOf(border);
     const maps = await materialMaps(border.material);
     const { diff, nor, rough, texPerUnit, metal } = maps;
@@ -227,6 +231,7 @@ export const drawBorder = async (border: BorderSpec, W: number, H: number): Prom
     const tiles = lay.ellipse ? Math.max(1, Math.round((ramanujan(lay.hw + M + F / 2, lay.hh + M + F / 2) * texPerUnit) / diff.w)) : 0;
     const sideOffset = [0, 517, 1033, 1511];
     const out = Buffer.alloc(W * H * 4);
+    const mask = outside === "clear" ? Buffer.alloc(W * H) : null;
     const g: Geo = { d: 0, nx: 0, ny: 0, s: 0, t: 0, side: 0 };
     const c = [0, 0, 0];
     const nn = [0, 0, 0];
@@ -240,6 +245,7 @@ export const drawBorder = async (border: BorderSpec, W: number, H: number): Prom
             let G = 0;
             let B = 0;
             let A = 0;
+            let inside = 0;
             for (let sy = 0; sy < SUPERSAMPLE; sy++)
                 for (let sx = 0; sx < SUPERSAMPLE; sx++) {
                     const px = (x + (sx + 0.5) / SUPERSAMPLE) / scale - offsetX;
@@ -250,8 +256,14 @@ export const drawBorder = async (border: BorderSpec, W: number, H: number): Prom
                     let gg = 0;
                     let b = 0;
                     let a = 1;
+                    if (d < M + F / 2) inside++;
                     if (d > M + F) {
-                        // outside: black
+                        if (outside === "clear") {
+                            // see-through, with the frame's soft shadow falling away from the light (down-right)
+                            const away = -(g.nx * LIGHT_XY[0] + g.ny * LIGHT_XY[1]);
+                            const len = 14 + 34 * Math.max(0, away);
+                            a = 0.6 * (1 - smooth(0, len, d - M - F));
+                        }
                     } else if (d >= M) {
                         // ---- the frame ----
                         const xf = (d - M) / F;
@@ -343,25 +355,62 @@ export const drawBorder = async (border: BorderSpec, W: number, H: number): Prom
             out[o + 1] = alpha > 0 ? Math.min(255, Math.round((G / A) * 255)) : 0;
             out[o + 2] = alpha > 0 ? Math.min(255, Math.round((B / A) * 255)) : 0;
             out[o + 3] = Math.round(alpha * 255);
+            if (mask) mask[y * W + x] = Math.round((inside / samples) * 255);
         }
     }
-    return sharp(out, { raw: { width: W, height: H, channels: 4 } })
+    return { rgba: out, mask };
+};
+
+/** The border as an RGBA PNG of W x H: opaque frame and mat, a see-through window with a soft shadow, black outside. */
+export const drawBorder = async (border: BorderSpec, W: number, H: number): Promise<Buffer> => {
+    const { rgba } = await renderBorder(border, W, H, "black");
+    return sharp(rgba, { raw: { width: W, height: H, channels: 4 } })
         .png()
         .toBuffer();
+};
+
+/** The border with a see-through outside (for a backdrop), and the mask the photo clips are cut to (grey PNG). */
+export const drawBorderClear = async (border: BorderSpec, W: number, H: number): Promise<{ frame: Buffer; mask: Buffer }> => {
+    const { rgba, mask } = await renderBorder(border, W, H, "clear");
+    return {
+        frame: await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer(),
+        mask: await sharp(mask!, { raw: { width: W, height: H, channels: 1 } }).toColourspace("b-w").png().toBuffer(),
+    };
+};
+
+/** Written under its own temporary name, then renamed: two draws of the same file at once do not clash, and no half-written file has the real name. */
+export const writeAtomic = async (file: string, data: Buffer): Promise<void> => {
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    await writeFile(tmp, data);
+    await rename(tmp, file);
 };
 
 /** Where a drawn border is kept. */
 export const borderFile = (border: BorderSpec, W: number, H: number): string =>
     path.join(picConfig.renderDir, "borders", `v${BORDER_VERSION}-${border.shape}-${border.material}-${border.mat ? "mat" : "nomat"}-${W}x${H}.png`);
 
+/** Where the see-through frame and its window mask are kept (the black one keeps its name, so old renders stay valid). */
+export const borderClearFiles = (border: BorderSpec, W: number, H: number): { frame: string; mask: string } => {
+    const base = borderFile(border, W, H).replace(/\.png$/, "");
+    return { frame: `${base}-clear.png`, mask: `${base}-mask.png` };
+};
+
+/** The see-through frame and the mask as files for ffmpeg: drawn the first time, then reused. */
+export const ensureBorderClearFiles = async (border: BorderSpec, W: number, H: number): Promise<{ frame: string; mask: string }> => {
+    const files = borderClearFiles(border, W, H);
+    if ((await fileExists(files.frame)) && (await fileExists(files.mask))) return files;
+    await mkdir(path.dirname(files.frame), { recursive: true });
+    const { frame, mask } = await drawBorderClear(border, W, H);
+    await writeAtomic(files.mask, mask);
+    await writeAtomic(files.frame, frame); // the frame last: it is the one that says "both are there"
+    return files;
+};
+
 /** The border image as a file for ffmpeg: drawn the first time, then reused. */
 export const ensureBorderFile = async (border: BorderSpec, W: number, H: number): Promise<string> => {
     const file = borderFile(border, W, H);
     if (await fileExists(file)) return file;
     await mkdir(path.dirname(file), { recursive: true });
-    const png = await drawBorder(border, W, H);
-    const tmp = `${file}.${randomUUID()}.tmp`; // its own name, so two draws of the same border at once do not clash
-    await writeFile(tmp, png);
-    await rename(tmp, file); // never a half-written file under the real name
+    await writeAtomic(file, await drawBorder(border, W, H));
     return file;
 };
