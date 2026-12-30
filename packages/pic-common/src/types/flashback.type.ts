@@ -65,6 +65,12 @@ export const FLASHBACK_STYLES = [
 
 export type FlashbackStyleId = (typeof FLASHBACK_STYLES)[number]["id"];
 
+export const FLASHBACK_BORDER_SHAPES = ["rectangle", "round", "oval", "oval2"] as const;
+export const FLASHBACK_BORDER_MATERIALS = ["wood", "gold"] as const;
+
+/** A picture frame laid over the whole video (a window the photos show through). `oval2` = two upright ovals side by side. `null` on the Flashback = no frame. The drawing is in pic-bff. */
+export type FlashbackBorder = { shape: (typeof FLASHBACK_BORDER_SHAPES)[number]; material: (typeof FLASHBACK_BORDER_MATERIALS)[number]; mat: boolean };
+
 /**
  * One slot of the video, in order: a photo (by its photo id; the same photo is there once) or a card. `id` is the id of the item, it stays when the
  * item is moved. Photos in the trash are not listed.
@@ -135,6 +141,8 @@ export type FlashbackDetail = {
     items: FlashbackItem[];
     /** The look of the cards; null = the default. */
     style: FlashbackStyleId | null;
+    /** The picture frame over the video; null = none. */
+    border: FlashbackBorder | null;
     /** The photos that are not framed the usual way (cropped around the centre); the others are not listed. */
     framing: FlashbackPhotoFraming[];
     /** The photos that have text over them; the others are not listed. */
@@ -240,7 +248,7 @@ export const PIC_END_CARD_TRANSLATIONS: Record<string, PicEndCardSettings> = {
 export type FlashbackSongOrderRequest = { songs: FlashbackSongQuery[] };
 
 /** `slotSec`: a number sets it, null goes back to automatic, left out keeps it. `reshuffle` draws a new seed (new effects and transitions); `seed` sets one (Undo of a reshuffle). */
-export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight; style?: FlashbackStyleId | null };
+export type FlashbackSettingsRequest = { slotSec?: number | null; reshuffle?: boolean; seed?: number; outputHeight?: FlashbackOutputHeight; style?: FlashbackStyleId | null; border?: FlashbackBorder | null };
 
 export type FlashbackNameRequest = { name: string };
 

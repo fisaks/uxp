@@ -163,6 +163,7 @@ class FlashbackService {
                         : { id: i.id, kind: "photo", photoId: i.photo!.id }
             ),
             style: fb.style,
+            border: fb.border,
             framing: items.flatMap((i) => i.framing ?? []),
             captions: items.flatMap((i) => (i.caption && i.photo ? [{ photoId: i.photo.id, ...i.caption }] : [])),
             trashedCount: total - items.length,
@@ -178,6 +179,7 @@ class FlashbackService {
             mode,
             items: items.map((i) => (i.card ? { card: i.card } : { id: i.photo!.id, version: toTimelinePhoto(i.photo!).sha256, framing: i.framing, caption: i.caption })),
             style: fb.style,
+            border: fb.border,
             songs: fb.songs,
             slotSec: fb.slotSec,
             seed: fb.seed,
@@ -237,6 +239,7 @@ class FlashbackService {
                     : { photoId: i.photo!.id, fit: i.framing?.fit ?? false, focusX: i.framing?.focusX ?? null, focusY: i.framing?.focusY ?? null, ...(i.caption ? { caption: i.caption } : {}) }
             ),
             style: fb.style,
+            border: fb.border,
             songs: fb.songs,
             slotSec: fb.slotSec,
             seed: fb.seed,
@@ -452,6 +455,7 @@ class FlashbackService {
         else if (req.seed !== undefined) change.seed = req.seed;
         if (req.outputHeight !== undefined) change.outputHeight = req.outputHeight;
         if (req.style !== undefined) change.style = req.style;
+        if (req.border !== undefined) change.border = req.border;
         if (Object.keys(change).length) await flashbackRepo().update({ id: fb.id }, change);
     }
 
@@ -483,7 +487,7 @@ class FlashbackService {
     }
 
     /**
-     * Puts the active project back to what its last preview was made from: photos and cards in that order, songs, seconds per photo, effects and style (not the resolution).
+     * Puts the active project back to what its last preview was made from: photos and cards in that order, songs, seconds per photo, effects, style and frame (not the resolution).
      * Photos that are gone or in the trash since are left out.
      */
     async restorePreview(userId: string): Promise<FlashbackDetail> {
@@ -511,7 +515,7 @@ class FlashbackService {
             );
         await flashbackRepo().update(
             { id: fb.id },
-            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, style: snapshot.style ?? null }
+            { songs: snapshot.songs, slotSec: snapshot.slotSec, seed: snapshot.seed, style: snapshot.style ?? null, border: snapshot.border ?? null }
         );
         await this.touch(fb.id);
         return this.getFlashback(userId, fb.id);
@@ -622,6 +626,7 @@ class FlashbackService {
                 })),
                 outputHeight: source.outputHeight,
                 style: source.style,
+                border: source.border,
             })
         );
         const rows = await flashbackPhotoRepo().find({ where: { flashbackId: source.id }, order: { position: "ASC" } });

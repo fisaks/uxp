@@ -1,4 +1,4 @@
-import { FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong, FlashbackStyleId } from "@pic/common";
+import { FlashbackBorder, FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackRenderMode, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { createHash } from "crypto";
 
 export type HashInput = {
@@ -10,6 +10,8 @@ export type HashInput = {
     )[];
     /** The look of the cards and captions; null or left out = the default. Only counts when there are cards or captions. */
     style?: FlashbackStyleId | null;
+    /** The picture frame; null or left out = none. */
+    border?: FlashbackBorder | null;
     songs: Pick<FlashbackSong, "source" | "id" | "durationSec" | "gainDb">[];
     slotSec: number | null;
     seed: number;
@@ -36,6 +38,8 @@ export const settingsHash = (input: HashInput): string => {
         height: input.mode === "draft" ? 0 : input.outputHeight,
         // Last and only when set, so videos made before cards and captions existed stay up to date.
         ...(input.style && input.items.some((p) => "card" in p || p.caption) ? { style: input.style } : {}),
+        // After the style, and only when there is a frame, so videos made before frames existed stay up to date.
+        ...(input.border ? { border: [input.border.shape, input.border.material, input.border.mat] } : {}),
     };
     return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 };

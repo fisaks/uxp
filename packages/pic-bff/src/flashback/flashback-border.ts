@@ -1,6 +1,7 @@
 import { mkdir, rename, writeFile } from "fs/promises";
 import path from "path";
 import sharp from "sharp";
+import { FlashbackBorder } from "@pic/common";
 import { picConfig } from "../pic.config";
 import { fileExists } from "./flashback-files";
 
@@ -9,11 +10,7 @@ import { fileExists } from "./flashback-files";
  * Drawn pixel by pixel (stepped moulding, a texture that follows the shape, shadows, a mat, a faint glare on the glass).
  * All the numbers below are in "design units": a picture 1080 units high. Other sizes scale from that.
  */
-export type BorderSpec = {
-    shape: "rectangle" | "round" | "oval" | "oval2";
-    material: "wood" | "gold";
-    mat: boolean;
-};
+export type BorderSpec = FlashbackBorder;
 
 /** The see-through part, in pixels. For two ovals the box spans both windows. */
 export type BorderWindow = { x: number; y: number; w: number; h: number; round: boolean };

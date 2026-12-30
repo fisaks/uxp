@@ -1,4 +1,4 @@
-import { FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackSong, FlashbackStyleId } from "@pic/common";
+import { FlashbackBorder, FlashbackCaption, FlashbackCard, FlashbackOutputHeight, FlashbackSong, FlashbackStyleId } from "@pic/common";
 import { luxonTransformer } from "@uxp/bff-common";
 import { DateTime } from "luxon";
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
@@ -14,6 +14,8 @@ export type FlashbackPreviewSnapshot = {
     /** Photos and cards in order; left out in snapshots made before cards existed (then `photoIds` and `framing` are the project). */
     items?: FlashbackSnapshotItem[];
     style?: FlashbackStyleId | null;
+    /** Left out in snapshots made before frames existed (then there was none). */
+    border?: FlashbackBorder | null;
     songs: FlashbackSong[];
     slotSec: number | null;
     seed: number;
@@ -61,6 +63,10 @@ export class FlashbackEntity {
     /** The look of the cards; null = the default. */
     @Column({ type: "varchar", length: 20, nullable: true })
     style!: FlashbackStyleId | null;
+
+    /** The picture frame over the video; null = none. */
+    @Column({ type: "simple-json", nullable: true })
+    border!: FlashbackBorder | null;
 
     /** The clip in VID Home videos made by the last render. */
     @Column({ type: "varchar", length: 64, nullable: true })
