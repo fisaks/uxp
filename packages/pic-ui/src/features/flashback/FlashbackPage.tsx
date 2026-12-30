@@ -180,8 +180,17 @@ export const FlashbackPage = () => {
     const photosPanel = <FlashbackPhotos detail={data} actions={actions} viewing={viewing} onView={setViewing} selection={selection} title={data.name ?? FLASHBACK_LABEL} gapAdd={wide} />;
     const editPanels = (
         <>
+            <FlashbackSongs songs={data.songs} />
+            <Divider />
+            {/* Right after the songs: the seconds per photo follow from the music. */}
             <FlashbackTimingPanel detail={data} />
             <Divider />
+            {data.photos.length > 0 && (
+                <>
+                    <FlashbackBorderPicker detail={data} />
+                    <Divider />
+                </>
+            )}
             {/* The style only changes the cards and the text over photos, so it is offered once there are any. */}
             {(cardCount > 0 || data.captions.length > 0) && (
                 <>
@@ -189,14 +198,6 @@ export const FlashbackPage = () => {
                     <Divider />
                 </>
             )}
-            {data.photos.length > 0 && (
-                <>
-                    <FlashbackBorderPicker detail={data} />
-                    <Divider />
-                </>
-            )}
-            <FlashbackSongs songs={data.songs} />
-            <Divider />
             <FlashbackRenderPanel detail={data} shortcuts={viewing === null} />
         </>
     );
