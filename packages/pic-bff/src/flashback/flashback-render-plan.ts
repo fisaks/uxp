@@ -204,17 +204,38 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
             inputs++;
         }
     });
+    // The fade of a caption: in after the transition into the photo, out before the next one.
+    const captionFades = (caption: CaptionImage, clip: Clip): string[] => {
+        if (!caption.fade) return [];
+        const inStart = clip.screen === 0 ? 0.3 : transitionFrames / FPS;
+        const outEnd = (startFrames[clip.screen + 1] - startFrames[clip.screen]) / FPS;
+        return [`fade=t=in:st=${num(inStart)}:d=${CAPTION_FADE_SEC}:alpha=1`, `fade=t=out:st=${num(outEnd - CAPTION_FADE_SEC)}:d=${CAPTION_FADE_SEC}:alpha=1`];
+    };
     clips.forEach((clip, q) => {
         const trim = clip.trim ? `,trim=start_frame=${clip.trim},setpts=PTS-STARTPTS` : "";
         const moveOf = (item: number, label: string): string => `[${label}]${motionFilter(MOTIONS[plan.effects[item]](plan.images[item].portrait), clip.fullFrames)},scale=${s.itemWidth}:${s.itemHeight}:flags=lanczos,setsar=1`;
+        const captionOf = (item: number, label: string): string => {
+            const caption = plan.captions.find((c) => c.index === item);
+            if (!caption) return "";
+            args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", caption.file);
+            lines.push(`[${inputs}:v]${["format=rgba", ...captionFades(caption, clip)].join(",")}[t${label}]`);
+            return `t${label}`;
+        };
         if (panes) {
-            // Two ovals: each item moves in its own oval's size, then both are put on a black picture the size of the clip (the frame covers what is between).
+            // Two ovals: each item moves in its own oval's size (its text on it, in the oval), then both are put on a black picture the size of the clip (the frame covers what is between).
             const [left, right] = plan.screens[clip.screen];
-            const shown = itemsOf(clip);
-            lines.push(`${moveOf(left, `${firstInput[q]}:v`)}[l${q}]`);
+            const place = (item: number, input: number, side: "l" | "r"): void => {
+                lines.push(`${moveOf(item, `${input}:v`)}[m${side}${q}]`);
+                const text = captionOf(item, `${side}${q}`);
+                if (text) {
+                    inputs++;
+                    lines.push(`[m${side}${q}][${text}]overlay=x=0:y=0:format=auto[${side}${q}]`);
+                } else lines.push(`[m${side}${q}]null[${side}${q}]`);
+            };
+            place(left, firstInput[q], "l");
             lines.push(`[l${q}]pad=${s.clipWidth}:${s.clipHeight}:${panes[0].x}:${panes[0].y}:black[b${q}]`);
             if (right !== null) {
-                lines.push(`${moveOf(right, `${firstInput[q] + (shown.length - 1)}:v`)}[r${q}]`);
+                place(right, firstInput[q] + 1, "r");
                 lines.push(`[b${q}][r${q}]overlay=x=${panes[1].x}:y=${panes[1].y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
             } else {
                 lines.push(`[b${q}]format=yuv420p${trim},fps=${FPS}[c${q}]`);
@@ -230,14 +251,8 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
         }
         // The text is laid over the moving photo and stands still; it is part of the clip, so the transitions treat it like the photo.
         args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", caption.file);
-        const fades: string[] = [];
-        if (caption.fade) {
-            const inStart = clip.screen === 0 ? 0.3 : transitionFrames / FPS;
-            const outEnd = (startFrames[clip.screen + 1] - startFrames[clip.screen]) / FPS;
-            fades.push(`fade=t=in:st=${num(inStart)}:d=${CAPTION_FADE_SEC}:alpha=1`, `fade=t=out:st=${num(outEnd - CAPTION_FADE_SEC)}:d=${CAPTION_FADE_SEC}:alpha=1`);
-        }
         lines.push(`[${firstInput[q]}:v]${moved}[m${q}]`);
-        lines.push(`[${inputs}:v]${["format=rgba", ...fades].join(",")}[t${q}]`);
+        lines.push(`[${inputs}:v]${["format=rgba", ...captionFades(caption, clip)].join(",")}[t${q}]`);
         const place = caption.placed ? { x: "0", y: "0" } : captionOverlayPlace(caption.position);
         lines.push(`[m${q}][t${q}]overlay=x=${place.x}:y=${place.y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
         inputs++;
@@ -356,8 +371,7 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const captions: CaptionImage[] = [];
     input.items.forEach((item, index) => {
         const pick = captionRnd();
-        // Captions inside the two ovals come with the pair work (P3); until then there are none.
-        if (!item.caption || input.border?.panes) return;
+        if (!item.caption) return;
         const hold = slot - transitionFrames / FPS - 2 * CAPTION_FADE_SEC;
         captions.push({ index, file: path.join(input.dir, `t${index}.png`), fade: pick < 0.5 && !plainFade && hold >= CAPTION_MIN_HOLD_SEC, position: item.caption.position, placed: !!input.border?.window.round });
     });

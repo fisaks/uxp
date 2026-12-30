@@ -293,8 +293,8 @@ class FlashbackRenderService {
             for (const c of plan.captions) {
                 this.checkCancelled(job);
                 const text = items[c.index].caption!.text;
-                if (c.placed) await writeFile(c.file, await drawCaptionInEllipse(plan.clipWidth, plan.clipHeight, text, look, c.position));
-                else await writeFile(c.file, (await drawCaptionText(plan.clipWidth, plan.clipHeight, text, look, c.position)).input);
+                if (c.placed) await writeFile(c.file, await drawCaptionInEllipse(plan.itemWidth, plan.itemHeight, text, look, c.position));
+                else await writeFile(c.file, (await drawCaptionText(plan.itemWidth, plan.itemHeight, text, look, c.position)).input);
             }
 
             this.update(job, { state: "rendering" });
