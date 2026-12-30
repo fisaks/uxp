@@ -15,11 +15,12 @@ import { AppDataSource } from "../db/typeorm.config";
 import { picConfig } from "../pic.config";
 import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
-import { borderWindow, ensureBorderFile } from "./flashback-border";
+import { borderPanes, borderWindow, ensureBorderFile } from "./flashback-border";
 import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
 import { drawCaptionInEllipse, drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
+import { LONE_PHOTO_DEFAULT, hasTwoOvals, screensOf } from "./flashback-pairs";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 import { musicSources } from "./music/music-source";
@@ -260,10 +261,10 @@ class FlashbackRenderService {
             await mkdir(path.dirname(out), { recursive: true });
 
             const songs = await this.fetchSongs(fb.songs);
-            const timing = computeTiming({ photoCount: items.length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+            const timing = computeTiming({ photoCount: screensOf(items, fb.border, LONE_PHOTO_DEFAULT).length, songSecs: songs.map((s) => s.durationSec), slotSec: fb.slotSec });
             // With a frame the clips are made at the size of its window; the frame picture is drawn once per size and kept.
             const { width: videoW, height: videoH } = videoSize(mode, fb.outputHeight);
-            const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: await ensureBorderFile(fb.border, videoW, videoH) } : undefined;
+            const border = fb.border ? { window: borderWindow(fb.border, videoW, videoH), file: await ensureBorderFile(fb.border, videoW, videoH), panes: hasTwoOvals(fb.border) ? borderPanes(fb.border, videoW, videoH) : undefined } : undefined;
             const plan = buildRenderPlan({
                 mode,
                 outputHeight: fb.outputHeight,
@@ -427,7 +428,7 @@ class FlashbackRenderService {
             const original = path.join(picConfig.mediaRoot ?? "", photo.relPath);
             if (image.portrait) await this.portraitCanvas(original, photo, image, image.maxHeight);
             else if (image.fit) await this.portraitCanvas(original, photo, image, Math.max(image.maxWidth, image.maxHeight));
-            else await this.landscapeFrame(original, photo, image, plan.clipWidth / plan.clipHeight, framing);
+            else await this.landscapeFrame(original, photo, image, plan.itemWidth / plan.itemHeight, framing);
             return true;
         } catch (error) {
             AppLogger.warn(undefined, { message: `[Flashback] The photo ${photo.id} could not be read, its frame is gray`, error });

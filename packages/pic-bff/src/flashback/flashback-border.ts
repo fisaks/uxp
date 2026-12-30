@@ -37,6 +37,16 @@ export const borderWindow = (border: BorderSpec, W: number, H: number): BorderWi
     return { x: even((W - w) / 2), y: even((H - h) / 2), w, h, round: ellipse };
 };
 
+/** The ovals' windows of the frame in pixels, relative to the window box: one per item shown at the same time (a single frame has one, the whole box). */
+export const borderPanes = (border: BorderSpec, W: number, H: number): { x: number; y: number; w: number; h: number }[] => {
+    const { hw, hh, centres } = layoutOf(border);
+    const s = H / DESIGN_H;
+    const box = borderWindow(border, W, H);
+    const w = even(2 * hw * s);
+    const h = even(2 * hh * s);
+    return centres.map((c) => ({ x: even(box.w / 2 + c * s - w / 2), y: even((box.h - h) / 2), w, h }));
+};
+
 // ---------- Materials ----------
 type Texture = { data: Buffer; w: number; h: number };
 type MaterialMaps = { diff: Texture; nor: Texture; rough: Texture; texPerUnit: number; metal: boolean };

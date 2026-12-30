@@ -37,6 +37,7 @@ import { cardBackgroundPhoto, cardVersion } from "./flashback-card";
 import { ChapterItem, chooseGranularity, endCardFrom, openingCard, planChapterCards, suggestCardText } from "./flashback-chapters";
 import { picSettingsService } from "./pic-settings.service";
 import { settingsHash } from "./flashback-hash";
+import { LONE_PHOTO_DEFAULT, hasTwoOvals, screensOf } from "./flashback-pairs";
 import { computeTiming } from "./flashback-timing";
 import { vidClient } from "./vid/vid-client";
 
@@ -145,7 +146,8 @@ class FlashbackService {
         const items = await this.liveItems(fb.id);
         const photos = items.flatMap((i) => i.photo ?? []);
         const total = await flashbackPhotoRepo().countBy({ flashbackId: fb.id });
-        const timing = computeTiming({ photoCount: items.length, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+        // `photoCount` is what the slot is shared by: items, or screens with two ovals.
+        const timing = computeTiming({ photoCount: screensOf(items, fb.border, LONE_PHOTO_DEFAULT).length, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
         const video = await this.videoInfo(fb, items);
         return {
             id: fb.id,
@@ -573,11 +575,15 @@ class FlashbackService {
         for (const fb of all.filter((f) => f.vidClipId)) {
             outOfDate.set(fb.id, fb.renderedSettingsHash !== this.hashOf(fb, await this.liveItems(fb.id), "full"));
         }
+        // With two ovals the length depends on the order of photos and cards, so those projects need their list.
+        const screens = new Map<number, number>();
+        for (const fb of all.filter((f) => hasTwoOvals(f.border))) screens.set(fb.id, screensOf(await this.liveItems(fb.id), fb.border, LONE_PHOTO_DEFAULT).length);
         return all.map((fb) => {
             const photoCount = counts.get(fb.id) ?? 0;
             const cover = covers.get(coverIds.get(fb.id) ?? 0);
             const cardCount = cardCounts.get(fb.id) ?? 0;
-            const { lengthSec } = computeTiming({ photoCount: photoCount + cardCount, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
+            const screenCount = screens.get(fb.id) ?? photoCount + cardCount;
+            const { lengthSec } = computeTiming({ photoCount: screenCount, songSecs: fb.songs.map((s) => s.durationSec), slotSec: fb.slotSec });
             return {
                 id: fb.id,
                 name: fb.name,

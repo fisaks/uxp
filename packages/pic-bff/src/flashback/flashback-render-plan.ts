@@ -1,6 +1,7 @@
 import { FlashbackCaptionPosition, FlashbackOutputHeight, FlashbackRenderMode, FlashbackTiming } from "@pic/common";
 import path from "path";
 import { captionOverlayPlace } from "./flashback-text";
+import { LONE_PHOTO_DEFAULT, LonePhoto, Screen, pairScreens } from "./flashback-pairs";
 import { AUDIO_CROSSFADE_SEC, overlapSec, songLayout } from "./flashback-timing";
 
 /** Pure: turns a project into the ffmpeg runs that render it. Nothing here touches a file or starts a process. */
@@ -61,7 +62,9 @@ export type RenderPlanInput = {
     /** The finished video. */
     outFile: string;
     /** A picture frame laid over the whole video: the photos are made at the size of its window (`window`, in pixels of the video) and the picture `file` goes on top. */
-    border?: { window: { x: number; y: number; w: number; h: number; round: boolean }; file: string };
+    border?: { window: { x: number; y: number; w: number; h: number; round: boolean }; file: string; /** Two ovals: the windows of the ovals, relative to `window`. Items then come two to a screen. */ panes?: { x: number; y: number; w: number; h: number }[] };
+    /** Two ovals only: what a photo without a partner does. */
+    lonePhoto?: LonePhoto;
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -91,6 +94,11 @@ export type RenderPlan = {
     /** The size of the pictures of the clips: the video's, or the window of the border. */
     clipWidth: number;
     clipHeight: number;
+    /** The size of one item's picture: the clip's, or one oval's. */
+    itemWidth: number;
+    itemHeight: number;
+    /** What stands on the video at the same time, in order; the slot, the transitions and the clips count these. */
+    screens: Screen[];
     totalFrames: number;
     effects: Effect[];
     /** The transition between photo i and i+1 at index i. */
@@ -162,7 +170,7 @@ const motionFilter = (m: Motion, frames: number): string => {
 
 const even = (x: number): number => Math.max(2, Math.round(x / 2) * 2);
 
-type Settings = { width: number; height: number; clipWidth: number; clipHeight: number; preset: string; crf: number; audioBitrate: string };
+type Settings = { width: number; height: number; clipWidth: number; clipHeight: number; itemWidth: number; itemHeight: number; preset: string; crf: number; audioBitrate: string };
 
 /** The size of the video: a draft has one size, a full render follows the chosen resolution. */
 export const videoSize = (mode: FlashbackRenderMode, outputHeight: FlashbackOutputHeight): { width: number; height: number } =>
@@ -170,43 +178,67 @@ export const videoSize = (mode: FlashbackRenderMode, outputHeight: FlashbackOutp
 
 const settingsOf = (input: RenderPlanInput): Settings => {
     const s = { ...videoSize(input.mode, input.outputHeight), ...(input.mode === "draft" ? { preset: "ultrafast", crf: 28, audioBitrate: "96k" } : { preset: "veryfast", crf: 20, audioBitrate: "192k" }) };
-    return { ...s, clipWidth: input.border?.window.w ?? s.width, clipHeight: input.border?.window.h ?? s.height };
+    const clipWidth = input.border?.window.w ?? s.width;
+    const clipHeight = input.border?.window.h ?? s.height;
+    const pane = input.border?.panes?.[0];
+    return { ...s, clipWidth, clipHeight, itemWidth: pane?.w ?? clipWidth, itemHeight: pane?.h ?? clipHeight };
 };
 
 const sec = (frames: number): string => (frames / FPS).toFixed(6);
 
-type Clip = { photo: number; frames: number; fullFrames: number; trim: number };
+type Clip = { screen: number; frames: number; fullFrames: number; trim: number };
 
-const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[], plan: Pick<RenderPlan, "effects" | "transitions" | "images" | "captions">, startFrames: number[], totalFrames: number, transitionFrames: number, isFirst: boolean, isLast: boolean): FfmpegRun => {
+const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[], plan: Pick<RenderPlan, "effects" | "transitions" | "images" | "captions" | "screens">, startFrames: number[], totalFrames: number, transitionFrames: number, isFirst: boolean, isLast: boolean): FfmpegRun => {
     const base = path.join(input.dir, `chunk${k}`);
     // Where this run's picture begins on the video's frame line: the first run at 0, the others after the part the run before already made (the transition into their first photo).
-    const origin = isFirst ? 0 : startFrames[clips[0].photo] + transitionFrames;
+    const origin = isFirst ? 0 : startFrames[clips[0].screen] + transitionFrames;
     const args: string[] = ["-hide_banner", "-nostdin", "-loglevel", "warning", "-y"];
     const lines: string[] = [];
-    // The pictures of the clips come first (input q is clip q), the caption pictures after them.
-    let inputs = clips.length;
-    clips.forEach((clip, q) => {
-        const image = plan.images[clip.photo];
-        args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", image.file);
+    // The pictures of the clips come first (a clip with two ovals has two inputs), the caption pictures after them.
+    const panes = input.border?.panes;
+    const itemsOf = (clip: Clip): number[] => plan.screens[clip.screen].flatMap((item) => (item === null ? [] : [item]));
+    const firstInput: number[] = [];
+    let inputs = 0;
+    clips.forEach((clip) => {
+        firstInput.push(inputs);
+        for (const item of itemsOf(clip)) {
+            args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", plan.images[item].file);
+            inputs++;
+        }
     });
     clips.forEach((clip, q) => {
-        const image = plan.images[clip.photo];
         const trim = clip.trim ? `,trim=start_frame=${clip.trim},setpts=PTS-STARTPTS` : "";
-        const moved = `${motionFilter(MOTIONS[plan.effects[clip.photo]](image.portrait), clip.fullFrames)},scale=${s.clipWidth}:${s.clipHeight}:flags=lanczos,setsar=1`;
-        const caption = plan.captions.find((c) => c.index === clip.photo);
+        const moveOf = (item: number, label: string): string => `[${label}]${motionFilter(MOTIONS[plan.effects[item]](plan.images[item].portrait), clip.fullFrames)},scale=${s.itemWidth}:${s.itemHeight}:flags=lanczos,setsar=1`;
+        if (panes) {
+            // Two ovals: each item moves in its own oval's size, then both are put on a black picture the size of the clip (the frame covers what is between).
+            const [left, right] = plan.screens[clip.screen];
+            const shown = itemsOf(clip);
+            lines.push(`${moveOf(left, `${firstInput[q]}:v`)}[l${q}]`);
+            lines.push(`[l${q}]pad=${s.clipWidth}:${s.clipHeight}:${panes[0].x}:${panes[0].y}:black[b${q}]`);
+            if (right !== null) {
+                lines.push(`${moveOf(right, `${firstInput[q] + (shown.length - 1)}:v`)}[r${q}]`);
+                lines.push(`[b${q}][r${q}]overlay=x=${panes[1].x}:y=${panes[1].y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
+            } else {
+                lines.push(`[b${q}]format=yuv420p${trim},fps=${FPS}[c${q}]`);
+            }
+            return;
+        }
+        const item = plan.screens[clip.screen][0];
+        const moved = `${motionFilter(MOTIONS[plan.effects[item]](plan.images[item].portrait), clip.fullFrames)},scale=${s.clipWidth}:${s.clipHeight}:flags=lanczos,setsar=1`;
+        const caption = plan.captions.find((c) => c.index === item);
         if (!caption) {
-            lines.push(`[${q}:v]${moved},format=yuv420p${trim},fps=${FPS}[c${q}]`);
+            lines.push(`[${firstInput[q]}:v]${moved},format=yuv420p${trim},fps=${FPS}[c${q}]`);
             return;
         }
         // The text is laid over the moving photo and stands still; it is part of the clip, so the transitions treat it like the photo.
         args.push("-loop", "1", "-framerate", String(FPS), "-t", num((clip.fullFrames - 0.5) / FPS), "-i", caption.file);
         const fades: string[] = [];
         if (caption.fade) {
-            const inStart = clip.photo === 0 ? 0.3 : transitionFrames / FPS;
-            const outEnd = (startFrames[clip.photo + 1] - startFrames[clip.photo]) / FPS;
+            const inStart = clip.screen === 0 ? 0.3 : transitionFrames / FPS;
+            const outEnd = (startFrames[clip.screen + 1] - startFrames[clip.screen]) / FPS;
             fades.push(`fade=t=in:st=${num(inStart)}:d=${CAPTION_FADE_SEC}:alpha=1`, `fade=t=out:st=${num(outEnd - CAPTION_FADE_SEC)}:d=${CAPTION_FADE_SEC}:alpha=1`);
         }
-        lines.push(`[${q}:v]${moved}[m${q}]`);
+        lines.push(`[${firstInput[q]}:v]${moved}[m${q}]`);
         lines.push(`[${inputs}:v]${["format=rgba", ...fades].join(",")}[t${q}]`);
         const place = caption.placed ? { x: "0", y: "0" } : captionOverlayPlace(caption.position);
         lines.push(`[m${q}][t${q}]overlay=x=${place.x}:y=${place.y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
@@ -214,12 +246,12 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
     });
     let current = "[c0]";
     for (let q = 1; q < clips.length; q++) {
-        const offset = startFrames[clips[q].photo] - origin;
+        const offset = startFrames[clips[q].screen] - origin;
         const out = `[x${q}]`;
-        lines.push(`${current}[c${q}]xfade=transition=${plan.transitions[clips[q].photo - 1]}:duration=${sec(transitionFrames)}:offset=${sec(offset)}${out}`);
+        lines.push(`${current}[c${q}]xfade=transition=${plan.transitions[clips[q].screen - 1]}:duration=${sec(transitionFrames)}:offset=${sec(offset)}${out}`);
         current = out;
     }
-    const end = isLast ? totalFrames : startFrames[clips[clips.length - 1].photo] + transitionFrames;
+    const end = isLast ? totalFrames : startFrames[clips[clips.length - 1].screen] + transitionFrames;
     const frames = end - origin;
     const fadeFrames = Math.max(1, Math.min(Math.round(BLACK_FADE_SEC * FPS), Math.floor(totalFrames / 4)));
     const tail: string[] = [];
@@ -301,7 +333,8 @@ const audioFilter = (input: RenderPlanInput): { text: string; inputs: string[] }
 
 export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const s = settingsOf(input);
-    const n = input.items.length;
+    const screens = input.border?.panes ? pairScreens(input.items, input.lonePhoto ?? LONE_PHOTO_DEFAULT) : input.items.map((_, i): Screen => [i, null]);
+    const n = screens.length;
     const slot = input.timing.slotSec;
     const plainFade = slot < MIN_MOTION_SLOT_SEC;
     const transitionFrames = Math.max(2, Math.round(Math.min(MAX_TRANSITION_SEC, slot / 3) * FPS));
@@ -317,7 +350,7 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
         // A card that stands still needs no room around the frame.
         const factor = photo.card ? (effects[index] === "still" ? 1 : LANDSCAPE_CANVAS) : photo.portrait ? PORTRAIT_ZOOM : LANDSCAPE_CANVAS;
         const prefix = photo.card ? "k" : photo.portrait ? "c" : fit ? "f" : "p";
-        return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.clipWidth * factor), maxHeight: even(s.clipHeight * factor) };
+        return { index, portrait: photo.portrait, fit, card: !!photo.card, file: path.join(input.dir, `${prefix}${index}.jpg`), maxWidth: even(s.itemWidth * factor), maxHeight: even(s.itemHeight * factor) };
     });
 
     // A caption fades only when the photo is on long enough to show it fully between the transitions; the pick follows the position (every photo draws one number).
@@ -325,14 +358,15 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     const captions: CaptionImage[] = [];
     input.items.forEach((item, index) => {
         const pick = captionRnd();
-        if (!item.caption) return;
+        // Captions inside the two ovals come with the pair work (P3); until then there are none.
+        if (!item.caption || input.border?.panes) return;
         const hold = slot - transitionFrames / FPS - 2 * CAPTION_FADE_SEC;
         captions.push({ index, file: path.join(input.dir, `t${index}.png`), fade: pick < 0.5 && !plainFade && hold >= CAPTION_MIN_HOLD_SEC, position: item.caption.position, placed: !!input.border?.window.round });
     });
 
     const chunks: FfmpegRun[] = [];
     const perChunk = chunkPhotos(input.mode, input.outputHeight);
-    const partial = { effects, transitions, images, captions };
+    const partial = { effects, transitions, images, captions, screens };
     for (let first = 0, k = 0; first < n; first += perChunk, k++) {
         const last = Math.min(n - 1, first + perChunk - 1);
         const isLast = last === n - 1;
@@ -340,10 +374,10 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
         for (let j = first; j <= last; j++) {
             const frames = j === n - 1 ? slotFrames(j) : slotFrames(j) + transitionFrames;
             const trim = k > 0 && j === first ? transitionFrames : 0;
-            clips.push({ photo: j, frames: frames - trim, fullFrames: frames, trim });
+            clips.push({ screen: j, frames: frames - trim, fullFrames: frames, trim });
         }
         // The transition into the next run's first photo belongs to this run: its first frames are the tail clip.
-        if (!isLast) clips.push({ photo: last + 1, frames: transitionFrames, fullFrames: last + 1 === n - 1 ? slotFrames(last + 1) : slotFrames(last + 1) + transitionFrames, trim: 0 });
+        if (!isLast) clips.push({ screen: last + 1, frames: transitionFrames, fullFrames: last + 1 === n - 1 ? slotFrames(last + 1) : slotFrames(last + 1) + transitionFrames, trim: 0 });
         chunks.push(chunkRun(input, s, k, clips.map((c) => ({ ...c, frames: c.frames })), partial, startFrames, totalFrames, transitionFrames, k === 0, isLast));
     }
 
@@ -362,5 +396,5 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
     }
     args.push("-movflags", "+faststart", "-progress", "pipe:1", "-nostats", input.outFile);
 
-    return { width: s.width, height: s.height, clipWidth: s.clipWidth, clipHeight: s.clipHeight, totalFrames, effects, transitions, images, captions, chunks, final: { args, files, frames: totalFrames } };
+    return { width: s.width, height: s.height, clipWidth: s.clipWidth, clipHeight: s.clipHeight, itemWidth: s.itemWidth, itemHeight: s.itemHeight, screens, totalFrames, effects, transitions, images, captions, chunks, final: { args, files, frames: totalFrames } };
 };
