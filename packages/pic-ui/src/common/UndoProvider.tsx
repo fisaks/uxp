@@ -1,4 +1,5 @@
-import { Box, Button, Snackbar } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import { Box, Button, IconButton, Snackbar } from "@mui/material";
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCastOffset } from "../features/cast/useCastOffset";
 
@@ -122,6 +123,14 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                     message={
                         <>
                             {current?.message}
+                            {/* Small close in the corner farthest from Undo: a mouse has no swipe. */}
+                            <IconButton
+                                aria-label="Dismiss"
+                                onClick={dismiss}
+                                sx={{ position: "absolute", top: 2, left: 2, p: 0.25, color: "text.secondary" }}
+                            >
+                                <CloseIcon sx={{ fontSize: 14 }} />
+                            </IconButton>
                             {/* The bar along the bottom edge shrinks while the Undo is still possible. */}
                             <Box
                                 sx={{
@@ -145,6 +154,7 @@ export const UndoProvider = ({ children }: { children: ReactNode }) => {
                             borderColor: "divider",
                             position: "relative",
                             overflow: "hidden",
+                            pl: "24px",
                         },
                         bottom: {
                             xs: `calc(72px + ${castOffset + lift}px + env(safe-area-inset-bottom))`,
