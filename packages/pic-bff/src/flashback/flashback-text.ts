@@ -59,7 +59,20 @@ const escapeMarkup = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;
  * One text (wrapped, centred) as RGBA. A space at each end keeps swashes of script fonts inside pango's box (they are cut off at the box otherwise);
  * for centred text the two spaces cancel out.
  */
-const textImage = async (text: string, font: FontKey, px: number, colour: string, maxWidth: number, align: "left" | "centre" | "right" = "centre") => {
+const textImage = (text: string, font: FontKey, px: number, colour: string, maxWidth: number, align: "left" | "centre" | "right" = "centre") => {
+    // One at a time: pango/fontconfig (font files are registered on every render) can hang when texts are drawn in parallel, and when it does it holds
+    // all four libuv threads, so every request that needs the thread pool hangs with it (seen on prod 2026-12-29, typing in the card editor).
+    const run = textQueue.then(() => drawText(text, font, px, colour, maxWidth, align));
+    textQueue = run.then(
+        () => undefined,
+        () => undefined
+    );
+    return run;
+};
+
+let textQueue: Promise<void> = Promise.resolve();
+
+const drawText = async (text: string, font: FontKey, px: number, colour: string, maxWidth: number, align: "left" | "centre" | "right") => {
     const f = FONTS[font];
     const { data, info } = await sharp({
         text: {
