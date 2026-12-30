@@ -295,7 +295,8 @@ export const isLoopBackdrop = (id: FlashbackBackdropId): id is LoopBackdropId =>
 
 /**
  * A loop backdrop as files. `loop` is an opaque video of the whole background (W x H, `loopSec` long, last frame runs into the first); play it with
- * `-stream_loop -1 -ss <start>`. `front` (leaves and petals only) is the near layer: a colour video and a matte video (alphamerge them).
+ * `-stream_loop -1 -ss <start>`. `front` (leaves and petals only) is the near layer: a colour video and a matte video (alphamerge them). The colour
+ * is premultiplied (black where the matte is clear): lay it on with `overlay=alpha=premultiplied`.
  */
 export type LoopBackdropFiles = { loop: string; loopSec: number; front?: { colour: string; matte: string } };
 
@@ -736,7 +737,7 @@ const petalSample = (u: number, v: number): Sample => {
     return { a: smooth(-0.03, 0.03, e), shade: 0.9 + (0.1 * (u + 1)) / 2, base: 1 - smooth(-1, -0.2, u) };
 };
 
-/** Frames for ffmpeg: back layer on top, front layer below it (RGBA, straight alpha), in one picture of dW x 2 dH. */
+/** Frames for ffmpeg: back layer on top, front layer below it (RGBA, premultiplied alpha), in one picture of dW x 2 dH. */
 const fallersDraw = (kind: "leaves" | "petals", dW: number, dH: number, s: number): ((f: number, frames: number) => Buffer) => {
     const isLeaf = kind === "leaves";
     const rnd = seeded(isLeaf ? 31 : 32);
@@ -797,14 +798,11 @@ const fallersDraw = (kind: "leaves" | "petals", dW: number, dH: number, s: numbe
                     }
                 }
             }
+            // Kept premultiplied: ffmpeg scales the layers up (4K), and straight colour with black under the clear pixels would give a dark edge.
             const base = layer === "back" ? 0 : dW * dH * 4;
-            for (let p = 0; p < dW * dH; p++) {
-                const a = buf[p * 4 + 3];
-                if (a <= 0) continue;
-                out[base + p * 4] = clamp255((buf[p * 4] / a) * 255);
-                out[base + p * 4 + 1] = clamp255((buf[p * 4 + 1] / a) * 255);
-                out[base + p * 4 + 2] = clamp255((buf[p * 4 + 2] / a) * 255);
-                out[base + p * 4 + 3] = clamp255(a * 255);
+            for (let p = 0; p < dW * dH * 4; p += 4) {
+                if (buf[p + 3] <= 0) continue; // clear (most of the picture): already 0
+                for (let c = 0; c < 4; c++) out[base + p + c] = clamp255(buf[p + c] * 255);
             }
         }
         return out;
@@ -879,7 +877,7 @@ export const ensureLoopBackdropFiles = async (backdrop: FlashbackBackdrop & { id
                     frames, width: dW, height: dH * 2, pixFmt: "rgba", extra: ["-loop", "1", "-framerate", String(FPS), "-t", String(loopSec), "-i", bg],
                     filter:
                         `[0:v]split=2[s1][s2];[s1]crop=${dW}:${dH}:0:0,${SCALE(W, H)}[back];[s2]crop=${dW}:${dH}:0:${dH},${SCALE(W, H)},format=rgba,split=2[f1][f2];` +
-                        `[1:v]format=rgba[bg];[bg][back]overlay=shortest=1,format=yuv420p[loop];[f1]format=yuv444p[colour];[f2]alphaextract,format=yuv420p[matte]`,
+                        `[1:v]format=rgba[bg];[bg][back]overlay=alpha=premultiplied:shortest=1,format=yuv420p[loop];[f1]format=yuv444p[colour];[f2]alphaextract,format=yuv420p[matte]`,
                     outputs: [{ label: "loop", file: outLoop, pixFmt: "yuv420p" }, { label: "colour", file: outColour, pixFmt: "yuv444p" }, { label: "matte", file: outMatte, pixFmt: "yuv420p" }],
                 },
                 draw(fn),
