@@ -61,7 +61,7 @@ export type RenderPlanInput = {
     /** The finished video. */
     outFile: string;
     /** A picture frame laid over the whole video: the photos are made at the size of its window (`window`, in pixels of the video) and the picture `file` goes on top. */
-    border?: { window: { x: number; y: number; w: number; h: number }; file: string };
+    border?: { window: { x: number; y: number; w: number; h: number; round: boolean }; file: string };
 };
 
 /** The picture a photo needs for its clip. Landscape: the photo cut to the frame's shape. Portrait, or `fit`: the photo on a blurred copy of itself. */
@@ -71,7 +71,7 @@ export type FrameImage = { index: number; portrait: boolean; fit: boolean; card:
  * The picture of the text over a photo (transparent, cropped to the text; the service draws it). `fade`: the text fades in after the transition into
  * the photo and out before the next one; else it is there for the whole clip and goes with the transitions. Always still, whatever the photo does.
  */
-export type CaptionImage = { index: number; file: string; fade: boolean; position: FlashbackCaptionPosition };
+export type CaptionImage = { index: number; file: string; fade: boolean; position: FlashbackCaptionPosition; /** The picture is the size of the clip with the text already in place (a round or oval window). */ placed: boolean };
 
 /** How long a caption takes to fade, and the shortest time it may then stand fully visible (else it stays for the whole clip). */
 const CAPTION_FADE_SEC = 0.5;
@@ -208,7 +208,7 @@ const chunkRun = (input: RenderPlanInput, s: Settings, k: number, clips: Clip[],
         }
         lines.push(`[${q}:v]${moved}[m${q}]`);
         lines.push(`[${inputs}:v]${["format=rgba", ...fades].join(",")}[t${q}]`);
-        const place = captionOverlayPlace(caption.position);
+        const place = caption.placed ? { x: "0", y: "0" } : captionOverlayPlace(caption.position);
         lines.push(`[m${q}][t${q}]overlay=x=${place.x}:y=${place.y}:format=auto,format=yuv420p${trim},fps=${FPS}[c${q}]`);
         inputs++;
     });
@@ -327,7 +327,7 @@ export const buildRenderPlan = (input: RenderPlanInput): RenderPlan => {
         const pick = captionRnd();
         if (!item.caption) return;
         const hold = slot - transitionFrames / FPS - 2 * CAPTION_FADE_SEC;
-        captions.push({ index, file: path.join(input.dir, `t${index}.png`), fade: pick < 0.5 && !plainFade && hold >= CAPTION_MIN_HOLD_SEC, position: item.caption.position });
+        captions.push({ index, file: path.join(input.dir, `t${index}.png`), fade: pick < 0.5 && !plainFade && hold >= CAPTION_MIN_HOLD_SEC, position: item.caption.position, placed: !!input.border?.window.round });
     });
 
     const chunks: FfmpegRun[] = [];

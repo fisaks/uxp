@@ -215,6 +215,29 @@ export const drawCaptionText = async (W: number, H: number, text: string, look: 
     return { input, width, height };
 };
 
+/** In a round or oval window the text is centred (any left or right position becomes the centre of the same row) and its width is limited so it fits the curve. */
+const ELLIPSE_TEXT_WIDTH = 0.75;
+/** Extra room kept between the text and the curve, as a fraction of the window height. */
+const ELLIPSE_INSET = 0.03;
+
+/**
+ * The caption for a round or oval window of W x H: a transparent picture the size of the window with the text already in place, so that the
+ * text stays inside the curve (the render lays it at 0,0). The text is moved away from the top or bottom far enough for its width to fit there.
+ */
+export const drawCaptionInEllipse = async (W: number, H: number, text: string, look: TextLook, position: FlashbackCaptionPosition): Promise<Buffer> => {
+    const { v } = placeOf(position);
+    const centred: FlashbackCaptionPosition = v === "top" ? "top" : v === "middle" ? "middle" : "bottom";
+    const { input, width, height } = await drawCaptionText(W, H, text, look, centred, W * ELLIPSE_TEXT_WIDTH);
+    // The text's row nearest the edge is the widest one the curve has to let through: its half-width must be inside the half-chord at that distance.
+    const ratio = Math.min(0.98, width / W);
+    const fromEdge = Math.max(H * CAPTION_MARGIN, (H / 2) * (1 - Math.sqrt(1 - ratio * ratio)) + H * ELLIPSE_INSET);
+    const top = v === "top" ? fromEdge : v === "middle" ? (H - height) / 2 : H - height - fromEdge;
+    return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite([{ input, left: Math.max(0, Math.round((W - width) / 2)), top: Math.max(0, Math.round(top)) }])
+        .png()
+        .toBuffer();
+};
+
 /** The caption as the video has it, on a transparent W x H canvas (what the viewer lays over the 16:9 area while the text is typed). */
 export const drawCaptionPreview = async (
     W: number,

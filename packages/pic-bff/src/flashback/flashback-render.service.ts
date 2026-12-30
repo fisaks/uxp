@@ -17,7 +17,7 @@ import { PicServerWebSocketManager } from "../ws/PicServerWebSocketManager";
 import { cardBackgroundPhoto, drawCard } from "./flashback-card";
 import { borderWindow, ensureBorderFile } from "./flashback-border";
 import { DEFAULT_STYLE, STYLE_LOOKS, cardZooms } from "./flashback-styles";
-import { drawCaptionText } from "./flashback-text";
+import { drawCaptionInEllipse, drawCaptionText } from "./flashback-text";
 import { FfmpegRun, FrameImage, RenderPlan, buildRenderPlan, videoSize } from "./flashback-render-plan";
 import { outputPath } from "./flashback-files";
 import { computeTiming } from "./flashback-timing";
@@ -291,8 +291,9 @@ class FlashbackRenderService {
             const look = STYLE_LOOKS[fb.style ?? DEFAULT_STYLE].text;
             for (const c of plan.captions) {
                 this.checkCancelled(job);
-                const { input } = await drawCaptionText(plan.clipWidth, plan.clipHeight, items[c.index].caption!.text, look, c.position);
-                await writeFile(c.file, input);
+                const text = items[c.index].caption!.text;
+                if (c.placed) await writeFile(c.file, await drawCaptionInEllipse(plan.clipWidth, plan.clipHeight, text, look, c.position));
+                else await writeFile(c.file, (await drawCaptionText(plan.clipWidth, plan.clipHeight, text, look, c.position)).input);
             }
 
             this.update(job, { state: "rendering" });
