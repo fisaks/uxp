@@ -11,3 +11,4 @@ export * from "./types/search.type";
 export * from "./types/trash.type";
 export * from "./types/cast.type";
 export * from "./types/flashback.type";
+export * from "./flashback-border";

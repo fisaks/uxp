@@ -12,17 +12,22 @@ export const FramingOverlay = ({
     photo,
     framing,
     editing,
+    aspect,
+    round,
     onChange,
 }: {
     photo: TimelinePhoto;
     framing: FlashbackFramingRequest;
     editing: boolean;
+    /** The shape of the video's window: width / height, and whether it is round or oval (the outline is then an ellipse). */
+    aspect: number;
+    round: boolean;
     onChange: (focusX: number, focusY: number) => void;
 }) => {
     const boxRef = useRef<HTMLDivElement>(null);
     const grab = useRef<{ dx: number; dy: number } | null>(null);
-    if (framing.fit || !isMovable(photo)) return null;
-    const cut = cutOf(photo, framing.focusX, framing.focusY);
+    if (framing.fit || !isMovable(photo, aspect)) return null;
+    const cut = cutOf(photo, framing.focusX, framing.focusY, aspect);
 
     const at = (e: React.PointerEvent) => {
         const r = boxRef.current!.getBoundingClientRect();
@@ -31,7 +36,7 @@ export const FramingOverlay = ({
     const move = (e: React.PointerEvent) => {
         if (!grab.current) return;
         const p = at(e);
-        const next = cutOf(photo, p.x - grab.current.dx, p.y - grab.current.dy);
+        const next = cutOf(photo, p.x - grab.current.dx, p.y - grab.current.dy, aspect);
         onChange(next.x, next.y);
     };
     const down = (e: React.PointerEvent) => {
@@ -63,6 +68,7 @@ export const FramingOverlay = ({
                     top: `${(cut.y - cut.h / 2) * 100}%`,
                     width: `${cut.w * 100}%`,
                     height: `${cut.h * 100}%`,
+                    borderRadius: round ? "50%" : undefined,
                     border: editing ? "2px solid #fff" : "1px solid rgba(255,255,255,0.55)",
                     outline: editing ? undefined : "1px solid rgba(0,0,0,0.4)",
                     boxShadow: editing ? "0 0 0 9999px rgba(0,0,0,0.6)" : undefined,

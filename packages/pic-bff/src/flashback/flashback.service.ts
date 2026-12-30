@@ -5,6 +5,7 @@ import {
     FlashbackCardSuggestionRequest,
     AddFlashbackPhotosRequest,
     AddFlashbackPhotosResult,
+    FlashbackBorder,
     FlashbackCard,
     FlashbackDetail,
     FlashbackCaption,
@@ -247,9 +248,10 @@ class FlashbackService {
         };
     }
 
-    /** The style of the user's workbench (null = the default), for the caption preview. */
-    async workbenchStyle(userId: string): Promise<FlashbackStyleId | null> {
-        return (await this.getOpen(userId)).style;
+    /** The style and the frame of the user's workbench (null = the default style, no frame), for the caption preview. */
+    async workbenchLook(userId: string): Promise<{ style: FlashbackStyleId | null; border: FlashbackBorder | null }> {
+        const fb = await this.getOpen(userId);
+        return { style: fb.style, border: fb.border };
     }
 
     async getWorkbench(userId: string): Promise<FlashbackDetail> {

@@ -5,7 +5,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import PlaylistRemoveIcon from "@mui/icons-material/PlaylistRemove";
 import { Box, Button, TextField, useMediaQuery, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { DEFAULT_CAPTION_POSITION, FLASHBACK_ASPECT, FLASHBACK_CAPTION_POSITIONS, FlashbackCaptionPosition, FLASHBACK_CAPTION_MAX, FLASHBACK_CARD_TITLE_MAX, FlashbackCard, FlashbackFramingRequest, FlashbackItem, FlashbackPhotoCaption, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
+import { flashbackBorderBox, flashbackBorderKey, DEFAULT_CAPTION_POSITION, FLASHBACK_CAPTION_POSITIONS, FlashbackCaptionPosition, FLASHBACK_CAPTION_MAX, FLASHBACK_CARD_TITLE_MAX, FlashbackBorder, FlashbackCard, FlashbackFramingRequest, FlashbackItem, FlashbackPhotoCaption, FlashbackPhotoFraming, TimelinePhoto } from "@pic/common";
 import { TooltipIconButton, usePortalContainerRef } from "@uxp/ui-lib";
 import React, { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../../api/pic-urls";
@@ -30,15 +30,15 @@ const draftUrl = (itemId: number, title: string, subline: string): string => {
     return apiUrl(`flashback/cards/${itemId}/draft/preview?${query.toString()}`);
 };
 
-/** Where the video's 16:9 frame is, as fractions of the shown photo (it can reach outside the photo: a portrait or a whole photo stands on a blurred background). */
-const frameOf = (photo: TimelinePhoto, framing: FlashbackFramingRequest) => {
+/** Where the video's frame (16:9, or the window of the picture frame) is, as fractions of the shown photo (it can reach outside the photo: a portrait or a whole photo stands on a blurred background). */
+const frameOf = (photo: TimelinePhoto, framing: FlashbackFramingRequest, frameAspect: number) => {
     if (canFrame(photo) && !framing.fit) {
-        const cut = cutOf(photo, framing.focusX, framing.focusY);
+        const cut = cutOf(photo, framing.focusX, framing.focusY, frameAspect);
         return { left: cut.x - cut.w / 2, top: cut.y - cut.h / 2, width: cut.w, height: cut.h };
     }
     const aspect = (photo.width ?? 1) / (photo.height ?? 1);
-    const height = aspect < FLASHBACK_ASPECT ? 1 : aspect / FLASHBACK_ASPECT;
-    const width = aspect < FLASHBACK_ASPECT ? FLASHBACK_ASPECT / aspect : 1;
+    const height = aspect < frameAspect ? 1 : aspect / frameAspect;
+    const width = aspect < frameAspect ? frameAspect / aspect : 1;
     return { left: (1 - width) / 2, top: (1 - height) / 2, width, height };
 };
 
@@ -56,6 +56,7 @@ export const useFlashbackViewerTools = ({
     framing,
     captions,
     style,
+    border,
     editRequest,
     takeOut,
     saveFraming,
@@ -73,6 +74,8 @@ export const useFlashbackViewerTools = ({
     captions: FlashbackPhotoCaption[];
     /** The style of the Flashback (null = the default): the text is drawn in it. */
     style: string | null;
+    /** The picture frame over the video (null = none): the outline and the text preview take the shape of its window. */
+    border: FlashbackBorder | null;
     /** The id of a card that has just been made: it opens in edit mode when it is the one shown. */
     editRequest: number | null;
     onEditRequestHandled: () => void;
@@ -187,6 +190,7 @@ export const useFlashbackViewerTools = ({
         const f = photo && framing.find((x) => x.photoId === photo.id);
         return f ? { fit: f.fit, focusX: f.focusX, focusY: f.focusY } : NO_FRAMING;
     })();
+    const box = flashbackBorderBox(border);
     const framable = !!photo && canFrame(photo);
     const start = () => {
         setDraft(saved);
@@ -201,8 +205,8 @@ export const useFlashbackViewerTools = ({
 
     const nudge = (dx: number, dy: number) => {
         if (!photo) return;
-        const cut = cutOf(photo, draft.focusX, draft.focusY);
-        const next = cutOf(photo, cut.x + dx, cut.y + dy);
+        const cut = cutOf(photo, draft.focusX, draft.focusY, box.aspect);
+        const next = cutOf(photo, cut.x + dx, cut.y + dy, box.aspect);
         setDraft({ fit: false, focusX: next.x, focusY: next.y });
     };
 
@@ -351,10 +355,12 @@ export const useFlashbackViewerTools = ({
                         photo={photo}
                         framing={shown}
                         editing={editing}
+                        aspect={box.aspect}
+                        round={box.round}
                         onChange={(focusX, focusY) => setDraft((d) => ({ ...d, fit: false, focusX, focusY }))}
                     />
                 )}
-                {shownCaption && <CaptionPreview frame={frameOf(photo, shown)} text={shownCaption} position={shownPosition} style={style ?? ""} />}
+                {shownCaption && <CaptionPreview frame={frameOf(photo, shown, box.aspect)} text={shownCaption} position={shownPosition} style={`${style ?? ""}|${flashbackBorderKey(border)}`} />}
             </>
         ),
         bar: photo && captionEditing ? (
@@ -466,9 +472,9 @@ export const useFlashbackViewerTools = ({
                 <Typography variant="body2" sx={{ display: { xs: "none", sm: "block" } }}>
                     {draft.fit
                         ? "The whole photo on a blurred background."
-                        : isMovable(photo)
+                        : isMovable(photo, box.aspect)
                           ? "Drag the outline to choose what is kept."
-                          : "Already 16:9, nothing is cut."}
+                          : border ? "Already the shape of the frame, nothing is cut." : "Already 16:9, nothing is cut."}
                 </Typography>
                 <Button size="small" disabled={same(draft, NO_FRAMING)} onClick={() => setDraft(NO_FRAMING)}>
                     Reset

@@ -1,7 +1,7 @@
 import { mkdir, rename, writeFile } from "fs/promises";
 import path from "path";
 import sharp from "sharp";
-import { FlashbackBorder } from "@pic/common";
+import { FLASHBACK_BORDER_DESIGN, FlashbackBorder, FlashbackBorderLayout, flashbackBorderLayout } from "@pic/common";
 import { picConfig } from "../pic.config";
 import { fileExists } from "./flashback-files";
 
@@ -19,29 +19,12 @@ export type BorderWindow = { x: number; y: number; w: number; h: number; round: 
 const BORDER_VERSION = 1;
 const ASSET_DIR = path.join(__dirname, "..", "..", "assets", "borders");
 const SUPERSAMPLE = 2;
-const DESIGN_H = 1080;
-const DESIGN_W = 1920;
+const DESIGN_H = FLASHBACK_BORDER_DESIGN.height;
+const DESIGN_W = FLASHBACK_BORDER_DESIGN.width;
 const PROFILE_STEPS = 1024;
-/** Where the two ovals of "oval2" have their centres, from the middle. */
-const OVAL2_OFFSET = 440;
 
-type Layout = { hw: number; hh: number; mat: number; band: number; ellipse: boolean; centres: number[] };
-
-/** hw/hh = half size of the window; mat = width of the mat; band = width of the wooden/golden frame. */
-const layoutOf = ({ shape, mat }: BorderSpec): Layout => {
-    switch (shape) {
-        case "rectangle":
-            return mat ? { hw: 740, hh: 380, mat: 50, band: 90, ellipse: false, centres: [0] } : { hw: 790, hh: 430, mat: 0, band: 90, ellipse: false, centres: [0] };
-        case "round":
-            return mat ? { hw: 400, hh: 400, mat: 40, band: 80, ellipse: true, centres: [0] } : { hw: 440, hh: 440, mat: 0, band: 80, ellipse: true, centres: [0] };
-        case "oval":
-            return mat ? { hw: 300, hh: 400, mat: 40, band: 80, ellipse: true, centres: [0] } : { hw: 340, hh: 440, mat: 0, band: 80, ellipse: true, centres: [0] };
-        case "oval2":
-            return mat
-                ? { hw: 300, hh: 400, mat: 40, band: 80, ellipse: true, centres: [-OVAL2_OFFSET, OVAL2_OFFSET] }
-                : { hw: 340, hh: 440, mat: 0, band: 80, ellipse: true, centres: [-OVAL2_OFFSET, OVAL2_OFFSET] };
-    }
-};
+const layoutOf = flashbackBorderLayout;
+type Layout = FlashbackBorderLayout;
 
 const even = (n: number): number => Math.round(n / 2) * 2;
 

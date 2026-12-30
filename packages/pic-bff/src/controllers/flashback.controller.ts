@@ -7,6 +7,7 @@ import {
     FlashbackCardSuggestionRequest,
     FlashbackStylePreviewParams,
     FlashbackBorderPreviewParams,
+    flashbackBorderBox,
     FlashbackBorderPreviewSchema,
     FlashbackStylePreviewSchema,
     AddFlashbackCardsRequest,
@@ -67,7 +68,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { borderPreviewFile } from "../flashback/flashback-border-images";
 import { cardDraftImage, cardImageFile, stylePreviewFile } from "../flashback/flashback-card-images";
 import { DEFAULT_STYLE, STYLE_LOOKS } from "../flashback/flashback-styles";
-import { drawCaptionPreview } from "../flashback/flashback-text";
+import { drawCaptionInEllipse, drawCaptionPreview } from "../flashback/flashback-text";
 import { outputPath } from "../flashback/flashback-files";
 import { createReadStream } from "fs";
 import { flashbackRenderService } from "../flashback/flashback-render.service";
@@ -197,10 +198,16 @@ export class FlashbackController {
     @Route("get", "/flashback/workbench/caption-preview", { authenticate: true, schema: FlashbackCaptionPreviewSchema })
     @UseQueryRunner()
     async getCaptionPreview(req: FastifyRequest<{ Querystring: FlashbackCaptionPreviewQuery }>, reply: FastifyReply) {
-        const style = await flashbackService.workbenchStyle(userOf(req));
+        const { style, border } = await flashbackService.workbenchLook(userOf(req));
         const { wx, wy, ww, wh } = req.query;
         const visible = wx !== undefined && wy !== undefined && ww !== undefined && wh !== undefined ? { x: wx, y: wy, w: ww, h: wh } : undefined;
-        const image = await drawCaptionPreview(960, 540, req.query.text.trim(), STYLE_LOOKS[style ?? DEFAULT_STYLE].text, req.query.position, visible);
+        const look = STYLE_LOOKS[style ?? DEFAULT_STYLE].text;
+        // With a frame the picture is the shape of its window, as the video draws the text in it.
+        const box = flashbackBorderBox(border);
+        const [W, H] = [960, Math.round(960 / box.aspect)];
+        const image = box.round
+            ? await drawCaptionInEllipse(W, H, req.query.text.trim(), look, req.query.position)
+            : await drawCaptionPreview(W, H, req.query.text.trim(), look, req.query.position, visible);
         reply.header("Cache-Control", "private, no-cache").header("Content-Type", "image/png");
         return reply.send(image);
     }

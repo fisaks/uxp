@@ -179,6 +179,7 @@ export const FlashbackPhotos = ({
         framing,
         captions: detail.captions,
         style: detail.style,
+        border: detail.border,
         editRequest,
         onEditRequestHandled: () => setEditRequest(null),
         takeOut: (item) => void takeOut(item),

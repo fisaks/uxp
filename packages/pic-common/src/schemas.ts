@@ -1,4 +1,5 @@
 import { SchemaValidate } from "@uxp/common";
+import { FLASHBACK_BORDER_KEY_PATTERN } from "./flashback-border";
 import { AddAlbumPhotosRequest, AlbumIdParams, AlbumNameRequest, AlbumPhotoParams, SetAlbumCoverRequest } from "./types/album.type";
 import { CastDeviceParams, CastImageParams, CastImageQuery, CastSettingsRequest, CastStartRequest } from "./types/cast.type";
 import { PhotoIdParams, PhotoImageParams } from "./types/image.type";
@@ -13,7 +14,6 @@ import {
     FlashbackCardImageParams,
     FlashbackStylePreviewParams,
     FlashbackBorderPreviewParams,
-    FLASHBACK_BORDER_KEY_PATTERN,
     FLASHBACK_CARD_TITLE_MAX,
     FLASHBACK_BORDER_MATERIALS,
     FLASHBACK_BORDER_SHAPES,
